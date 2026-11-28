@@ -1,18 +1,8 @@
+import { webrefFamilies } from './webref-effects.generated.js';
+
 export const PROPERTY_EFFECT_REGISTRY_VERSION = 1;
 
 type PropertyFamily = readonly [shorthand: string, longhands: readonly string[]];
-
-const physicalBoxFamilies: readonly PropertyFamily[] = [
-  ['margin', ['margin-top', 'margin-right', 'margin-bottom', 'margin-left']],
-  ['padding', ['padding-top', 'padding-right', 'padding-bottom', 'padding-left']],
-  ['inset', ['top', 'right', 'bottom', 'left']],
-  ['scroll-margin', [
-    'scroll-margin-top', 'scroll-margin-right', 'scroll-margin-bottom', 'scroll-margin-left'
-  ]],
-  ['scroll-padding', [
-    'scroll-padding-top', 'scroll-padding-right', 'scroll-padding-bottom', 'scroll-padding-left'
-  ]]
-];
 
 const borderSides = ['top', 'right', 'bottom', 'left'] as const;
 const borderAspects = ['width', 'style', 'color'] as const;
@@ -33,50 +23,8 @@ const maskBorderLonghands = [
 ] as const;
 
 const families: readonly PropertyFamily[] = [
-  ...physicalBoxFamilies,
-  ['margin-inline', ['margin-inline-start', 'margin-inline-end']],
-  ['margin-block', ['margin-block-start', 'margin-block-end']],
-  ['padding-inline', ['padding-inline-start', 'padding-inline-end']],
-  ['padding-block', ['padding-block-start', 'padding-block-end']],
-  ['inset-inline', ['inset-inline-start', 'inset-inline-end']],
-  ['inset-block', ['inset-block-start', 'inset-block-end']],
-  ['border-inline', [
-    'border-inline-start-width', 'border-inline-start-style', 'border-inline-start-color',
-    'border-inline-end-width', 'border-inline-end-style', 'border-inline-end-color'
-  ]],
-  ['border-block', [
-    'border-block-start-width', 'border-block-start-style', 'border-block-start-color',
-    'border-block-end-width', 'border-block-end-style', 'border-block-end-color'
-  ]],
-  ['border-inline-width', ['border-inline-start-width', 'border-inline-end-width']],
-  ['border-inline-style', ['border-inline-start-style', 'border-inline-end-style']],
-  ['border-inline-color', ['border-inline-start-color', 'border-inline-end-color']],
-  ['border-block-width', ['border-block-start-width', 'border-block-end-width']],
-  ['border-block-style', ['border-block-start-style', 'border-block-end-style']],
-  ['border-block-color', ['border-block-start-color', 'border-block-end-color']],
-  ['scroll-margin-inline', ['scroll-margin-inline-start', 'scroll-margin-inline-end']],
-  ['scroll-margin-block', ['scroll-margin-block-start', 'scroll-margin-block-end']],
-  ['scroll-padding-inline', ['scroll-padding-inline-start', 'scroll-padding-inline-end']],
-  ['scroll-padding-block', ['scroll-padding-block-start', 'scroll-padding-block-end']],
+  ...webrefFamilies,
   ['border', [...borderLonghands, ...borderImageLonghands]],
-  ...borderSides.map((side): PropertyFamily => [
-    `border-${side}`,
-    borderAspects.map((aspect) => `border-${side}-${aspect}`)
-  ]),
-  ...borderAspects.map((aspect): PropertyFamily => [
-    `border-${aspect}`,
-    borderSides.map((side) => `border-${side}-${aspect}`)
-  ]),
-  ['border-radius', [
-    'border-top-left-radius',
-    'border-top-right-radius',
-    'border-bottom-right-radius',
-    'border-bottom-left-radius'
-  ]],
-  ['corner-shape', [
-    'corner-top-left-shape', 'corner-top-right-shape', 'corner-bottom-right-shape', 'corner-bottom-left-shape'
-  ]],
-  ['border-image', borderImageLonghands],
   ['mask-border', maskBorderLonghands],
   ['background', [
     'background-image',
@@ -90,48 +38,13 @@ const families: readonly PropertyFamily[] = [
     'background-color',
     'background-blend-mode'
   ]],
-  ['background-position', ['background-position-x', 'background-position-y']],
-  ['overflow', ['overflow-x', 'overflow-y']],
-  ['overscroll-behavior', ['overscroll-behavior-x', 'overscroll-behavior-y']],
-  ['container', ['container-name', 'container-type']],
   ['offset', ['offset-position', 'offset-path', 'offset-distance', 'offset-rotate', 'offset-anchor']],
-  ['marker', ['marker-start', 'marker-mid', 'marker-end']],
-  ['contain-intrinsic-size', ['contain-intrinsic-width', 'contain-intrinsic-height']],
-  ['gap', ['row-gap', 'column-gap']],
   ['grid-gap', ['row-gap', 'column-gap']],
   ['grid-row-gap', ['row-gap']],
   ['grid-column-gap', ['column-gap']],
-  ['grid', [
-    'grid-template-rows',
-    'grid-template-columns',
-    'grid-template-areas',
-    'grid-auto-rows',
-    'grid-auto-columns',
-    'grid-auto-flow'
-  ]],
-  ['grid-template', [
-    'grid-template-rows',
-    'grid-template-columns',
-    'grid-template-areas'
-  ]],
-  ['grid-area', [
-    'grid-row-start',
-    'grid-column-start',
-    'grid-row-end',
-    'grid-column-end'
-  ]],
-  ['grid-row', ['grid-row-start', 'grid-row-end']],
-  ['grid-column', ['grid-column-start', 'grid-column-end']],
   ['grid-auto-flow', ['grid-auto-flow']],
-  ['place-content', ['align-content', 'justify-content']],
-  ['place-items', ['align-items', 'justify-items']],
-  ['place-self', ['align-self', 'justify-self']],
-  ['flex', ['flex-grow', 'flex-shrink', 'flex-basis']],
-  ['flex-flow', ['flex-direction', 'flex-wrap']],
   ['columns', ['column-width', 'column-count']],
-  ['column-rule', ['column-rule-width', 'column-rule-style', 'column-rule-color']],
   ['list-style', ['list-style-position', 'list-style-image', 'list-style-type']],
-  ['outline', ['outline-width', 'outline-style', 'outline-color']],
   ['text-decoration', [
     'text-decoration-line',
     'text-decoration-style',
@@ -174,21 +87,11 @@ const families: readonly PropertyFamily[] = [
     'font-variant-position',
     'font-variant-emoji'
   ]],
-  ['transition', [
-    'transition-property',
-    'transition-duration',
-    'transition-timing-function',
-    'transition-delay',
-    'transition-behavior'
-  ]],
   ['scroll-timeline', ['scroll-timeline-name', 'scroll-timeline-axis']],
   ['view-timeline', ['view-timeline-name', 'view-timeline-axis', 'view-timeline-inset']],
   ['position-try', ['position-try-order', 'position-try-fallbacks']],
   ['text-box', ['text-box-trim', 'text-box-edge']],
-  ['text-emphasis', ['text-emphasis-style', 'text-emphasis-color']],
   ['white-space', ['white-space-collapse', 'text-wrap-mode', 'white-space-trim']],
-  ['text-wrap', ['text-wrap-mode', 'text-wrap-style']],
-  ['word-wrap', ['overflow-wrap']],
   ['animation', [
     'animation-name',
     'animation-duration',

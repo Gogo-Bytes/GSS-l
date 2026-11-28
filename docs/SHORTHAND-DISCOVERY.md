@@ -1,6 +1,6 @@
 # 浏览器能给 GSS 哪些 shorthand 事实？
 
-结论：用浏览器离线审计属性写入集合，不在用户构建时启动浏览器。具体值能否改写为长手是另一个问题，不能从集合自动推出。此为调研建议，不改变 Compiler 契约。
+结论：用浏览器离线审计属性写入集合，不在用户构建时启动浏览器。具体值能否改写为长手是另一个问题，不能从集合自动推出。生产编译器读取随包交付的静态写入表；这不改变具体值的展开契约。
 
 ## 不用写 CSS 解析器就能复现
 
@@ -54,6 +54,8 @@ fn main() {
 规范数据可以补另一部分：`@webref/css@8.8.0` 的 `css.json` 中，`border.longhands` 给出三个子简写，`border.resetLonghands` 另列 `border-image`。递归展开两类边才得到 12 个常规写入和 5 个仅重置写入。`word-wrap.legacyAliasOf` 给出 `overflow-wrap`。但该快照的 `white-space.longhands` 没有 GSS 已登记的 `white-space-trim`，`columns.longhands` 也未列 Chromium 观测到的 `column-wrap` 重置。因此规范数据也应生成**候选**而非无条件覆盖生产表。维护者可用 `npm pack @webref/css@8.8.0` 查看原始记录；实测 `package/css.json` 的 SHA-256 为 `cf198a6fe97c168c30226c9c55732e013d8b39997b7df764f50d6af4c3038cb7`。
 
 复查整个目录：先运行下文的 `property-effects:audit`，再将上述 tarball 解包到临时目录，执行 `node tests/browser/webref-effects-audit.mjs <临时目录>/package/css.json`。脚本校验数据摘要，仅对有显式长手、重置或别名元数据的条目展开关系，在 `artifacts/property-effects-audit/webref-candidates.json` 中分别列出与浏览器、与当前生产登记的差异。没有元数据不推断为单长手；数据一致也不证明任意具体值可拆。
+
+**生产接入。** 脚本默认还会校验 `compiler/src/domain/webref-effects.generated.ts` 与重新生成的数据逐字一致；末尾加 `--write` 才会写入。允许生成的名称须经复核，长手列表直接来自固定快照，保留规范遍历次序；浏览器观测与规范写入集合不一致时停止生成。首次迁移的 56 个名称在旧登记、规范和当前 Chromium 间写入集合一致，规范遍历次序也与旧输出一致。其余仍走 `property-effects.ts` 原有登记，包括 `white-space` 的规范补充、`border` 的既有长手顺序和未知属性保护。升级数据时检查生成 diff 和行为回归，不自动扩展方向映射、剪枝或具体值展开策略。生产构建不读取审计报告，也不联网下载 Webref。
 
 ## 可行性抽查与实施建议
 

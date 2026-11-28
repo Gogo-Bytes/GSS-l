@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PROPERTY_EFFECT_INDEPENDENT_PROPERTIES,
   PROPERTY_EFFECT_REGISTRY_VERSION,
+  PROPERTY_EFFECT_SHORTHANDS,
   classifyPropertyEffect,
   effectsOfProperty,
   isRegisteredPropertyEffect
@@ -121,8 +122,7 @@ describe('PropertyEffectRegistry', () => {
   });
 
   it('keeps every registered shorthand relationship represented and duplicate-free', () => {
-    expect(new Set(Object.keys(registeredShorthandEffects)).size)
-      .toBe(Object.keys(registeredShorthandEffects).length);
+    expect(new Set(PROPERTY_EFFECT_SHORTHANDS).size).toBe(PROPERTY_EFFECT_SHORTHANDS.length);
     for (const [shorthand, expectedEffects] of Object.entries(registeredShorthandEffects)) {
       const effects = effectsOfProperty(shorthand);
       expect(effects).toEqual(expectedEffects);
