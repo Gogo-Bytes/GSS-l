@@ -1,3 +1,4 @@
+import { propertyWriteRelation } from '../src/domain/property-write-relation.js';
 import { comparePropertyRenderOrder } from '../src/domain/module-order-policy.js';
 import { describe, expect, it } from 'vitest';
 import {
@@ -212,6 +213,16 @@ describe('PropertyEffectRegistry', () => {
     expect(knownPropertyWrites('future-paint')).toBeUndefined();
     expect(effectsOfProperty('future-paint')).toEqual(['future-paint']);
   });
+});
+
+it.each([
+  ['word-wrap', 'overflow-wrap', 'shared-write'], ['border', 'border-image-source', 'shared-write'],
+  ['margin-inline-start', 'margin-left', 'directional'], ['inline-size', 'height', 'directional'],
+  ['margin-inline-start', 'padding-left', 'disjoint'], ['margin-inline-start', 'margin-inline-end', 'disjoint'],
+  ['--Tone', '--tone', 'disjoint'], ['future-paint', 'color', 'unknown'], ['future-paint', 'future-paint', 'unknown']
+])('compares registered writes without inferring coverage: %s / %s', (a, b, expected) => {
+  expect(propertyWriteRelation(a, b)).toBe(expected);
+  expect(propertyWriteRelation(b, a)).toBe(expected);
 });
 
 it('uses a transitive total property order instead of pairwise containment/lexical cycles', () => {
