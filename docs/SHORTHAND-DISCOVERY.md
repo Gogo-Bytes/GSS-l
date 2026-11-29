@@ -57,6 +57,32 @@ fn main() {
 
 **生产接入。** 脚本默认还会校验 `compiler/src/domain/webref-effects.generated.ts` 与重新生成的数据逐字一致；末尾加 `--write` 才会写入。允许生成的名称须经复核，长手列表直接来自固定快照，保留规范遍历次序；浏览器观测与规范写入集合不一致时停止生成。首次迁移的 56 个名称在旧登记、规范和当前 Chromium 间写入集合一致，规范遍历次序也与旧输出一致。其余仍走 `property-effects.ts` 原有登记，包括 `white-space` 的规范补充、`border` 的既有长手顺序和未知属性保护。升级数据时检查生成 diff 和行为回归，不自动扩展方向映射、剪枝或具体值展开策略。生产构建不读取审计报告，也不联网下载 Webref。
 
+<a id="declaration-semantics-migration"></a>
+
+## 声明语义迁移清单（基线 `1619be9`）
+
+先在 Compiler 内分清事实和决策，不新增 package。生产查询只回答三件事：属性写什么（含别名、隐式重置或未知）、两项写入确定重叠／确定不相交／依赖方向／证据不足、具体值能否完整且等价地拆开。它不接收 scope、selector、rank、诊断或宿主配置。**数据表未登记、浏览器拒绝语法、运行时变量无值，是三种不同结果。**
+
+下表按用途列出 `compiler/src` 对 `property-effects`、`module-order-policy`、`expand-safe-box` 的直接调用文件。同一行共享事实，不代表共享处理策略。
+
+| 入口（基线） | 迁移给声明语义模块 | 仍由 Compiler 决定；删旧实现的条件 |
+| --- | --- | --- |
+| `property-effects.ts`、`webref-effects.generated.ts` | 统一查询已知的有序写入与未知状态。别名保留原拼写；`--Tone` 不等于 `--tone`。 | `effectsOfProperty('future-paint')` 目前返回原名，`classifyPropertyEffect` 却返回 `unknown`。前者可作旧算法的键，不是单写入证明。逐个标明调用意图，最后一个使用者迁移前不删旧入口。 |
+| `resolve-target-declarations.ts`、`plan-descendant-conditions.ts`、`plan-structural-relations.ts` | 逐个确定 effect 求交，不能用可能方向重叠替代。 | 目标资格、条件蕴含、importance、胜者和部分保留由原 planner 决定。确认未竞争效果、来源及绑定不变才切换。`plan-pseudo-element-conditions.ts` 间接复用后代 planner，仍按伪元素分组。 |
+| `module-order-policy.ts`、`rule-order-planner.ts` | 抽出方向族关系及确定包含关系。 | “同高度逻辑先、物理后”、包含深度和最终平局键是输出政策。只有比较结果与旧排序等价才移除重复关系表，不把最终次序搬进事实模块。 |
+| `fixed-module-ranks.ts`、`module-local-atom-ranks.ts`、`semantic-order-heights.ts`、`plan-module-relations.ts` | 查询可能竞争、精确单长手、物理／逻辑类别。 | 哪些主体同场竞争、平局如何保护、哪些 occurrence 可共用 atom，由绑定和排序决定。验证 rank、orderSlot、类名及浏览器胜负后再替换旧谓词。 |
+| `validate-declarations.ts`、`external-emission.ts` | 查询写入是否已知、单规则内确定的交集、跨规则的潜在交集。 | 前者规划 fallback 及相连的写入组，后者检查外部目标。未知不能用空集证明互不干扰。相邻组、非相邻位置、`GSS1204/1205` 与失败更新保留上版均不变，才移除旧查询。 |
+| `validate-logical-physical-conflicts.ts`、`module-contribution.ts` | 查询属性类别与方向关系；应用层据此识别未知项。 | `GSS1206` 的既有范围比“可能重叠”窄，不能用一张别名表直接替换。深路径、compatibility、strict、preserved／拒绝仍在 Compiler 编排。诊断顺序、范围和快照均不变才切换。 |
+| `expand-safe-box.ts`（由 `module-contribution.ts` 调用） | 首批只提取现有双端／四侧值分配和已证明的值域。不能拆，返回保留原声明；不得把它解释为解析时无效。 | fallback 组、跨 scope 隔离、真实竞争、复制来源及是否应用替换仍由 Compiler 判断。静态负 padding 的既有过滤单独验证，不推广成通用删值规则。正反序、计算时失效、未竞争长手及 source map 一致后才删除旧分配逻辑。 |
+
+**数据维护也要迁移。** `property-effects-audit.mjs` 负责独立的 CSSOM 观测；`webref-effects-audit.mjs` 的 `reviewed` 是首批迁移名单，不是 CSS 属性目录。下一次更新先生成带版本、来源和差异原因的候选集，再按证据类别批量审阅。无明确关系的数据不自动升为单长手。保留 `border` 五项 reset 和 `white-space` 的故障对照，不用同一份生成数据充当预期和实际值。
+
+### 切换顺序和停点
+
+1. **旁路读事实，不接管输出。** 先以 56 个已迁移关系、手写例外、自定义属性和未知项比对新旧答案；沿用[基线验收](https://github.com/Gogo-Bytes/GSS-l/issues/70#issuecomment-7239149934)的 653 个输入核对有序 effects、诊断和公开 `replace`／`finalize` 结果。新接口明确表示未知，旧接口沿用原名时，在对应调用点比较其行为，不伪造一个相等的写入集合。
+2. **按上表用途分批切换。** 先识别与确定写入，再迁移方向关系，最后迁移值分配。每批旧路径可独立回退；无意的 CSS、scope、manifest、来源或诊断差异一项即停。单属性基线不能证明排序：另用既有 `margin:var(--space);margin-left:9px`、逻辑／物理方向以及结构／伪元素竞争用例核对原生结果和独立预期。发现既有错编单列，不混入等价重构。
+3. **演练一次数据更新。** 正常关系只产生数据与审核差异，不改 planner；冲突注明上游证据与保留策略。生产仍用静态表，打包后的消费项目无需 Cargo 或浏览器。只有独立调用者或数据版本周期确有需要，且接口不引用 GSS 类型，才评估 workspace 包；公开发布不在本次范围。
+
 ## 可行性抽查与实施建议
 
 沿用项目已有 mdn-data 2.27.1 的 484 个 standard 非前缀名称，每项在新 style 对象上设置 `initial`。Chromium 实测 83 项枚举到多个名称；其中 21 项有至少一个名称不在当前 `effectsOfProperty` 集合中。分母包括未登记属性，浏览器还可能暴露实现名，因此这是差异候选，不是 21 个 Bug，更不是 CSS 支持率。
