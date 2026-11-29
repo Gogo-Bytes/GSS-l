@@ -3,7 +3,7 @@ import type { ParsedStyleRule } from '../domain/parsed-stylesheet.js';
 import type { OwnedTargetBinding } from '../domain/order-occurrences.js';
 import type { PureDeclarationIdentity } from '../domain/readable-name.js';
 import type { GssDiagnostic } from '../public-types.js';
-import { classifyPropertyEffect } from '../domain/property-effects.js';
+import { knownPropertyWrites } from '../domain/property-effects.js';
 import { identifyDeclarationValue } from './asset-values.js';
 import { canonicalCondition } from './condition-context.js';
 import { ensureScopePath } from './scope-exports.js';
@@ -27,7 +27,8 @@ export function emitExternalRules(input: AtomicEmissionContext & {
     });
     const effects = new Set<string>();
     for (const declaration of rule.declarations) {
-      const declarationEffects = classifyPropertyEffect(declaration.property).effects;
+      // Admission routes unknown properties away from external atomic emission.
+      const declarationEffects = knownPropertyWrites(declaration.property)!;
       if (!input.orderedRules.has(rule) && declarationEffects.some((effect) => effects.has(effect))) {
         return { diagnostics: [{
           code: 'GSS1205', severity: 'error', phase: 'resolve', id: input.id,
@@ -69,7 +70,7 @@ export function emitExternalRules(input: AtomicEmissionContext & {
       return marker;
     });
     for (const declaration of rule.declarations) {
-      const effects = classifyPropertyEffect(declaration.property).effects;
+      const effects = knownPropertyWrites(declaration.property)!;
       if (!input.orderedRules.has(rule) && effects.some((effect) => externalEffects.has(effect))) {
         return { diagnostics: [{
           code: 'GSS1205', severity: 'error', phase: 'resolve', id: input.id,

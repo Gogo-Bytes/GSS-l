@@ -278,21 +278,17 @@ export type PropertyEffectClassification =
   | { kind: 'unknown'; effects: readonly [] };
 
 export function classifyPropertyEffect(property: string): PropertyEffectClassification {
-  if (property.startsWith('--')) {
-    return { kind: 'custom-property', effects: [property] };
-  }
-  const effects = propertyEffects[property];
-  if (effects && effects.length > 1) return { kind: 'shorthand', effects };
-  if (effects || independentProperties.has(property)) {
-    return { kind: 'longhand', effects: effects ?? [property] };
-  }
-  return { kind: 'unknown', effects: [] };
+  const effects = knownPropertyWrites(property);
+  if (!effects) return { kind: 'unknown', effects: [] };
+  if (property.startsWith('--')) return { kind: 'custom-property', effects };
+  return { kind: effects.length > 1 ? 'shorthand' : 'longhand', effects };
 }
 
 export function isRegisteredPropertyEffect(property: string): boolean {
-  return classifyPropertyEffect(property).kind !== 'unknown';
+  return knownPropertyWrites(property) !== undefined;
 }
 
 export function effectsOfProperty(property: string): readonly string[] {
-  return propertyEffects[property] ?? [property];
+  // Pre-admission planners still key unregistered declarations by authored name.
+  return knownPropertyWrites(property) ?? [property];
 }

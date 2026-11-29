@@ -6,7 +6,8 @@ import {
   PROPERTY_EFFECT_SHORTHANDS,
   classifyPropertyEffect,
   effectsOfProperty,
-  isRegisteredPropertyEffect
+  isRegisteredPropertyEffect,
+  knownPropertyWrites
 } from '../src/domain/property-effects.js';
 
 const registeredShorthandEffects = {
@@ -204,8 +205,12 @@ describe('PropertyEffectRegistry', () => {
     expect(isRegisteredPropertyEffect('all')).toBe(false);
   });
 
-  it('treats unknown properties as independent singleton effects', () => {
-    expect(effectsOfProperty('--brand')).toEqual(['--brand']);
+  it('distinguishes registered writes, including aliases, from pre-admission name keys', () => {
+    expect(knownPropertyWrites('--Tone')).toEqual(['--Tone']);
+    expect(knownPropertyWrites('--tone')).toEqual(['--tone']);
+    expect(knownPropertyWrites('word-wrap')).toEqual(['overflow-wrap']);
+    expect(knownPropertyWrites('future-paint')).toBeUndefined();
+    expect(effectsOfProperty('future-paint')).toEqual(['future-paint']);
   });
 });
 

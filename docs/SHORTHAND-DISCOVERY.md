@@ -77,9 +77,11 @@ fn main() {
 
 **数据维护也要迁移。** `property-effects-audit.mjs` 负责独立的 CSSOM 观测；`webref-effects-audit.mjs` 的 `reviewed` 是首批迁移名单，不是 CSS 属性目录。下一次更新先生成带版本、来源和差异原因的候选集，再按证据类别批量审阅。无明确关系的数据不自动升为单长手。保留 `border` 五项 reset 和 `white-space` 的故障对照，不用同一份生成数据充当预期和实际值。
 
-### 旁路对照的复跑入口
+### 生产切换与基线对照
 
-在根目录运行 `corepack pnpm --filter @gss-l/testing exec vitest run test/property-write-shadow.test.mjs`。内部 `knownPropertyWrites` 返回已有序写入列表或 `undefined`，不对值有效性作判断。对照在两份隔离的编译器会话中比较 `replaceStylesheet` 和 `finalize`：一份沿用生产查询，另一份仅在测试进程把旧查询改接新接口。对未知名称，只有旧式记账接口回退为原名；登记检查仍返回否。两条路径共用同一张事实表，因此此检查证明调用行为等价，不代替 Webref／浏览器对事实本身的核验。
+`knownPropertyWrites` 是生产写入查询：已登记返回有序列表（含重置），未知返回 `undefined`，不判断具体值是否有效。分类、登记检查都从这个查询派生。外部规则只有通过登记检查才会按确定写入发射；准入前的 planner 仍用 `effectsOfProperty` 为未知属性保留原名键，不因此假设它与别的属性无关。
+
+对照用两份真实构建，不在测试进程替换新接口。修改前先构建 Compiler，保留其 `dist` 及可解析的包依赖；修改后再次构建。从根目录运行 `node tests/property-write-compare.mjs <旧构建的dist目录> compiler/dist`，逐项比较分类、有序写入、原名键以及公开 `replaceStylesheet` 和 `finalize` 结果。两版使用相同登记数据时，此检查证明迁移兼容性，不代替 Webref／浏览器对事实本身的核验。
 
 ### 切换顺序和停点
 
