@@ -265,6 +265,12 @@ export const PROPERTY_EFFECT_INDEPENDENT_PROPERTIES = [
 
 const independentProperties = new Set<string>(PROPERTY_EFFECT_INDEPENDENT_PROPERTIES);
 
+/** Ordered writes for a normalized declaration name, including resets. Unknown is not an empty or singleton write set. */
+export function knownPropertyWrites(property: string): readonly string[] | undefined {
+  if (property.startsWith('--')) return [property];
+  return propertyEffects[property] ?? (independentProperties.has(property) ? [property] : undefined);
+}
+
 export type PropertyEffectClassification =
   | { kind: 'custom-property'; effects: readonly string[] }
   | { kind: 'shorthand'; effects: readonly string[] }

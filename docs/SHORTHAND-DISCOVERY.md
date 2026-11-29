@@ -77,6 +77,10 @@ fn main() {
 
 **数据维护也要迁移。** `property-effects-audit.mjs` 负责独立的 CSSOM 观测；`webref-effects-audit.mjs` 的 `reviewed` 是首批迁移名单，不是 CSS 属性目录。下一次更新先生成带版本、来源和差异原因的候选集，再按证据类别批量审阅。无明确关系的数据不自动升为单长手。保留 `border` 五项 reset 和 `white-space` 的故障对照，不用同一份生成数据充当预期和实际值。
 
+### 旁路对照的复跑入口
+
+在根目录运行 `corepack pnpm --filter @gss-l/testing exec vitest run test/property-write-shadow.test.mjs`。内部 `knownPropertyWrites` 返回已有序写入列表或 `undefined`，不对值有效性作判断。对照在两份隔离的编译器会话中比较 `replaceStylesheet` 和 `finalize`：一份沿用生产查询，另一份仅在测试进程把旧查询改接新接口。对未知名称，只有旧式记账接口回退为原名；登记检查仍返回否。两条路径共用同一张事实表，因此此检查证明调用行为等价，不代替 Webref／浏览器对事实本身的核验。
+
 ### 切换顺序和停点
 
 1. **旁路读事实，不接管输出。** 先以 56 个已迁移关系、手写例外、自定义属性和未知项比对新旧答案；沿用[基线验收](https://github.com/Gogo-Bytes/GSS-l/issues/70#issuecomment-7239149934)的 653 个输入核对有序 effects、诊断和公开 `replace`／`finalize` 结果。新接口明确表示未知，旧接口沿用原名时，在对应调用点比较其行为，不伪造一个相等的写入集合。
