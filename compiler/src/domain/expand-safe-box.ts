@@ -1,4 +1,4 @@
-import { boxValueSyntax, isPixelLengthOrZero } from './box-shorthand-values.js';
+import { boxValueSyntax, hasInvalidBoxWhitespace, isPixelLengthOrZero } from './box-shorthand-values.js';
 import { declarationSequence } from './validate-declarations.js';
 import type { ParsedDeclaration, ParsedStyleRule } from './parsed-stylesheet.js';
 import { propertiesMayOverlapForModuleOrder } from './module-order-policy.js';
@@ -21,19 +21,18 @@ const boxExpansions = [...boxShorthands.flatMap((family) =>
   isolateAliases: true
 }].map(policy => ({ ...policy, syntax: boxValueSyntax(policy.shorthand) }));
 
-// shortcut: retains the legacy JS whitespace reader until #70's CSS token-boundary fix.
-const valueComponents = (value: string) => value.trim().split(/\s+/);
+// Only simple numeric components are distributable. CSS Syntax preprocesses CR and FF to LF.
+const valueComponents = (value: string) => value.match(/[^ \t\n\f\r]+/g) ?? [];
 
-/** Discard only padding declarations proven invalid at parse time. A var()
- * declaration is not invalid until computed-value time and must remain. */
-export function discardInvalidStaticPadding(rules: readonly ParsedStyleRule[]): readonly ParsedStyleRule[] {
+/** Only proven parse-time failures can be ignored before planning winners. */
+export function discardInvalidBoxWrites(rules: readonly ParsedStyleRule[], filterNegativePadding: boolean): readonly ParsedStyleRule[] {
   const filtered = new Map<ParsedDeclaration, readonly ParsedDeclaration[]>();
   return rules.map((rule) => {
     const declarations = rule.declarations.flatMap(declaration => {
       const cached = filtered.get(declaration);
       if (cached) return cached;
       const sequence = declarationSequence(declaration);
-      const kept = sequence.filter(({ property, value }) => {
+      const kept = !filterNegativePadding ? sequence : sequence.filter(({ property, value }) => {
         const max = property === 'padding' ? 4 :
           property === 'padding-inline' || property === 'padding-block' ? 2 :
           /^padding-(?:top|right|bottom|left|inline-start|inline-end|block-start|block-end)$/.test(property) ? 1 : 0;
@@ -43,7 +42,9 @@ export function discardInvalidStaticPadding(rules: readonly ParsedStyleRule[]): 
         return !values.some((entry) => /px$/i.test(entry) && Number.parseFloat(entry) < 0);
       });
       const last = kept.at(-1);
-      const result = kept.length === sequence.length ? [declaration] : !last ? [] :
+      // A bad final alternative does not invalidate the rest of its fallback group.
+      const result = !last || kept.every(({ property, value }) => hasInvalidBoxWhitespace(property, value)) ? [] :
+        kept.length === sequence.length ? [declaration] :
         [{ ...last, ...(kept.length > 1 ? { fallbacks: kept.slice(0, -1).map(({ value, source }) => ({ value, source })) } : {}) }];
       filtered.set(declaration, result);
       return result;

@@ -144,6 +144,38 @@ it('keeps opaque interleaved writes rejected and retains the previous contributi
   expect(session.finalize()).toEqual(snapshot);
 });
 
+it('keeps the surviving box longhand and its origin in either order, including compatibility builds', () => {
+  for (const options of [{}, { compatibilityTargetStages: [{ chrome: '120' }] }]) {
+    for (const value of ['1px\u00a02px', '\u00a01px', '1px\u2028']) {
+      const bad = `margin:${value}!important`, good = 'margin-left:9px';
+      for (const declarations of [`${good};${bad}`, `${bad};${good}`]) {
+        const source = `.box{${declarations}}`;
+        const { result, snapshot } = compile(source, options);
+        expect(result.module?.compilationMode).toBe('atomic');
+        expect(snapshot.manifest.rules.map(r => [r.property, r.value, r.origins[0]!.range.start]))
+          .toEqual([['margin-left', '9px', source.indexOf(good)]]);
+      }
+    }
+  }
+});
+
+it('does not introduce a logical/physical conflict for padding containing a non-CSS separator', () => {
+  const { result, snapshot } = compile('.box{padding-inline-start:9px;padding:1px\u00a0-2px}');
+  expect(result.diagnostics).toEqual([]);
+  expect(snapshot.manifest.rules.map(rule => rule.property)).toEqual(['padding-inline-start']);
+});
+
+it('retains authored non-CSS whitespace when the module requires ordered fallback', () => {
+  const writes = 'margin-left:9px;margin:1px\u00a02px;flex-direction:column';
+  for (const [selector, mode] of [['.box', 'preserved'], ['.p .box', 'atomic']]) {
+    const { result, snapshot } = compile(`${selector}{${writes}}`, { compatibilityTargetStages: [{ safari: '6' }] });
+    expect(result.module?.compilationMode).toBe(mode);
+    expect(snapshot.css).toContain('margin-left: 9px;');
+    expect(snapshot.css).toContain('margin: 1px\u00a02px;');
+    expect(snapshot.css.indexOf('margin-left:')).toBeLessThan(snapshot.css.indexOf('margin:'));
+  }
+});
+
 it('retains importance and keeps shorthand fallback groups unexpanded', () => {
   const { snapshot } = compile('.a { margin: 1px !important; margin: 2px !important; margin-left: 3px; }');
   expect(snapshot.css).toContain('margin: 1px !important;\n  margin: 2px !important;');

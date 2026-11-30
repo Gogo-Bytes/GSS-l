@@ -346,7 +346,9 @@ Tailwind 参考：[margin utilities](https://tailwindcss.com/docs/margin)、[冲
 
 [`box-shorthand-values.ts`](../compiler/src/domain/box-shorthand-values.ts) 对已分好的值分量做两件事：检查已审核的值域，按语法顺序把值完整分给 start/end 或 top/right/bottom/left。例如 `margin:1px 2px 3px` 得到 `1px/2px/3px/2px`；若有 `var(--space)`，返回 `undefined`，不是空写入或无效值诊断。分配目标必须覆盖完整的已登记写入；写入表只校验集合，不决定参数位置或许可展开。
 
-`expand-safe-box.ts` 的 `boxExpansions` 保留旧的准入次序（每族 physical → inline → block，最后 border-width）。它检查竞争声明、fallback 和 scope 隔离，再按原位置替换，保留共享声明的来源及 importance。静态负 padding 的过滤仍是单独的窄规则，不能因为分配失败就删除声明。当前分量读取器沿用旧空白切分，不是 CSS tokenizer；[非 CSS 空白的已知错编](https://github.com/Gogo-Bytes/GSS-l/issues/70#issuecomment-7268788910)与此次分配迁移分开跟踪。
+`expand-safe-box.ts` 的 `boxExpansions` 保留旧的准入次序（每族 physical → inline → block，最后 border-width）。它检查竞争声明、fallback 和 scope 隔离，再按原位置替换，保留共享声明的来源及 importance。静态负 padding 的过滤仍是单独的窄规则，不能因为分配失败就删除声明。
+
+声明值两端的格式空白和简单数值之间的分隔符遵守 [CSS Syntax 的空白定义](https://www.w3.org/TR/css-syntax-3/#whitespace)：空格、Tab 和换行（CR、FF 先规范为 LF）。`U+00A0` 不是分隔符，`1px<U+00A0>2px` 是一个带非法单位的尺寸，不是两个长度。在已登记的 box 简写及其长手中，若静态词法证明整组候选值均因此无效，则该组不参与原子剪枝；前面的 `margin-left:9px` 仍生效。若相邻组还有有效或待求值的候选，就按原序交给浏览器。注释、函数参数或自定义属性中的字符不作这项无效证明；preserved／兼容回退仍发射原序列。见[原生与旧生产结果](https://github.com/Gogo-Bytes/GSS-l/issues/70#issuecomment-7268788910)。
 
 这不是新的公共注册 API，也不扩大 CSS 范围。property-effect registry 表示已知写入／reset effects，不自动证明 shorthand 可以展开；不能直接遍历所有已登记 shorthand 生成展开策略。现有分配算法仅处理双侧／四侧值列表，新形状或隐含 reset 需要另外证明。margin／padding／inset 物理同规则路径、scroll 及逻辑轴的隔离差异，负零的现有保守准入、`var()`／复杂值和 compatibility／preserved 边界均保留。
 

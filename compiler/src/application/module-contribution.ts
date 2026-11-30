@@ -16,7 +16,7 @@ import type { NameAllocatorPort } from './name-allocator.js';
 import { isRegisteredPropertyEffect } from '../domain/property-effects.js';
 import { propertiesMayOverlapForModuleOrder, propertyOrderPriority } from '../domain/module-order-policy.js';
 import { planModuleRelations } from '../domain/plan-module-relations.js';
-import { discardInvalidStaticPadding, expandSafeBoxRules } from '../domain/expand-safe-box.js';
+import { discardInvalidBoxWrites, expandSafeBoxRules } from '../domain/expand-safe-box.js';
 import { isPureOwnershipRule } from '../domain/rule-classification.js';
 import { disjointKeyframeWidthBounds } from '../domain/keyframe-condition-exclusivity.js';
 import { groupAdjacentDeclarations, planDeclarationSequences } from '../domain/validate-declarations.js';
@@ -110,13 +110,12 @@ export function prepareContribution(
     suggestion: 'Use animation-name for the local keyframe and separate longhands for other animation components.'
   }] };
   const rewrittenRules = groupAdjacentDeclarations(animation.rules);
-  // Preserved/compatibility paths must keep authored declarations intact.
-  const atomicRules = !compatibility && rewrittenRules.every((rule) =>
-    rule.externalTarget === undefined && rule.externalCondition === undefined &&
-    rule.declarations.every(({ property }) => isRegisteredPropertyEffect(property)))
-    ? discardInvalidStaticPadding(rewrittenRules) : rewrittenRules;
+  const allRegistered = rewrittenRules.every(rule => rule.declarations.every(d => isRegisteredPropertyEffect(d.property)));
+  const allowBoxExpansion = allRegistered && !compatibility && rewrittenRules.every(rule =>
+    rule.externalTarget === undefined && rule.externalCondition === undefined);
+  const atomicRules = allRegistered ? discardInvalidBoxWrites(rewrittenRules, allowBoxExpansion) : rewrittenRules;
   const { diagnostics: declarationDiagnostics, orderedRules, flatMixed } = planDeclarationSequences(input.id, atomicRules, config);
-  const semanticRules = !orderedRules.size && atomicRules !== rewrittenRules && atomicRules.every(isPureOwnershipRule)
+  const semanticRules = !orderedRules.size && allowBoxExpansion && atomicRules.every(isPureOwnershipRule)
     ? expandSafeBoxRules(atomicRules) : atomicRules;
   const plannedResources = parsed.resources.map((resource) =>
     planResource(resource, moduleId, bindings, nameAllocator, compatibility));
@@ -170,7 +169,8 @@ export function prepareContribution(
     reason: 'ambiguous-coactive-state-conflict', message: relationPlanning.ambiguity
   }] };
 
-  const compatibilityAnalysis = analyzeCompatibility(semanticRules, bindings, compatibility);
+  // Compatibility must still validate and map every authored fallback, even if an atomic winner would ignore it.
+  const compatibilityAnalysis = analyzeCompatibility(compatibility ? rewrittenRules : semanticRules, bindings, compatibility);
   if ('error' in compatibilityAnalysis) {
     const preservedConflicts = validateLogicalPhysicalConflicts(input.id, parsed.rules, false);
     if (preservedConflicts.length) return { diagnostics: preservedConflicts };
@@ -186,7 +186,7 @@ export function prepareContribution(
   const needsOwnershipBinding = requiresFallback && semanticRules.some(rule => rule.nodes.length > 1);
   if (needsOwnershipBinding) {
     // Any two exported scopes can be explicitly composed, even if neither path contains the other.
-    const properties = [...new Set(semanticRules.flatMap(r => r.declarations.map(d => d.property)))];
+    const properties = [...new Set(rewrittenRules.flatMap(r => r.declarations.map(d => d.property)))];
     if (properties.some(left => properties.some(right => propertyOrderPriority(left) !== propertyOrderPriority(right) &&
       propertiesMayOverlapForModuleOrder(left, right)))) return { diagnostics: [{ code: 'GSS1206', severity: 'error', phase: 'resolve',
       id: input.id, reason: 'logical-physical-property-conflict', message: 'Ordered fallback cannot preserve both authored order and logical/physical priority for composable scopes.' }] };
@@ -204,7 +204,7 @@ export function prepareContribution(
       return { diagnostics: [{ code: 'GSS1101', severity: 'error', phase: 'validate', id: input.id,
         reason: 'capability-not-registered', message: 'Compatibility sequence cannot be safely atomized.' }] };
     }
-    if (!needsOwnershipBinding) return preparePreservedContribution({ input, moduleId, parsed, rules: semanticRules,
+    if (!needsOwnershipBinding) return preparePreservedContribution({ input, moduleId, parsed, rules: rewrittenRules,
       conditionDiagnostics, fallbackProperties: [], fallbackCompatibilityProperties: compatibilityFallback,
       nameAllocator, compatibility, resources });
   }
@@ -224,11 +224,11 @@ export function prepareContribution(
         }]
       };
     }
-    if (!needsOwnershipBinding) return preparePreservedContribution({ input, moduleId, parsed, rules: semanticRules,
+    if (!needsOwnershipBinding) return preparePreservedContribution({ input, moduleId, parsed, rules: rewrittenRules,
       conditionDiagnostics, fallbackProperties: unsupportedProperties, nameAllocator, compatibility, resources });
   }
 
-  const emission = needsOwnershipBinding ? { rules: orderedOwnershipAtoms(semanticRules, relationPlanning.plan.declaredPaths,
+  const emission = needsOwnershipBinding ? { rules: orderedOwnershipAtoms(rewrittenRules, relationPlanning.plan.declaredPaths,
     moduleId, bindings, nameAllocator, roots) } : emitAtomicRules({ id: input.id, moduleId, semanticRules, localRules, sameNodeRules,
     externalRules, relationPlan: relationPlanning.plan, bindings, nameAllocator, roots });
   if ('diagnostics' in emission) return emission;

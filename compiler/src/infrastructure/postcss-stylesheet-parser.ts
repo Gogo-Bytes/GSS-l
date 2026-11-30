@@ -676,7 +676,8 @@ function toDeclaration(declaration: Declaration, spanOf: SourceSpanReader): Pars
   return {
     source: spanOf(declaration),
     property: property.startsWith('--') ? property : asciiLowercase(property),
-    value: declaration.value.trim(),
+    // Non-ASCII spaces can belong to CSS identifiers and dimension units, even at the edges.
+    value: declaration.value.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, ''),
     important: declaration.important === true
   };
 }

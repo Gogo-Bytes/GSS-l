@@ -1,4 +1,5 @@
-import { knownPropertyWrites } from './property-effects.js';
+import { tokenize, tokenTypes } from 'css-tree/tokenizer';
+import { knownPropertyWrites, PROPERTY_EFFECT_SHORTHANDS } from './property-effects.js';
 
 const sides = ['top', 'right', 'bottom', 'left'] as const;
 const pixelLengthOrZero = /^(?:[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)px|[+-]?0(?:\.0+)?)$/i;
@@ -34,4 +35,25 @@ export function boxValueSyntax(shorthand: string) {
       return properties.map((property, index) => ({ property, value: values[index]! }));
     }
   };
+}
+
+const boxProperties = new Set(PROPERTY_EFFECT_SHORTHANDS.flatMap(name => {
+  const syntax = boxValueSyntax(name);
+  return syntax ? [name, ...syntax.properties] : [];
+}));
+const nonCssWhitespace = /[^\S \t\n\f\r]/u;
+
+/** In a flat box value, a unit or keyword containing NBSP (or a stray vertical tab) is not a component.
+ * Never use whitespace inside a comment or a substitution function to prove a declaration invalid. */
+export function hasInvalidBoxWhitespace(property: string, value: string): boolean {
+  if (!nonCssWhitespace.test(value) || !boxProperties.has(property)) return false;
+  const input = ' ' + value; // A leading U+FEFF in the value is not a stylesheet BOM.
+  let flat = true, invalid = false;
+  tokenize(input, (type, start, end) => {
+    if (type === tokenTypes.WhiteSpace || type === tokenTypes.Comment || type === tokenTypes.Number || type === tokenTypes.Percentage) return;
+    if (type === tokenTypes.Dimension || type === tokenTypes.Ident || type === tokenTypes.Delim) {
+      invalid ||= nonCssWhitespace.test(input.slice(start, end));
+    } else flat = false;
+  });
+  return flat && invalid;
 }
