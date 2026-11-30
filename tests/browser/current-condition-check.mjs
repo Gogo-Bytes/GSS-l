@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createGssCompilerSession } from '@gss-l/compiler';
 
 export async function checkCurrentConditions(browser) {
+  await checkStyleRuleLists(browser);
   await checkSvgGeometry(browser);
   await checkCompoundMarkers(browser);
   await checkHasListAgainstSibling(browser);
@@ -47,6 +48,70 @@ export async function checkCurrentConditions(browser) {
       } finally { await page.close(); }
     }
   }
+}
+
+export async function checkStyleRuleLists(browser) {
+  const page = await browser.newPage();
+  try {
+    const base = '.card{opacity:.8}', independent = '.other{opacity:.5}';
+    const check = async (source, expected, preserved) => {
+      const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+      const result = session.replaceStylesheet({ id: '/p/Card.gss', source: source + independent +
+        (preserved ? '.badge{border-inline-start:3px solid red}' : '') });
+      assert.equal(result.module?.compilationMode, preserved ? 'preserved' : 'atomic');
+      assert.deepEqual(result.diagnostics.map(d => d.code), preserved ? ['GSS1104'] : []);
+      const scopes = result.module.scopeSchema.exports;
+      for (const [css, cls] of [[source + independent, name => name], [session.finalize().css, name => scopes[name].selfClassName]]) {
+        await page.setContent(`<style>${css}</style>` + ['card', 'item', 'other'].map(name =>
+          `<div class="${cls(name)}" data-mode="ON"></div>`).join(''));
+        assert.deepEqual(await page.locator('div').evaluateAll(els => els.map(e => e.ownerDocument.defaultView.getComputedStyle(e).opacity)),
+          [...expected, '0.5'], `${result.module.compilationMode}: ${source}`);
+      }
+    };
+    for (const preserved of [false, true]) {
+      const unsupported = '.item[data-mode="on" s]', supported = '.item[data-mode="on" i]';
+      for (const list of [`.card,${unsupported}`, `${unsupported},.card`]) {
+        await check(`${list}{opacity:.5}`, ['1', '1'], preserved);
+        await check(`${base}${list}{opacity:.5}`, ['0.8', '1'], preserved);
+      }
+      await check(`${base}.card{opacity:.5}${unsupported}{opacity:.5}`, ['0.5', '1'], preserved);
+      await check(`${base}.card,${unsupported}{opacity:var(--fade,.5)!important}`, ['0.8', '1'], preserved);
+      await check(`${base}.card,${supported}{opacity:var(--missing)!important}`, ['1', '1'], preserved);
+      await check(`${base}.card,.item,.123{opacity:.5}`, ['0.8', '1'], preserved);
+      await check(String.raw`${base}.card,.item,.\31 23{opacity:.5}`, ['0.5', '0.5'], preserved);
+      await check(`${base}.card,.item,{opacity:.5}`, ['0.8', '1'], preserved);
+      // A nested forgiving list drops only its invalid option; :not() does not.
+      await check(`${base}.card,.item:is([data-mode="on" s],[data-mode="ON"]){opacity:.5}`, ['0.5', '0.5'], preserved);
+      await check(`${base}.card,.item:not([data-mode="on" s]){opacity:.5}`, ['0.8', '1'], preserved);
+      await check(`${base}.card,${supported}{opacity:.5}`, ['0.5', '0.5'], preserved);
+      // The stronger item branch cannot raise the card branch above the later .card rule.
+      await check(`.card,${supported}{opacity:.5}${base}`, ['0.8', '0.5'], preserved);
+    }
+    for (const flag of ['i', 's']) {
+      const attr = `[data-mode="on" ${flag}]`, expected = flag === 'i' ? '0.5' : '0.8';
+      for (const [branch, other, body, pseudo] of [
+        ['.p > .leaf', `.item${attr}`, cls => `<b class="${cls('p')}"><i class="${cls('p.leaf')}"></i></b>`],
+        ['.p[x] .leaf', `.item${attr}`, cls => `<b class="${cls('p')}" x><i class="${cls('p.leaf')}"></i></b>`],
+        ['.card::before', `.item${attr}`, cls => `<i class="${cls('card')}"></i>`, '::before'],
+        ['.card:has(> .child)', `.item${attr}`, cls => `<i class="${cls('card')}"><b class="${cls('child')}"></b></i>`],
+        ['.card:global(.active)', `.host :global(${attr})`, cls => `<i class="${cls('card')} active"></i>`],
+        ['.host :global(.active)', `.other :global(${attr})`, cls => `<b class="${cls('host')}"><i class="active"></i></b>`]
+      ]) {
+        const source = `${branch}{opacity:.8}${branch},${other}{opacity:.5}`;
+        const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+        const result = session.replaceStylesheet({ id: '/p/Bindings.gss', source });
+        assert.deepEqual(result.diagnostics, [], source);
+        const scopes = result.module.scopeSchema.exports;
+        const native = source.replaceAll(/:global\(([^()]+)\)/g, '$1');
+        for (const [css, cls] of [[native, path => path.split('.').at(-1)], [session.finalize().css, path =>
+          path.split('.').reduce((node, name) => node.targets[name], { targets: scopes }).selfClassName]]) {
+          await page.setContent(`<style>${css}</style>${body(cls)}`);
+          assert.equal(await page.locator('i').evaluate((node, pseudo) =>
+            node.ownerDocument.defaultView.getComputedStyle(node, pseudo).opacity, pseudo), expected, source);
+        }
+      }
+    }
+  } finally { await page.close(); }
 }
 
 async function checkSvgGeometry(browser) {

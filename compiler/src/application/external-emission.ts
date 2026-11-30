@@ -5,7 +5,7 @@ import type { PureDeclarationIdentity } from '../domain/readable-name.js';
 import type { GssDiagnostic } from '../public-types.js';
 import { knownPropertyWrites } from '../domain/property-effects.js';
 import { identifyDeclarationValue } from './asset-values.js';
-import { canonicalCondition } from './condition-context.js';
+import { ruleCondition, selectorListBranch } from './condition-context.js';
 import { ensureScopePath } from './scope-exports.js';
 
 /** Render admitted external selectors. External nodes do not become exported
@@ -38,7 +38,7 @@ export function emitExternalRules(input: AtomicEmissionContext & {
       }
       declarationEffects.forEach((effect) => effects.add(effect));
       const identity: PureDeclarationIdentity = {
-        layer: rule.layer, condition: canonicalCondition(rule.conditions),
+        layer: rule.layer, condition: ruleCondition(rule),
         state: `external-condition:${rule.externalCondition!}`,
         ...(moduleOrder.get(declaration, { rule, targetPath }) ?? {}),
         ownership: { moduleId, path: targetPath, specificity: rule.nodes.length },
@@ -51,7 +51,7 @@ export function emitExternalRules(input: AtomicEmissionContext & {
       const ownedSelector = [...ancestorMarkers, className].map((marker) => `.${marker}`).join(' ');
       rules.push({
         kind: 'contextual-atom', identity, className,
-        selector: `${ownedSelector}${rule.externalCondition}`,
+        selector: selectorListBranch(rule, `${ownedSelector}${rule.externalCondition}`),
         wrappers: rule.conditions, layer: rule.layer, source: declaration.source
       });
     }
@@ -80,7 +80,7 @@ export function emitExternalRules(input: AtomicEmissionContext & {
       }
       effects.forEach((effect) => externalEffects.add(effect));
       const identity: PureDeclarationIdentity = {
-        layer: rule.layer, condition: canonicalCondition(rule.conditions),
+        layer: rule.layer, condition: ruleCondition(rule),
         state: `external:${rule.externalTarget!}`,
         ...(moduleOrder.get(declaration, { rule, targetPath }) ?? {}),
         ownership: { moduleId, path: targetPath, specificity: rule.nodes.length },
@@ -92,7 +92,7 @@ export function emitExternalRules(input: AtomicEmissionContext & {
       scope.classNames.add(className);
       rules.push({
         kind: 'contextual-atom', identity, className,
-        selector: `${[...ancestorMarkers, className].map((marker) => `.${marker}`).join(' ')} ${rule.externalTarget}`,
+        selector: selectorListBranch(rule, `${[...ancestorMarkers, className].map((marker) => `.${marker}`).join(' ')} ${rule.externalTarget}`),
         wrappers: rule.conditions, layer: rule.layer, source: declaration.source
       });
     }

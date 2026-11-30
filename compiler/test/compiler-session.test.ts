@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createIdentityViewSession as createGssCompilerSession } from './identity-view-session.js';
+import { createIdentityViewSession as createGssCompilerSession, matchingSelector } from './identity-view-session.js';
 
 const colorRedClass =
   'gss-a--layer_unlayered--condition_base--state_self--property_color--value_red--importance_normal';
@@ -1574,7 +1574,7 @@ describe('GssCompilerSession', () => {
     const one = scopes.a!.selfClassName;
     const two = scopes.b!.selfClassName;
     expect(one).not.toBe(two);
-    expect(session.finalize().manifest.rules.map(rule => rule.selector).sort()).toEqual([
+    expect(session.finalize().manifest.rules.map(matchingSelector).sort()).toEqual([
       `.${one}:focus`, `.${two}:focus:focus`
     ].sort());
   });

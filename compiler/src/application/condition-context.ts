@@ -66,10 +66,20 @@ export function groupRulesByCondition(
 ): ReadonlyMap<string, readonly ParsedStyleRule[]> {
   const groups = new Map<string, ParsedStyleRule[]>();
   for (const rule of rules) {
-    const key = JSON.stringify([rule.layer, canonicalCondition(rule.conditions)]);
+    const key = JSON.stringify([rule.layer, ruleCondition(rule)]);
     groups.set(key, [...(groups.get(key) ?? []), rule]);
   }
   return groups;
+}
+
+/** List validity is an emission/reuse condition, not an authored at-rule or an order band. */
+export function ruleCondition(rule: ParsedStyleRule): string {
+  const chain = canonicalCondition(rule.conditions);
+  return rule.selectorListGuard ? JSON.stringify([chain, rule.selectorListGuard]) : chain;
+}
+
+export function selectorListBranch(rule: ParsedStyleRule, selector: string): string {
+  return selector + (rule.selectorListGuard ?? '');
 }
 
 export function canonicalCondition(conditions: readonly ParsedCondition[]): string {

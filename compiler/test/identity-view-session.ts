@@ -1,8 +1,16 @@
+import selectorParser from 'postcss-selector-parser';
 import { createCompilerSession } from '../src/application/compiler-session.js';
 import { createDefaultNameAllocator } from '../src/application/name-allocator.js';
 import { parseStylesheet } from '../src/infrastructure/postcss-stylesheet-parser.js';
 import { createCompatibilityTransformer } from '../src/infrastructure/lightning-compatibility-transformer.js';
 import type { GssCompilerConfig, GssCompilerSession, ScopeNodeSchema, ScopeSchema, StyleModuleArtifact } from '../src/index.js';
+
+/** Inspect the matching branch, not native validity witnesses. Never discard a second live selector. */
+export function matchingSelector({ selector }: { selector: string }): string {
+  const live = selectorParser().astSync(selector).nodes.filter(branch => branch.first.toString().trim() !== ':not(*)');
+  if (live.length !== 1) throw new Error(`Expected one matching branch: ${selector}`);
+  return live[0]!.toString();
+}
 
 /** Compare historical semantic oracles in canonical identity notation, not opaque output names.
  * Source maps remain those of the real output: use the public session for position assertions. */

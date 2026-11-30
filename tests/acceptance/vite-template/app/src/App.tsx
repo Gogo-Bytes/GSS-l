@@ -12,6 +12,8 @@ export default function App() {
   return <BrowserRouter><main>
     <Child className={styles.title} />
     <div data-testid="note" className={card.note} />
+    <div data-testid="list-card" className={styles.card} />
+    <div data-testid="list-other" className={styles.other} />
     <div data-testid="edge" className={`${edge.box} ${count % 2 ? 'active' : ''}`} />
     <nav aria-label="Pages"><Link to="/">Home</Link> <Link to="/details/42">Open detail</Link></nav>
     <button onClick={() => setCount(count + 1)}>Count {count}</button>

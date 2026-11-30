@@ -4,7 +4,7 @@ import type { PureDeclarationIdentity } from '../domain/readable-name.js';
 import type { DescendantInstance } from '../domain/plan-descendant-conditions.js';
 import { isPseudoElementRule } from '../domain/rule-classification.js';
 import { identifyDeclarationValue } from './asset-values.js';
-import { canonicalCondition } from './condition-context.js';
+import { ruleCondition, selectorListBranch } from './condition-context.js';
 import { renderStateSuffix } from './selector-rendering.js';
 import { ensureScopePath } from './scope-exports.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
@@ -25,7 +25,7 @@ export function emitPseudoRules(input: AtomicEmissionContext & {
     const pseudoElement = node.pseudoElement!;
     const state = node.states.join(':') || 'self';
     const wrappers = rule.conditions;
-    const condition = canonicalCondition(wrappers);
+    const condition = ruleCondition(rule);
     const layer = rule.layer;
     const scope = ensureScopePath(roots, targetPath);
     if (declarations.length === 0) continue;
@@ -48,7 +48,7 @@ export function emitPseudoRules(input: AtomicEmissionContext & {
         kind: state === 'self' ? 'pure-atom' : 'contextual-atom',
         identity, className,
         // Keep authored class specificity on this target-qualified atom, not a shared weaker atom.
-        selector: `${`.${className}`.repeat(rule.nodes.length)}${suffix}::${pseudoElement}`,
+        selector: selectorListBranch(rule, `${`.${className}`.repeat(rule.nodes.length)}${suffix}::${pseudoElement}`),
         wrappers, layer, relationRank, source: declaration.source
       });
     }

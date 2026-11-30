@@ -1,7 +1,7 @@
 import { getOwnershipPath } from '../domain/ownership-path.js';
 import { resolveTargetDeclarations, type ResolvedTarget } from '../domain/resolve-target-declarations.js';
 import type { ParsedCondition, ParsedStyleRule } from '../domain/parsed-stylesheet.js';
-import { canonicalCondition, groupRulesByCondition } from './condition-context.js';
+import { canonicalCondition, groupRulesByCondition, ruleCondition } from './condition-context.js';
 
 export type PlannedOwnershipGroup = {
   wrappers: readonly ParsedCondition[];
@@ -25,6 +25,6 @@ export function planOwnershipTargets(
         const path = getOwnershipPath(nodes);
         return path.map((_, index) => path.slice(0, index + 1));
       });
-    return { wrappers, condition, layer, targets: resolveTargetDeclarations(groupedRules, declaredPaths) };
+    return { wrappers, condition: ruleCondition(groupedRules[0]!), layer, targets: resolveTargetDeclarations(groupedRules, declaredPaths) };
   });
 }

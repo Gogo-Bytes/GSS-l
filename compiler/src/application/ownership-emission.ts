@@ -6,7 +6,7 @@ import type { ContextualRelationIdentity, PureDeclarationIdentity } from '../dom
 import type { DescendantInstance } from '../domain/plan-descendant-conditions.js';
 import type { PlannedOwnershipGroup } from './ownership-planning.js';
 import { identifyDeclarationValue } from './asset-values.js';
-import { canonicalCondition } from './condition-context.js';
+import { ruleCondition, selectorListBranch } from './condition-context.js';
 import { canonicalAttributeCondition, renderWitnessSelector, renderAttributeCondition, renderStateSuffix } from './selector-rendering.js';
 import { ensureScopePath } from './scope-exports.js';
 
@@ -25,7 +25,7 @@ export function emitOwnershipRules(input: AtomicEmissionContext & {
       const { rule, targetPath, sourceIndex, witnesses, relationRank } = instance;
       const first = witnesses[0]!;
       const wrappers = rule.conditions;
-      const condition = canonicalCondition(wrappers);
+      const condition = ruleCondition(rule);
       const layer = rule.layer;
       const { states, attributes } = rule.nodes[first.nodeIndex]!;
       const attribute = attributes[0];
@@ -55,7 +55,7 @@ export function emitOwnershipRules(input: AtomicEmissionContext & {
           return { marker, suffix: suffixes[i]! };
         });
         for (const declaration of instance.declarations) rules.push({
-          kind: 'contextual-atom', className: targetMarker, selector, wrappers, layer, relationRank,
+          kind: 'contextual-atom', className: targetMarker, selector: selectorListBranch(rule, selector), wrappers, layer, relationRank,
           source: declaration.source, identity: { ...relationIdentity, ...(moduleOrder.get(declaration, instance) ?? {}), property: declaration.property,
             ...identifyDeclarationValue(declaration, bindings), important: declaration.important }
         });
@@ -76,7 +76,7 @@ export function emitOwnershipRules(input: AtomicEmissionContext & {
           const className = subjectMarker ?? nameAllocator.createAtomicName(identity);
           scope.classNames.add(className);
           rules.push({ kind: sourceIndex < 0 ? 'pure-atom' : 'contextual-atom', identity, className,
-            selector: renderWitnessSelector(witnesses, () => ({ marker: className, suffix })), wrappers, layer, relationRank,
+            selector: selectorListBranch(rule, renderWitnessSelector(witnesses, () => ({ marker: className, suffix }))), wrappers, layer, relationRank,
             source: declaration.source });
         }
       }
@@ -102,7 +102,7 @@ export function emitOwnershipRules(input: AtomicEmissionContext & {
           kind: 'pure-atom',
           identity,
           className,
-          selector: `.${className}`,
+          selector: selectorListBranch(rule, `.${className}`),
           wrappers,
           layer,
           source: declaration.source

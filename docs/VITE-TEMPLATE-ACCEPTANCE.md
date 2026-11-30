@@ -54,6 +54,7 @@ corepack pnpm vite-template:check
 - GSS 修改：literal 红色→蓝色，DOM exported class mapping 实际改变；document marker 和 counter 保留，且 counter 仍能从 1 点击到 2。
 - 非法重复声明：真实 Vite overlay，保留蓝色、旧 class、counter=2 和 document marker；恢复源文件后 overlay 消失、红色和原 class 恢复，state／document 在本模板中仍保留。
 - production：`tsc -b && vite build`、真实 `vite preview`、单个 central GSS CSS link。`App.gss`、`Detail.gss`、`Edge.gss` 为 atomic；`Card.gss` 保留源码顺序。页面只使用 `card.note`，未挂载的 `.badge` 带逻辑单侧边框，`.note` 实测宽 80px。计数器另在 `edge.box` 上切换字面类 `active`；未命中无边框，命中时 LTR 左边／RTL 右边为 3px。
+- 普通逗号列表：`styles.card`（atomic）和 `card.note`（preserved）先设 `opacity: .8`，再由含 `[data-mode="on" s]` 的列表设 `.5`。在上述 Chromium，dev 和 production preview 均与隔离的原生规则对照为 `0.8`；独立 `styles.other` 仍为 `0.5`。
 - 独立预期为手写 literal 色值／图像尺寸，不用 Compiler 输出生成样式期望。额外注入额外的 important 色值验证 canary 会破坏标题预期，移除后恢复；截图仅作运行证据，不宣称额外像素 oracle。
 
 本模板的 React plugin 接受更新，因此本次没有 reload／state reset。**这不是新增 state-preserving HMR 的公共保证**；旧集成中 class-map 修改允许 reload 的契约和验收不变。

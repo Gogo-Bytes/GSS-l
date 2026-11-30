@@ -366,7 +366,7 @@ const selectorListStates = new Set(['not', 'is', 'where']);
 
 function parseDescendantClassPaths(
   rule: postcss.Rule
-): readonly (ParsedSelectorPath & { selector: string })[] | undefined {
+): readonly (ParsedSelectorPath & Pick<ParsedStyleRule, 'selector' | 'selectorListGuard'>)[] | undefined {
   const root = selectorParser().astSync(rule);
   root.walkPseudos((pseudo) => {
     const keyword = asciiLowercase(pseudo.value);
@@ -377,17 +377,40 @@ function parseDescendantClassPaths(
       pseudo.value = keyword;
     }
   });
-  const paths: (ParsedSelectorPath & { selector: string })[] = [];
+  const selectorListGuard = nativeListGuard(root);
+  const paths: (ParsedSelectorPath & Pick<ParsedStyleRule, 'selector' | 'selectorListGuard'>)[] = [];
   for (const branch of root.nodes) {
     const path = parseClassPath(branch.nodes);
     if (!path) return undefined;
     let hasExplicitGlobal = false;
     branch.walkPseudos(pseudo => { if (pseudo.value === ':global') hasExplicitGlobal = true; });
     const functionalStrength = hasExplicitGlobal ? undefined : localFunctionalStrength(branch, path);
-    paths.push({ ...path, selector: branch.toString(), ...(hasExplicitGlobal ? { hasExplicitGlobal: true } : {}),
+    paths.push({ ...path, selector: branch.toString(), ...(selectorListGuard && { selectorListGuard }),
+      ...(hasExplicitGlobal ? { hasExplicitGlobal: true } : {}),
       ...(functionalStrength && { functionalStrength }) });
   }
   return paths.length > 0 ? paths : undefined;
+}
+
+// A never-matching branch still has to parse. Do not turn this into :is() or @supports
+// selector(): neither has the parsing semantics of an ordinary style rule's selector list.
+function nativeListGuard(root: selectorParser.Root): string | undefined {
+  const trailingComma = 'trailingComma' in root && root.trailingComma === true;
+  if (!trailingComma && root.nodes.length < 2) return undefined;
+  const guards = new Set<string>();
+  const plainClass = (node: Node) => node.type === 'class' && /^[ \t\n\r\f]*\.[A-Za-z_][\w-]*[ \t\n\r\f]*$/.test(node.toString());
+  for (const branch of root.nodes) {
+    const native = branch.clone();
+    const globals: Pseudo[] = [];
+    native.walkPseudos(node => { if (node.value === ':global' && node.nodes.length === 1) globals.push(node); });
+    for (const node of globals.reverse()) node.replaceWith(...[...node.nodes[0]!.nodes]);
+    // Skip only plain class syntax. In particular `.123` is not the escaped identifier `.\\31 23`.
+    if (native.nodes.every(node => node.type === 'combinator' || plainClass(node))) continue;
+    native.walkClasses(node => { if (plainClass(node)) node.value = 'g'; });
+    native.first.spaces.before = '';
+    guards.add(`, :not(*) ${native}`);
+  }
+  return [...guards].join('') + (trailingComma ? ',' : '') || undefined;
 }
 
 function localFunctionalStrength(branch: selectorParser.Selector, path: ParsedSelectorPath): string | undefined {

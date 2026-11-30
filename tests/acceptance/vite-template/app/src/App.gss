@@ -1,2 +1,5 @@
 .title { color: rgb(180, 20, 30); }
 .art { width: 30px; height: 20px; background-image: url('./art.svg'); }
+.card { opacity: .8; }
+.card, .item[data-mode="on" s] { opacity: .5; }
+.other { opacity: .5; }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createIdentityViewSession as createGssCompilerSession } from './identity-view-session.js';
+import { createIdentityViewSession as createGssCompilerSession, matchingSelector } from './identity-view-session.js';
 
 function compile(source: string) {
   const session = createGssCompilerSession({ projectRoot: '/project' });
@@ -14,13 +14,13 @@ it('orders already-admitted simple same-module color composition by authored occ
 
 it.each(['.a:where(:checked), .a:focus', '.a:focus, .a:where(:checked)'])('keeps selector branch implication for %s', (branches) => {
   const session = compile(`.a:where(:checked):where(:disabled) { color: blue; } ${branches} { color: red; }`);
-  const matching = session.finalize().manifest.rules.filter((rule) => !rule.selector.includes(':focus'));
+  const matching = session.finalize().manifest.rules.filter((rule) => !matchingSelector(rule).includes(':focus'));
   expect(matching.map((rule) => rule.value)).toEqual(['red', 'blue']);
 });
 
 it.each(['.a::before, .a::after', '.a::after, .a::before'])('separates pseudo subjects for %s', (branches) => {
   const session = compile(`${branches} { color: red; } .b::before { color: blue; }`);
-  expect(session.finalize().manifest.rules.filter((rule) => rule.selector.endsWith('::before')).map((rule) => rule.value)).toEqual(['red', 'blue']);
+  expect(session.finalize().manifest.rules.filter((rule) => matchingSelector(rule).endsWith('::before')).map((rule) => rule.value)).toEqual(['red', 'blue']);
 });
 
 function rulesFor(session: ReturnType<typeof compile>, path: string[]) {
@@ -443,7 +443,7 @@ it.each([false,true])('preserves ancestor predicate branch bindings (%s)', (reve
   const branches = ['.root:where(:checked) .a', '.root:focus .a'];
   const source = '.root:where(:checked):where(:disabled) .a{color:blue}' + (reverse ? branches.reverse() : branches).join(',') + '{color:red}';
   const session = compile(source);
-  expect(rulesFor(session,['root','a']).filter((rule) => !rule.selector.includes(':focus')).map((rule) => rule.value)).toEqual(['red','blue']);
+  expect(rulesFor(session,['root','a']).filter((rule) => !matchingSelector(rule).includes(':focus')).map((rule) => rule.value)).toEqual(['red','blue']);
 });
 
 it('numbers each property independently while emitting all equal-height logical writes before physical writes', () => {

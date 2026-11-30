@@ -30,6 +30,16 @@ describe('Compiler descendant condition ownership', () => {
     expect(empty.session.finalize().css).toContain('[data-mode=""]');
   });
 
+  it('retains list-dependent fallbacks without changing coactive-conflict admission or last-good', () => {
+    const others = '.a[y]{color:blue}.a:has(> .child){color:green}';
+    const { session } = compile('.a[x]{color:red}.a[x],.item[data-mode="on" s]{color:blue}' + others);
+    const before = session.finalize();
+    expect(before.manifest.rules.some(r => r.value === 'red')).toBe(true);
+    expect(session.replaceStylesheet({ id: '/project/Tree.gss', source: '.a[x]{color:red}' + others }))
+      .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1205' }] });
+    expect(session.finalize()).toEqual(before);
+  });
+
   it('binds ancestor presence to the declared source prefix', () => {
     const { session, scope } = compile('.group .panel .leaf { color: black; } .panel[data-ready] .leaf { color: red; }');
     const source = scope('group.panel').selfClassName;

@@ -29,6 +29,20 @@ it.each(['atomic', 'preserved'] as const)('preserves custom property case and de
   }
 });
 
+it.each(['atomic', 'preserved'] as const)('maps the previous winner and both ordinary list branches in %s output', mode => {
+  const session = createGssCompilerSession({ projectRoot: '/project' });
+  const source = '.card { opacity: .8; }\n.card,\n.item[data-mode="on" s] { opacity: .5; }' +
+    (mode === 'preserved' ? '\n.badge { border-inline-start: solid; }' : '');
+  expect(session.replaceStylesheet({ id: '/project/list.gss', source }).module?.compilationMode).toBe(mode);
+  const { css, sourceMap } = session.finalize();
+  const map = new TraceMap(sourceMap);
+  for (const [value, occurrence, line] of [['.8', 0, 1], ['.5', 0, 3], ['.5', 1, 3]] as const) {
+    expect(originalPositionFor(map, generatedPosition(css, `opacity: ${value};`, occurrence))).toMatchObject({
+      source: 'list.gss', line, column: source.split('\n')[line - 1]!.indexOf('opacity:')
+    });
+  }
+});
+
 it('matches case-sensitive custom property names in registrations and keyframes', () => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const source = '@property --Brand { syntax: "<color>"; inherits: true; initial-value: red; } ' +

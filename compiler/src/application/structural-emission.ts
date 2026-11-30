@@ -2,7 +2,7 @@ import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import type { ContextualRelationIdentity } from '../domain/readable-name.js';
 import type { RuntimeStructuralInstance } from '../domain/plan-structural-relations.js';
 import { identifyDeclarationValue } from './asset-values.js';
-import { canonicalCondition } from './condition-context.js';
+import { ruleCondition, selectorListBranch } from './condition-context.js';
 import { canonicalAttributeCondition, renderAttributeCondition, renderStateSuffix, renderWitnessSelector } from './selector-rendering.js';
 import { ensureScopePath } from './scope-exports.js';
 import type { ContextualDeclarationIdentity } from './planned-declaration.js';
@@ -16,7 +16,7 @@ export function emitStructuralRules(input: AtomicEmissionContext & {
   for (const instance of instances) {
     const { rule, declarations, relationRank, targetPath, witnesses } = instance;
     const wrappers = rule.conditions;
-    const condition = canonicalCondition(wrappers);
+    const condition = ruleCondition(rule);
     const layer = rule.layer;
     // Only structural planner instances enter this branch; their source binding
     // is already established. Keep trailing descendant edges in emitted selectors.
@@ -81,7 +81,7 @@ export function emitStructuralRules(input: AtomicEmissionContext & {
         kind: 'contextual-atom',
         identity,
         className: targetMarker,
-        selector,
+        selector: selectorListBranch(rule, selector),
         wrappers,
         layer,
         relationRank,

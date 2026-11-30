@@ -2,6 +2,7 @@ import type { OrderInstance } from './order-occurrences.js';
 import { boundPredicates, exclusiveWitnesses, type StructuralBinding } from './selector-bindings.js';
 import { isLocalElementRule } from './rule-classification.js';
 import { getOwnershipPath } from './ownership-path.js';
+import { equivalentWriteWinners } from './equivalent-write-winners.js';
 import { localEffectKeys } from './atomization-writes.js';
 import type { DescendantInstance } from './plan-descendant-conditions.js';
 import type { ParsedHasCondition, ParsedHasGroup, ParsedStyleRule, SelectorRelation } from './parsed-stylesheet.js';
@@ -81,7 +82,8 @@ function exclusive(a: Candidate, b: Candidate): boolean {
   const left = a.instance.witnesses, right = b.instance.witnesses;
   return !!left && !!right && exclusiveWitnesses({ rule: a.instance.rule, witnesses: left }, { rule: b.instance.rule, witnesses: right });
 }
-function resolveEquivalentGroups(candidates: readonly Candidate[]): void {
+function resolveEquivalentGroups(candidates: readonly Candidate[]) {
+  const emission = new Map<ComparisonInstance, ComparisonInstance['declarations']>();
   // Equal match sets ignore repetition. Only compare scalar strengths when identical
   // functional contributions cancel; otherwise keep both selectors for native cascade.
   const functions = new Map(candidates.map(c => [c, JSON.stringify(c.instance.rule.nodes.flatMap(n =>
@@ -91,24 +93,14 @@ function resolveEquivalentGroups(candidates: readonly Candidate[]): void {
     if (!pending.has(first)) continue;
     const group = [...pending].filter((candidate) => functions.get(first) === functions.get(candidate) && sameContext(first.instance, candidate.instance) &&
       implies(first.constraint, candidate.constraint) && implies(candidate.constraint, first.constraint));
-    const winners = new Map<string, { candidate: Candidate; index: number }>();
-    for (const candidate of group) {
-      pending.delete(candidate);
-      candidate.instance.declarations.forEach((declaration, index) => {
-        for (const effect of localEffectKeys(declaration.property)) {
-          const current = winners.get(effect);
-          if (!current || Number(declaration.important) - Number(current.candidate.instance.declarations[current.index]!.important) > 0 ||
-            (declaration.important === current.candidate.instance.declarations[current.index]!.important &&
-              (candidate.instance.specificity - current.candidate.instance.specificity ||
-                candidate.instance.rule.sourceOrdinal - current.candidate.instance.rule.sourceOrdinal || index - current.index) > 0)) {
-            winners.set(effect, { candidate, index });
-          }
-        }
-      });
+    for (const candidate of group) pending.delete(candidate);
+    for (const [instance, selected] of equivalentWriteWinners(group.map(c => c.instance))) {
+      const declarations = instance.declarations;
+      emission.set(instance, selected.emitted.map(i => declarations[i]!));
+      instance.declarations = selected.admitted.map(i => declarations[i]!);
     }
-    for (const candidate of group) candidate.instance.declarations = candidate.instance.declarations.filter((_, index) =>
-      [...winners.values()].some((winner) => winner.candidate === candidate && winner.index === index));
   }
+  return emission;
 }
 function ambiguity(candidates: readonly Candidate[]): string | undefined {
   for (let index = 0; index < candidates.length; index++) {
@@ -160,7 +152,7 @@ export function planStructuralRelations(
   });
   const inherited: Candidate<StructuralInstance>[] = descendants.map(instance => ({ instance: { ...instance },
     constraint: constraintForInstance(instance) }));
-  resolveEquivalentGroups(structural.filter(c => !orderedRules?.has(c.instance.rule)));
+  const emission = resolveEquivalentGroups(structural.filter(c => !orderedRules?.has(c.instance.rule)));
   const candidates = [...inherited, ...structural];
   // Complex residuals retain native list specificity, not an estimated class/type count.
   // They cannot license implication/pruning or scalar equal-strength ambiguity diagnostics.
@@ -199,7 +191,10 @@ export function planStructuralRelations(
     ranks.set(candidate, value);
     return value;
   }
-  for (const candidate of structural) candidate.instance.relationRank = rank(candidate);
+  for (const candidate of structural) {
+    candidate.instance.relationRank = rank(candidate);
+    candidate.instance.declarations = emission.get(candidate.instance) ?? candidate.instance.declarations;
+  }
   return { instances: structural.map(({ instance }) => instance), descendants: inherited.map(({ instance }) => instance) };
 }
 

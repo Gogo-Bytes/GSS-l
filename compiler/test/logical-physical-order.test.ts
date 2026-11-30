@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createIdentityViewSession as createGssCompilerSession } from './identity-view-session.js';
+import { createIdentityViewSession as createGssCompilerSession, matchingSelector } from './identity-view-session.js';
 
 it.each([
   ['margin-inline-start', 'margin-left'],
@@ -182,11 +182,11 @@ it('does not join importance, layer, condition or pseudo-subject bands', () => {
 it.each([false, true])('retains branch identity and predicate implication across potential writes (%s)', (reverse) => {
   const branches = reverse ? '.item:focus,.item:where(:checked)' : '.item:where(:checked),.item:focus';
   const session = compile(`.item:where(:checked):where(:disabled){scroll-margin-left:2px}${branches}{scroll-margin-inline-start:1px}`);
-  expect(targetRules(session, ['item']).filter((rule) => !rule.selector.includes(':focus')).map((rule) => rule.value)).toEqual(['1px', '2px']);
+  expect(targetRules(session, ['item']).filter((rule) => !matchingSelector(rule).includes(':focus')).map((rule) => rule.value)).toEqual(['1px', '2px']);
   const pseudo = reverse ? '.item::after,.item::before' : '.item::before,.item::after';
   const separate = compile(`${pseudo}{scroll-margin-left:2px}.b::before{scroll-margin-inline-start:1px}`);
-  expect(separate.finalize().manifest.rules.filter((rule) => rule.selector.endsWith('::before')).map((rule) => rule.value)).toEqual(['1px', '2px']);
-  expect(separate.finalize().manifest.rules.find((rule) => rule.selector.endsWith('::after'))!.className).not.toContain('--rank_');
+  expect(separate.finalize().manifest.rules.filter((rule) => matchingSelector(rule).endsWith('::before')).map((rule) => rule.value)).toEqual(['1px', '2px']);
+  expect(separate.finalize().manifest.rules.find((rule) => matchingSelector(rule).endsWith('::after'))!.className).not.toContain('--rank_');
 });
 
 it.each([false, true])('preserves the owned-path compatibility guard instead of imposing selector tiers (%s)', (reverse) => {

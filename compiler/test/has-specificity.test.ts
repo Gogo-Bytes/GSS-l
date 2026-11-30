@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createIdentityViewSession as createGssCompilerSession } from './identity-view-session.js';
+import { createIdentityViewSession as createGssCompilerSession, matchingSelector } from './identity-view-session.js';
 
 const moduleId = '/project/src/card.gss';
 const specificityList = '.card:has(.error, .warning:hover) { color: red; }';
@@ -14,7 +14,7 @@ describe('observed selector-list specificity', () => {
     expect(replacement).toMatchObject({ committed: true, diagnostics: [], module: { compilationMode: 'atomic' } });
     const scopes = replacement.module!.scopeSchema.exports;
     const marker = (name: string) => '.' + scopes[name]!.selfClassName;
-    expect(compiler.finalize().manifest.rules.map(rule => rule.selector).sort()).toEqual([
+    expect(compiler.finalize().manifest.rules.map(matchingSelector).sort()).toEqual([
       `${marker('card')}:has(${marker('a')},${marker('b')}):has(${marker('c')})`,
       `${marker('card')}:has(${marker('a')}):has(${marker('b')},${marker('c')})`
     ].sort());

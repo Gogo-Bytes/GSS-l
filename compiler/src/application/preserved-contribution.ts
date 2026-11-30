@@ -1,4 +1,5 @@
 import { renderWrappedCss } from './render-wrapped-css.js';
+import { selectorListBranch } from './condition-context.js';
 import { declarationSequence } from '../domain/validate-declarations.js';
 import { getOwnershipPath } from '../domain/ownership-path.js';
 import selectorParser from 'postcss-selector-parser';
@@ -102,7 +103,7 @@ function renderPreservedRule(
       .map((entry) => ({ entry, offset: declaration.source.start }))
   );
   const css = renderWrappedCss([
-    `${selector} {`,
+    `${selectorListBranch(rule, selector)} {`,
     ...physical.map(({ entry: { property, value, important } }) =>
       `  ${property}: ${value}${important ? ' !important' : ''};`),
     '}'

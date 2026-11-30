@@ -29,7 +29,7 @@ export function planModuleRelations(localRules: readonly ParsedStyleRule[], sema
     !otherSubjects.length ? undefined : (target, effect) => !otherSubjects.some(r => (r.externalTarget || matchesOwnedTarget(getOwnershipPath(r.nodes), target)) &&
       r.declarations.some(d => admittedPropertiesMayOverlap(effect, d.property, undefined, r))), orderedRules) : undefined;
   if (plannedDescendants?.ambiguity) return { ambiguity: plannedDescendants.ambiguity };
-  const plannedStructural = planStructuralRelations(bindStructuralRelations(contextualRules), plannedDescendants?.instances ?? [], hasRules, orderedRules);
+  const plannedStructural = planStructuralRelations(bindStructuralRelations(contextualRules), plannedDescendants?.admitted ?? [], hasRules, orderedRules);
   if (plannedStructural.ambiguity) return { ambiguity: plannedStructural.ambiguity };
   const plannedPseudos = planPseudoElementConditions(localRules, orderedRules);
   if (plannedPseudos.ambiguity) return { ambiguity: plannedPseudos.ambiguity };

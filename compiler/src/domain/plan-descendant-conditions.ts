@@ -1,3 +1,4 @@
+import { equivalentWriteWinners } from './equivalent-write-winners.js';
 import { localEffectKeys } from './atomization-writes.js';
 import { boundPredicates as predicate, exclusiveWitnesses, type BoundDescendantTarget, type ConditionBinding, type DescendantRule } from './selector-bindings.js';
 import { isStructuralPseudoState } from './pseudo-state-capabilities.js';
@@ -20,7 +21,8 @@ export function planDescendantConditions<R extends DescendantRule>(
   targets: readonly BoundDescendantTarget<R>[],
   canUseNativeCascade?: (target: readonly string[], effect: string) => boolean,
   orderedRules?: ReadonlySet<R>
-): { instances: DescendantInstance<R>[]; candidates: DescendantInstance<R>[]; ambiguity?: string } {
+): { instances: DescendantInstance<R>[]; admitted: DescendantInstance<R>[]; candidates: DescendantInstance<R>[]; ambiguity?: string } {
+  const admitted: DescendantInstance<R>[] = [];
   const allCandidates: DescendantInstance<R>[] = [];
   const instances: DescendantInstance<R>[] = [];
   for (const { targetPath, bindings } of targets) {
@@ -29,27 +31,18 @@ export function planDescendantConditions<R extends DescendantRule>(
     allCandidates.push(...candidates);
     const groups = new Map<string, DescendantInstance<R>[]>();
     for (const candidate of candidates) {
-      if (orderedRules?.has(candidate.rule)) { instances.push(candidate); continue; }
+      if (orderedRules?.has(candidate.rule)) { instances.push(candidate); admitted.push(candidate); continue; }
       const key = JSON.stringify([candidate.rule.layer, candidate.rule.conditions, candidate.sourcePath, predicate(candidate)]);
       groups.set(key, [...groups.get(key) ?? [], candidate]);
     }
     const retained: DescendantInstance<R>[] = [];
     for (const group of groups.values()) {
-      const winners = new Map<string, { instance: DescendantInstance<R>; index: number }>();
-      for (const instance of group) {
-        instance.declarations.forEach((declaration, index) => {
-          for (const effect of localEffectKeys(declaration.property)) {
-            const current = winners.get(effect);
-            if (!current || compare(instance, index, current.instance, current.index) > 0) winners.set(effect, { instance, index });
-          }
-        });
-      }
-      for (const instance of group) {
-        const declarations = instance.declarations.filter((_, index) => [...winners.values()].some((winner) => winner.instance === instance && winner.index === index));
-        if (declarations.length) retained.push({ ...instance, declarations });
+      for (const [instance, selected] of equivalentWriteWinners(group)) {
+        if (selected.admitted.length) retained.push({ ...instance, declarations: selected.admitted.map(i => instance.declarations[i]!) });
+        if (selected.emitted.length) instances.push({ ...instance, declarations: selected.emitted.map(i => instance.declarations[i]!) });
       }
     }
-    instances.push(...retained);
+    admitted.push(...retained);
     if (!canUseNativeCascade) continue;
     for (let i = 0; i < retained.length; i++) {
       const left = retained[i]!;
@@ -71,16 +64,11 @@ export function planDescendantConditions<R extends DescendantRule>(
                 localEffectKeys(declaration.property).includes(effect) &&
                 (Number(declaration.important) > Number(a.important) ||
                   (declaration.important === a.important && candidate.specificity > left.specificity))));
-            if (!intersection) return { instances: [], candidates: [], ambiguity: `Coactive descendant conditions assign ambiguous ${effect} on ${targetPath.join('.')}.` };
+            if (!intersection) return { instances: [], admitted: [], candidates: [], ambiguity: `Coactive descendant conditions assign ambiguous ${effect} on ${targetPath.join('.')}.` };
           }
         }
       }
     }
   }
-  return { instances, candidates: allCandidates };
-}
-
-function compare<R extends DescendantRule>(a: DescendantInstance<R>, ai: number, b: DescendantInstance<R>, bi: number) {
-  return Number(a.declarations[ai]!.important) - Number(b.declarations[bi]!.important) ||
-    a.specificity - b.specificity || a.rule.sourceOrdinal - b.rule.sourceOrdinal || ai - bi;
+  return { instances, admitted, candidates: allCandidates };
 }

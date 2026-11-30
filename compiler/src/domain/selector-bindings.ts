@@ -1,7 +1,7 @@
 import { getOwnershipPath, isSubsequence, matchesOwnedTarget } from './ownership-path.js';
 import type { ParsedStyleRule, SelectorRelation } from './parsed-stylesheet.js';
 
-export type DescendantRule = Pick<ParsedStyleRule, 'nodes'> & {
+export type DescendantRule = Pick<ParsedStyleRule, 'nodes' | 'selectorListGuard'> & {
   conditions: readonly { kind: string; query: string }[];
   layer: string | null;
   sourceOrdinal: number;

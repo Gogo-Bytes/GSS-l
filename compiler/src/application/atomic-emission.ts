@@ -43,7 +43,7 @@ export function emitAtomicRules(input: {
 
   const ownershipGroups = planOwnershipTargets(plannedDescendants ? [] : ownershipRules, localRules);
   emitOwnershipRules({ ...context, localRules, ownershipGroups,
-    ...(plannedDescendants ? { descendants: plannedStructural.descendants } : {}) });
+    ...(plannedDescendants ? { descendants: plannedDescendants.instances } : {}) });
 
   emitPseudoRules({ ...context, localRules, instances: plannedPseudos.instances });
 
