@@ -344,7 +344,9 @@ Tailwind 参考：[margin utilities](https://tailwindcss.com/docs/margin)、[冲
 
 ### 既有 box 安全展开策略的扩展边界
 
-`expand-safe-box.ts` 用内部 `boxExpansions` 描述已准入的五族物理／inline／block 展开：shorthand 名称、有序目标属性、非负限制、百分比许可及潜在别名隔离。顺序仍为每族 physical → inline → block，再处理下一族。算法只消费这些策略，继续执行单 shorthand、静态值、同规则／有界跨 scope 竞争检查、来源共享和原位置替换。
+[`box-shorthand-values.ts`](../compiler/src/domain/box-shorthand-values.ts) 对已分好的值分量做两件事：检查已审核的值域，按语法顺序把值完整分给 start/end 或 top/right/bottom/left。例如 `margin:1px 2px 3px` 得到 `1px/2px/3px/2px`；若有 `var(--space)`，返回 `undefined`，不是空写入或无效值诊断。分配目标必须覆盖完整的已登记写入；写入表只校验集合，不决定参数位置或许可展开。
+
+`expand-safe-box.ts` 的 `boxExpansions` 保留旧的准入次序（每族 physical → inline → block，最后 border-width）。它检查竞争声明、fallback 和 scope 隔离，再按原位置替换，保留共享声明的来源及 importance。静态负 padding 的过滤仍是单独的窄规则，不能因为分配失败就删除声明。当前分量读取器沿用旧空白切分，不是 CSS tokenizer；[非 CSS 空白的已知错编](https://github.com/Gogo-Bytes/GSS-l/issues/70#issuecomment-7268788910)与此次分配迁移分开跟踪。
 
 这不是新的公共注册 API，也不扩大 CSS 范围。property-effect registry 表示已知写入／reset effects，不自动证明 shorthand 可以展开；不能直接遍历所有已登记 shorthand 生成展开策略。现有分配算法仅处理双侧／四侧值列表，新形状或隐含 reset 需要另外证明。margin／padding／inset 物理同规则路径、scroll 及逻辑轴的隔离差异，负零的现有保守准入、`var()`／复杂值和 compatibility／preserved 边界均保留。
 
@@ -434,7 +436,7 @@ Compiler build 与已有三组定向测试 **435** 项通过：fixed-module-rank
 | `infrastructure/postcss-stylesheet-parser.ts`、`domain/parsed-stylesheet.ts` | 解析声明、selector 节点、来源、条件与 layer | 普通声明沿用现有结构，不按每个属性新增 parser 分支；只有语法／资源形状改变才另行设计 |
 | `domain/property-effects.ts` | 已登记性、确定写入／reset effects、custom-property 与 unknown 区分 | 独立属性加入独立列表；shorthand 登记完整 effects，所属 longhand 自动登记；先检查是否已由 family 覆盖，避免双重登记 |
 | `domain/property-write-relation.ts`、`domain/module-order-policy.ts` | 前者查询已登记写入的交集与潜在逻辑／物理映射；后者决定固定顺序与复用屏障 | `margin-left` 与 `margin-inline-start` 可能映射到同一侧，但没有共同的已登记写入名，不能据此剪枝。未登记返回未知，排序仍按旧策略为同名未知项记账 |
-| `domain/expand-safe-box.ts` | 已批准双侧／四侧值分配与值域、别名／跨 scope 隔离 | 仅在批准安全展开时添加策略并验证完整 effects；认识 shorthand 不自动展开。复杂值沿用原处理，不添加通用值校验 |
+| `domain/box-shorthand-values.ts`、`domain/expand-safe-box.ts` | 前者决定分量能否完整分配，后者决定是否替换（含别名／跨 scope 隔离） | 仅在批准安全展开时添加策略并验证完整 effects；认识 shorthand 不自动展开。复杂值沿用原处理，不添加通用值校验 |
 | `application/selector-admission.ts`、`domain/validate-declarations.ts`、`validate-logical-physical-conflicts.ts` | selector 形态、重复声明和既有 GSS1206 准入保护 | 不为新增独立属性自动拓宽 selector 形态；同属性同 importance 重复仍 GSS1204；GSS1206 白名单是单独契约，不从排序 aliases 自动生成 |
 | `domain/resolve-target-declarations.ts`、各关系 planner、`module-local-atom-ranks.ts` | 确定 effect 胜出、结构／状态关系证明和有界准入 | 现有算法消费 effects；不能把新 effect 登记当成新增关系证明，background 特例保持独立 |
 | `domain/fixed-module-ranks.ts`、`order-occurrences.ts`、`rule-order-planner.ts` | 剪枝前竞争组、语义高度、局部 rank／输出位置、完整桶复用 | 默认使用现有算法；新增属性不能自行省略 orderSlot 或越过复用屏障 |

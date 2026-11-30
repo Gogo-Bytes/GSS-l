@@ -38,7 +38,19 @@ for (const name of names) {
 const combinations = ['.box{margin:var(--space);margin-left:9px}', '.box{margin-left:1px;margin-inline-start:9px}',
   '.root[x] > .box{color:red}.box::before{color:blue}', '.box{color:red;all:unset;color:blue}',
   '.box:global(.active){word-wrap:break-word;overflow-wrap:normal}', '.box :global(.child){future-paint:1}',
-  '.box{margin-left:1px;margin-inline-start:9px;future-paint:1}', '.box{scroll-margin-left:1px;scroll-margin-inline-start:9px;future-paint:1}'];
+  '.box{margin-left:1px;margin-inline-start:9px;future-paint:1}', '.box{scroll-margin-left:1px;scroll-margin-inline-start:9px;future-paint:1}',
+  '.box{padding-left:9px;padding:3px -2px}', '.box{padding-left:9px;padding:var(--missing)}',
+  '.box{margin:1px;color:red;margin:var(--space)}', '.box{padding:1px;padding:var(--space);padding-left:2px}',
+  '.a{border-width:1px 2px;border-left-width:9px}.b{border-right-width:3px}',
+  '.a{scroll-margin-inline:1em 2px;scroll-margin-inline-end:9px}.b{scroll-margin-top:2px}'];
+// The same value grammar can be usable within a selector list but blocked across scopes.
+for (const [shorthand, side, value] of [
+  ['margin', 'margin-left', '-1em 2% 3px'], ['padding-inline', 'padding-inline-end', '1rem 2px'],
+  ['border-width', 'border-left-width', '1px 2px 3px 4px']
+]) {
+  const a = `${shorthand}:${value}`, b = `${side}:9px!important`;
+  combinations.push(`.a,.b{${a};${b}}`, `.a,.b{${b};${a}}`, `.a{${a}}.b{${b}}`, `.b{${b}}.a{${a}}`);
+}
 for (const source of [...Array.from(names, p => `.box{${p}:initial}.box{${p}:var(--v)}`), ...combinations]) {
   assert.deepEqual(compile(next, source), compile(old, source), source);
 }

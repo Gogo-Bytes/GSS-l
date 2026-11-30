@@ -81,6 +81,8 @@ fn main() {
 
 `knownPropertyWrites` 是生产写入查询：已登记返回有序列表（含重置），未知返回 `undefined`，不判断具体值是否有效。分类、登记检查都从这个查询派生。外部规则只有通过登记检查才会按确定写入发射；准入前的 planner 仍用 `effectsOfProperty` 为未知属性保留原名键，不因此假设它与别的属性无关。
 
+已审核的双端／四侧值分配由 `boxValueSyntax` 处理；它接收分量，不把拆分失败当成语法诊断。Compiler 决定是否替换原声明，见[值分配与规则准入](PROPERTY-ORDER-DESIGN.md#既有-box-安全展开策略的扩展边界)。
+
 对照用两份真实构建，不在测试进程替换新接口。修改前先构建 Compiler，保留其 `dist` 及可解析的包依赖；修改后再次构建。从根目录运行 `node tests/property-write-compare.mjs <旧构建的dist目录> compiler/dist`，逐项比较分类、有序写入、原名键以及公开 `replaceStylesheet` 和 `finalize` 结果。两版使用相同登记数据时，此检查证明迁移兼容性，不代替 Webref／浏览器对事实本身的核验。
 
 ### 切换顺序和停点
