@@ -33,7 +33,7 @@ function compare({ property, observed }, { kind, effects }) {
   else if (kind === 'unknown') status = 'unregistered';
   else if (missing.length) status = missing.length === prefixed.length ? 'engine-prefixed-names' : 'review-missing';
   else if (unobserved.length) status = 'registry-only-names';
-  return { property, status, kind, observed, missing, unobserved, prefixed };
+  return { property, status, kind, registeredWrites: kind === 'unknown' ? null : effects, observed, missing, unobserved, prefixed };
 }
 const rows = observations.map(row => compare(row, classifyPropertyEffect(row.property)));
 

@@ -57,6 +57,33 @@ fn main() {
 
 **生产接入。** 脚本默认还会校验 `compiler/src/domain/webref-effects.generated.ts` 与重新生成的数据逐字一致；末尾加 `--write` 才会写入。允许生成的名称须经复核，长手列表直接来自固定快照，保留规范遍历次序；浏览器观测与规范写入集合不一致时停止生成。首次迁移的 56 个名称在旧登记、规范和当前 Chromium 间写入集合一致，规范遍历次序也与旧输出一致。其余仍走 `property-effects.ts` 原有登记，包括 `white-space` 的规范补充、`border` 的既有长手顺序和未知属性保护。升级数据时检查生成 diff 和行为回归，不自动扩展方向映射、剪枝或具体值展开策略。生产构建不读取审计报告，也不联网下载 Webref。
 
+<a id="webref-update-rehearsal"></a>
+
+### 演练固定版本更新（不切换生产数据）
+
+从仓库根目录运行。下面以 `8.8.0` 为生产基线、`8.8.1` 为候选；两个 `css.json` 都来自指定版本的 npm tarball。只有取得快照需要网络，审计本身和用户构建都不下载数据。
+
+```sh
+work=$(mktemp -d)
+for v in 8.8.0 8.8.1; do
+  mkdir "$work/$v"
+  npm pack "@webref/css@$v" --registry=https://registry.npmjs.org --ignore-scripts --pack-destination "$work/$v"
+  tar -xzf "$work/$v/webref-css-$v.tgz" -C "$work/$v" package/css.json package/package.json
+done
+corepack pnpm --filter @gss-l/testing property-effects:audit
+base="$work/8.8.0/package/css.json"
+node tests/browser/webref-effects-audit.mjs "$base"
+node tests/browser/webref-effects-audit.mjs "$base" --compare "$work/8.8.1/package/css.json" \
+  8.8.1 5f468e93040d0250f5d546cd8a8e35fe4ea2a2d55c2b185a310f7032b612879e
+```
+
+`--compare` 检查基线摘要、候选包名、版本及文件摘要，只写 `artifacts/property-effects-audit/webref-update.json`。换候选时，先记录确切版本、下载来源和 `package/css.json` 的 SHA-256，再按此固定输入复查。报告分两部分：
+
+- **`changes`：上游改了什么。** 比较两个快照的全部显式关系，不限于 MDN 目录。保留 `longhands`、`resetLonghands`、`legacyAliasOf` 和递归展开次序；若只重排长手，或把普通写入移为仅重置，集合相同也会列出。`before` 或 `after` 为 `null` 表示该版无显式关系，不是零写入。语法文本、规范链接本身的改动不是关系改动。
+- **`review`：哪些可以沿用生产登记。** 对照规范链接、候选有序写入和同一份 Chromium `initial` 观测报告；目录外没有观测行，目录内 `registeredWrites: null` 表示 GSS 未登记。只在已有名单、有独立观测、写入集合相符且登记顺序不变时标为 `reviewed-writes-match`；仍须查看 `changes` 里的别名和重置差异。不在观测目录、浏览器未枚举、GSS 未登记、集合或次序不同，各有单独原因。例如 `border` 需保留现有顺序，`white-space` 需保留 `white-space-trim`；不把这些行自动覆写，也不因数据相符就扩展名单。
+
+若确实采用候选，另行修改脚本里的生产版本和摘要，复核后对该快照执行 `--write`；按下文比较两份真实 Compiler 构建及打包后的消费产物。生成变化不自动授权改 planner，也不能据此拆 `margin:var(--space)`。
+
 <a id="declaration-semantics-migration"></a>
 
 ## 声明语义迁移清单（基线 `1619be9`）
@@ -75,7 +102,7 @@ fn main() {
 | `validate-logical-physical-conflicts.ts`、`module-contribution.ts` | 查询属性类别与方向关系；应用层据此识别未知项。 | `GSS1206` 的既有范围比“可能重叠”窄，不能用一张别名表直接替换。深路径、compatibility、strict、preserved／拒绝仍在 Compiler 编排。诊断顺序、范围和快照均不变才切换。 |
 | `expand-safe-box.ts`（由 `module-contribution.ts` 调用） | 首批只提取现有双端／四侧值分配和已证明的值域。不能拆，返回保留原声明；不得把它解释为解析时无效。 | fallback 组、跨 scope 隔离、真实竞争、复制来源及是否应用替换仍由 Compiler 判断。静态负 padding 的既有过滤单独验证，不推广成通用删值规则。正反序、计算时失效、未竞争长手及 source map 一致后才删除旧分配逻辑。 |
 
-**数据维护也要迁移。** `property-effects-audit.mjs` 负责独立的 CSSOM 观测；`webref-effects-audit.mjs` 的 `reviewed` 是首批迁移名单，不是 CSS 属性目录。下一次更新先生成带版本、来源和差异原因的候选集，再按证据类别批量审阅。无明确关系的数据不自动升为单长手。保留 `border` 五项 reset 和 `white-space` 的故障对照，不用同一份生成数据充当预期和实际值。
+**数据维护也要迁移。** `property-effects-audit.mjs` 负责独立的 CSSOM 观测；`webref-effects-audit.mjs` 的 `reviewed` 是首批迁移名单，不是 CSS 属性目录。更新时先[生成带版本和来源的差异报告](#webref-update-rehearsal)，再按证据类别批量审阅。无明确关系的数据不自动升为单长手。保留 `border` 五项 reset 和 `white-space` 的故障对照，不用同一份生成数据充当预期和实际值。
 
 ### 生产切换与基线对照
 
