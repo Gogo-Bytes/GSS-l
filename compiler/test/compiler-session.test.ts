@@ -755,6 +755,30 @@ describe('GssCompilerSession', () => {
     );
   });
 
+  it.each(['border-inline-start', 'border-inline-end', 'border-block-start', 'border-block-end'])(
+    'keeps the entire local module in authored order when an unmounted badge uses %s', property => {
+      const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
+      const id = '/project/Card.gss', note = '.note{width:40px;inline-size:80px}';
+      const withBadge = session.replaceStylesheet({ id, source: `.badge{${property}:3px solid red}${note}` });
+      expect(withBadge).toMatchObject({ committed: true, diagnostics: [{ code: 'GSS1104' }], module: {
+        compilationMode: 'preserved', fallbackReasons: [{ property, reason: 'property-effect-not-registered' }]
+      } });
+      const marker = withBadge.module!.scopeSchema.exports.note!.selfClassName;
+      expect(session.finalize().css).toContain(`.${marker} {\n  width: 40px;\n  inline-size: 80px;\n}`);
+      expect(session.replaceStylesheet({ id, source: note }).module?.compilationMode).toBe('atomic');
+      expect(session.finalize().manifest.rules.map(r => r.property)).toEqual(['inline-size', 'width']);
+    });
+
+  it('does not introduce ambiguity or direction rejections on existing local fallback paths', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' }), id = '/project/Card.gss';
+    expect(session.replaceStylesheet({ id, source: '.badge[x]{border-inline-start:3px solid red}' +
+      '.badge[y]{border-inline-start-color:blue}.badge:has(> .child){border-inline-start-color:green}' }))
+      .toMatchObject({ committed: true, module: { compilationMode: 'preserved' } });
+    expect(session.replaceStylesheet({ id, source: '.panel .badge{border-left:5px dashed blue;border-inline-start:3px solid red}' }))
+      .toMatchObject({ committed: true, module: { compilationMode: 'atomic' } });
+    expect(session.finalize().manifest.rules.map(r => r.property)).toEqual(['border-left', 'border-inline-start']);
+  });
+
   it('keeps leading underscores distinct from registered and custom properties during fallback', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
     const result = compiler.replaceStylesheet({

@@ -125,6 +125,35 @@ describe('anchored external declaration target', () => {
     expect(JSON.stringify(schema)).not.toContain('ProseMirror-focused');
   });
 
+  it.each(['border-inline-start', 'border-inline-end', 'border-block-start', 'border-block-end'])(
+    'preserves the authored %s shorthand under a same-node external class', property => {
+      const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
+      const source = `.box:global(.active){${property}:var(--edge)!important}`;
+      const update = session.replaceStylesheet({ id, source });
+      expect(update).toMatchObject({ committed: true, diagnostics: [], module: { compilationMode: 'atomic' } });
+      const { box } = update.module!.scopeSchema.exports;
+      expect(session.finalize().manifest.rules).toMatchObject([{
+        selector: `.${box!.selfClassName}.active`, property, value: 'var(--edge)', important: true,
+        origins: [{ range: { start: source.indexOf(property), end: source.indexOf('}') } }]
+      }]);
+    });
+
+  it('does not register these writes for other selectors or bypass existing conflict checks', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project', atomizationFallback: 'error' });
+    const edge = 'border-inline-start:var(--edge)';
+    expect(session.replaceStylesheet({ id, source: `.box:global(.active){${edge}}` }).committed).toBe(true);
+    const lastGood = session.finalize();
+    for (const [source, code] of [
+      [`.box{${edge}}`, 'GSS1101'], [`.box :global(.active){${edge}}`, 'GSS1101'],
+      [`.box{${edge}}.other:global(.active){color:blue}`, 'GSS1101'],
+      [`.box:focus:global(.active){${edge}}`, 'GSS1101'], ['.box:global(.active){future-paint:1}', 'GSS1101'],
+      ['.box:global(.active){margin-inline:1px;margin-left:9px}', 'GSS1206']
+    ] as const) {
+      expect(session.replaceStylesheet({ id, source })).toMatchObject({ committed: false, diagnostics: [{ code }] });
+      expect(session.finalize()).toEqual(lastGood);
+    }
+  });
+
   it('preserves owned ancestors and same-node class specificity without adding a class to external nodes', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const result = session.replaceStylesheet({ id, source:

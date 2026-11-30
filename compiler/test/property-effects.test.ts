@@ -23,6 +23,10 @@ const registeredShorthandEffects = {
   'padding-block': ['padding-block-start', 'padding-block-end'],
   'inset-inline': ['inset-inline-start', 'inset-inline-end'],
   'inset-block': ['inset-block-start', 'inset-block-end'],
+  'border-block-start': ['border-block-start-width', 'border-block-start-style', 'border-block-start-color'],
+  'border-block-end': ['border-block-end-width', 'border-block-end-style', 'border-block-end-color'],
+  'border-inline-start': ['border-inline-start-width', 'border-inline-start-style', 'border-inline-start-color'],
+  'border-inline-end': ['border-inline-end-width', 'border-inline-end-style', 'border-inline-end-color'],
   'border-inline': [
     'border-inline-start-width', 'border-inline-start-style', 'border-inline-start-color',
     'border-inline-end-width', 'border-inline-end-style', 'border-inline-end-color'
@@ -189,6 +193,11 @@ describe('PropertyEffectRegistry', () => {
   it('orders a containing shorthand before its longhand override', () => {
     expect(comparePropertyRenderOrder('border', 'border-top-color')).toBeLessThan(0);
     expect(comparePropertyRenderOrder('border-top-color', 'border')).toBeGreaterThan(0);
+  });
+
+  it('does not promote an external-only shorthand in the final selector-independent tie key', () => {
+    expect(propertyWriteRelation('border', 'border-inline-start')).toBe('directional');
+    expect(comparePropertyRenderOrder('border', 'border-inline-start')).toBeLessThan(0);
   });
 
   it('classifies custom properties, longhands, shorthands, and unknowns', () => {

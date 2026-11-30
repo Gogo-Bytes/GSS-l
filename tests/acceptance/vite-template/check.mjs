@@ -117,7 +117,18 @@ async function baseline(mode) {
   const lazyRequested = () => page.evaluate(() => performance.getEntriesByType('resource')
     .some((entry) => /Detail(?:\.tsx|-[^/]+\.js)/.test(entry.name)));
   assert.equal(await lazyRequested(), false);
+  // Only card.note is mounted: the unmounted badge in Card.gss still determines its module's output mode.
+  const noteWidth = await page.getByTestId('note').evaluate(el => el.getBoundingClientRect().width);
+  const edge = page.getByTestId('edge');
+  const border = () => edge.evaluate(el => [getComputedStyle(el).borderLeftWidth, getComputedStyle(el).borderRightWidth]);
+  assert.equal(noteWidth, 80);
+  assert.deepEqual(await border(), ['0px', '0px']);
   await page.getByRole('button', { name: 'Count 0', exact: true }).click();
+  await page.getByRole('button', { name: 'Count 1', exact: true }).waitFor();
+  assert.deepEqual(await border(), ['3px', '0px']);
+  await edge.evaluate(el => { el.dir = 'rtl'; });
+  assert.deepEqual(await border(), ['0px', '3px']);
+  await edge.evaluate(el => el.removeAttribute('dir'));
   await page.evaluate(() => { window.__consumerDocument = 'client-navigation'; });
   await page.getByRole('link', { name: 'Open detail', exact: true }).click();
   await route(mode, 'link-detail', '/details/42', 'client-navigation', 1, cssLinks);
@@ -303,9 +314,9 @@ try {
   await run('corepack', ['pnpm', 'build'], app);
   await cp(join(app, 'dist'), join(evidence, 'dist'), { recursive: true });
   const manifest = JSON.parse(await readFile(join(app, 'dist/gss-manifest.json'), 'utf8'));
-  assert.deepEqual(manifest.compiler.modules, ['src/App.gss', 'src/Detail.gss']);
-  assert.equal(manifest.compiler.preservedRules.length, 0);
-  assert.ok(manifest.compiler.moduleDetails.every((entry) => entry.compilationMode === 'atomic'));
+  assert.deepEqual(manifest.compiler.modules, ['src/App.gss', 'src/Card.gss', 'src/Detail.gss', 'src/Edge.gss']);
+  assert.deepEqual(manifest.compiler.preservedRules.map(r => r.moduleId), ['src/Card.gss', 'src/Card.gss']);
+  assert.deepEqual(manifest.compiler.moduleDetails.map(m => m.compilationMode), ['atomic', 'preserved', 'atomic', 'atomic']);
   assert.ok(manifest.compiler.rules.some((rule) => rule.sources.includes('src/Detail.gss') &&
     rule.property === 'color' && rule.value === 'rgb(20, 100, 40)'), 'Lazy detail CSS must be in initial census');
   await serve('preview');

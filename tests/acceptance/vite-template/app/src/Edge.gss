@@ -1,0 +1,1 @@
+.box:global(.active) { border-inline-start: 3px solid red; }

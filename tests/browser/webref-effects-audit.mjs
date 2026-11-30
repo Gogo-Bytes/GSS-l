@@ -9,8 +9,9 @@ import { explicitRelationships, relationshipChanges, reviewReason } from './webr
 
 const production = { version: '8.8.0', sha256: 'cf198a6fe97c168c30226c9c55732e013d8b39997b7df764f50d6af4c3038cb7' };
 // The review list grants write-set recognition only. It does not grant expansion of declaration values.
-const reviewed = `background-position border-block border-block-color border-block-style border-block-width
-border-bottom border-color border-image border-inline border-inline-color border-inline-style border-inline-width
+const reviewed = `background-position border-block border-block-color border-block-end border-block-start border-block-style
+border-block-width border-bottom border-color border-image border-inline border-inline-color border-inline-end
+border-inline-start border-inline-style border-inline-width
 border-left border-radius border-right border-style border-top border-width column-rule contain-intrinsic-size
 container corner-shape flex flex-flow gap grid grid-area grid-column grid-row grid-template inset inset-block
 inset-inline margin margin-block margin-inline marker outline overflow overscroll-behavior padding padding-block

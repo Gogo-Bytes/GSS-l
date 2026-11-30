@@ -22,6 +22,19 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 无层声明在编译器中使用 `null`，具名层使用完整层名。内部规范身份中，普通无层 atom 编码为 `layer_unlayered`，真正名为 `unlayered` 的层编码为 `named-layer_unlayered`；输出名称使用下述分模式短名。层内筛选、marker、CSS wrapper 和资源归属都应根据实际层判断，普通与 important 的跨层覆盖交给浏览器。
 
+### 逻辑单侧边框：识别写入不等于切换整模块输出
+
+[四个逻辑单侧边框简写](https://www.w3.org/TR/css-logical-1/#border-shorthands) `border-{inline,block}-{start,end}` 各写本逻辑侧的 width、style、color，不重置 `border-image`。同节点外部条件可以用这些写入参与原有排序：`.box:global(.active) { border-inline-start: var(--edge) }` 保留整条简写；`styles.box` 与字面类 `active` 必须在同一节点。哪条物理边被画出由浏览器决定。这里不新增简写值拆分，也不把外部后代或原先未获准的选择器组合一并放开。
+
+本地声明仍走升级前的模块回退路径。例如同一个 `Card.gss`：
+
+```css
+.badge { border-inline-start: 3px solid red; }
+.note  { width: 40px; inline-size: 80px; }
+```
+
+页面只渲染 `<div className={styles.note} />`。默认保留整个文件的源码顺序，横排宽度仍是 **80px**。删去 `.badge` 规则后，不再需要回退：按既有原子顺序先 `inline-size` 后 `width`，宽度是 **40px**。输出方式由文件决定，不取决于是否渲染 `.badge`；只保留边框声明不能保护 `.note`。深路径已有的有序 ownership 回退、严格模式、`GSS1206` 和失败更新保留上版的边界不变。`property-effect-not-registered` 在这里指未登记用于**本地原子化**，不是说该 CSS 属性或它的写入未知。
+
 ## 开发／生产命名（2026-11-14 owner 决定）
 
 负责人调整 [#40](https://github.com/Gogo-Bytes/GSS-l/issues/40) 的目标：生产环境默认采用 hash 短名称，以空间优化为目标，不在名称中保留可读语义或模块定位信息。开发环境采用负责人随后确认的“属性和值 + 短区分码”形式，例如 `g-color-red-k3p`（仅示意，不代表摘要长度）。可读部分表达声明，不承担身份唯一性或来源定位；复杂值的标签裁剪与编码由命名实现处理。这不引入 Tailwind 作者语法、预设样式体系或依赖。业务源码继续使用现有 scope 引用。

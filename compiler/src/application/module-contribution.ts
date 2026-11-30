@@ -13,8 +13,8 @@ import { validateRegisteredConditions } from './condition-context.js';
 import { rewriteKeyframeReferences, planResource, type PlannedResource } from './resource-planning.js';
 import { toScopeSchema, renderModuleCode, renderDeclarationCode, type MutableScopeNode } from './scope-exports.js';
 import type { NameAllocatorPort } from './name-allocator.js';
-import { isRegisteredPropertyEffect } from '../domain/property-effects.js';
-import { propertiesMayOverlapForModuleOrder, propertyOrderPriority } from '../domain/module-order-policy.js';
+import { writesForAtomization } from '../domain/atomization-writes.js';
+import { admittedPropertiesMayOverlap, propertyOrderPriority } from '../domain/module-order-policy.js';
 import { planModuleRelations } from '../domain/plan-module-relations.js';
 import { discardInvalidBoxWrites, expandSafeBoxRules } from '../domain/expand-safe-box.js';
 import { isPureOwnershipRule } from '../domain/rule-classification.js';
@@ -110,7 +110,9 @@ export function prepareContribution(
     suggestion: 'Use animation-name for the local keyframe and separate longhands for other animation components.'
   }] };
   const rewrittenRules = groupAdjacentDeclarations(animation.rules);
-  const allRegistered = rewrittenRules.every(rule => rule.declarations.every(d => isRegisteredPropertyEffect(d.property)));
+  const unsupportedProperties = [...new Set(rewrittenRules.flatMap(rule => rule.declarations
+    .filter(d => !writesForAtomization(d.property, rule)).map(d => d.property)))].sort();
+  const allRegistered = unsupportedProperties.length === 0;
   const allowBoxExpansion = allRegistered && !compatibility && rewrittenRules.every(rule =>
     rule.externalTarget === undefined && rule.externalCondition === undefined);
   const atomicRules = allRegistered ? discardInvalidBoxWrites(rewrittenRules, allowBoxExpansion) : rewrittenRules;
@@ -180,15 +182,13 @@ export function prepareContribution(
         : 'Compatibility transformation changed declaration importance.' }] };
   }
   const { getPhysicalDeclarations, getDeclarationOffsets, compatibilityFallback } = compatibilityAnalysis;
-  const unsupportedProperties = [...new Set(semanticRules.flatMap(rule => rule.declarations.map(d => d.property))
-    .filter(property => !isRegisteredPropertyEffect(property)))].sort();
-  const requiresFallback = unsupportedProperties.length > 0 || compatibilityFallback.length > 0;
+  const requiresFallback = !allRegistered || compatibilityFallback.length > 0;
   const needsOwnershipBinding = requiresFallback && semanticRules.some(rule => rule.nodes.length > 1);
   if (needsOwnershipBinding) {
     // Any two exported scopes can be explicitly composed, even if neither path contains the other.
     const properties = [...new Set(rewrittenRules.flatMap(r => r.declarations.map(d => d.property)))];
     if (properties.some(left => properties.some(right => propertyOrderPriority(left) !== propertyOrderPriority(right) &&
-      propertiesMayOverlapForModuleOrder(left, right)))) return { diagnostics: [{ code: 'GSS1206', severity: 'error', phase: 'resolve',
+      admittedPropertiesMayOverlap(left, right)))) return { diagnostics: [{ code: 'GSS1206', severity: 'error', phase: 'resolve',
       id: input.id, reason: 'logical-physical-property-conflict', message: 'Ordered fallback cannot preserve both authored order and logical/physical priority for composable scopes.' }] };
   }
   if (needsOwnershipBinding && (hasExplicitGlobal || !semanticRules.every(rule => isPureOwnershipRule(rule) && !rule.layer && !rule.conditions.length))) {

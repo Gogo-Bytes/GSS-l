@@ -1,4 +1,4 @@
-import { effectsOfProperty } from './property-effects.js';
+import { localEffectKeys } from './atomization-writes.js';
 import { boundPredicates as predicate, exclusiveWitnesses, type BoundDescendantTarget, type ConditionBinding, type DescendantRule } from './selector-bindings.js';
 import { isStructuralPseudoState } from './pseudo-state-capabilities.js';
 
@@ -38,7 +38,7 @@ export function planDescendantConditions<R extends DescendantRule>(
       const winners = new Map<string, { instance: DescendantInstance<R>; index: number }>();
       for (const instance of group) {
         instance.declarations.forEach((declaration, index) => {
-          for (const effect of effectsOfProperty(declaration.property)) {
+          for (const effect of localEffectKeys(declaration.property)) {
             const current = winners.get(effect);
             if (!current || compare(instance, index, current.instance, current.index) > 0) winners.set(effect, { instance, index });
           }
@@ -60,7 +60,7 @@ export function planDescendantConditions<R extends DescendantRule>(
           left.specificity !== right.specificity || implies(left, right) || implies(right, left) || exclusiveWitnesses(left, right)) continue;
         for (const a of left.declarations) for (const b of right.declarations) {
           if (a.important !== b.important || (a.property === b.property && a.value === b.value)) continue;
-          for (const effect of effectsOfProperty(a.property).filter((effect) => effectsOfProperty(b.property).includes(effect))) {
+          for (const effect of localEffectKeys(a.property).filter((effect) => localEffectKeys(b.property).includes(effect))) {
             if (canUseNativeCascade(targetPath, effect)) continue;
             const intersection = retained.some((candidate) => candidate.rule.layer === left.rule.layer &&
               JSON.stringify(candidate.rule.conditions) === JSON.stringify(left.rule.conditions) &&
@@ -68,7 +68,7 @@ export function planDescendantConditions<R extends DescendantRule>(
               (implies(left, candidate) || implies(right, candidate) || (candidate.witnesses.length === 1 &&
                 predicate(candidate).every(test => predicate(left).includes(test) || predicate(right).includes(test)))) &&
               candidate.declarations.some((declaration) =>
-                effectsOfProperty(declaration.property).includes(effect) &&
+                localEffectKeys(declaration.property).includes(effect) &&
                 (Number(declaration.important) > Number(a.important) ||
                   (declaration.important === a.important && candidate.specificity > left.specificity))));
             if (!intersection) return { instances: [], candidates: [], ambiguity: `Coactive descendant conditions assign ambiguous ${effect} on ${targetPath.join('.')}.` };

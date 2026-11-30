@@ -1,0 +1,2 @@
+.badge { border-inline-start: 3px solid red; }
+.note { width: 40px; inline-size: 80px; }

@@ -2,7 +2,7 @@ import type { OrderInstance } from './order-occurrences.js';
 import { boundPredicates, exclusiveWitnesses, type StructuralBinding } from './selector-bindings.js';
 import { isLocalElementRule } from './rule-classification.js';
 import { getOwnershipPath } from './ownership-path.js';
-import { effectsOfProperty } from './property-effects.js';
+import { localEffectKeys } from './atomization-writes.js';
 import type { DescendantInstance } from './plan-descendant-conditions.js';
 import type { ParsedHasCondition, ParsedHasGroup, ParsedStyleRule, SelectorRelation } from './parsed-stylesheet.js';
 
@@ -95,7 +95,7 @@ function resolveEquivalentGroups(candidates: readonly Candidate[]): void {
     for (const candidate of group) {
       pending.delete(candidate);
       candidate.instance.declarations.forEach((declaration, index) => {
-        for (const effect of effectsOfProperty(declaration.property)) {
+        for (const effect of localEffectKeys(declaration.property)) {
           const current = winners.get(effect);
           if (!current || Number(declaration.important) - Number(current.candidate.instance.declarations[current.index]!.important) > 0 ||
             (declaration.important === current.candidate.instance.declarations[current.index]!.important &&
@@ -121,7 +121,7 @@ function ambiguity(candidates: readonly Candidate[]): string | undefined {
         implies(right.constraint, left.constraint) || exclusive(left, right)) continue;
       for (const a of left.instance.declarations) for (const b of right.instance.declarations) {
         if (a.important !== b.important || (a.property === b.property && a.value === b.value)) continue;
-        for (const effect of effectsOfProperty(a.property).filter((effect) => effectsOfProperty(b.property).includes(effect))) {
+        for (const effect of localEffectKeys(a.property).filter((effect) => localEffectKeys(b.property).includes(effect))) {
           // An intersection must cover *every* coactive match, not just exhibit one
           // common witness. Repeated source nodes defeat general-sibling intersections.
           const intersection = candidates.some((candidate) =>
@@ -130,7 +130,7 @@ function ambiguity(candidates: readonly Candidate[]): string | undefined {
               (sameUniqueWitness(left.constraint, right.constraint) && sameUniqueWitness(candidate.constraint, left.constraint) &&
                 implies(candidate.constraint, left.constraint) && implies(candidate.constraint, right.constraint) &&
                 candidate.constraint.predicates.every((part) => left.constraint.predicates.includes(part) || right.constraint.predicates.includes(part)))) &&
-            candidate.instance.declarations.some((declaration) => effectsOfProperty(declaration.property).includes(effect) &&
+            candidate.instance.declarations.some((declaration) => localEffectKeys(declaration.property).includes(effect) &&
               (Number(declaration.important) > Number(a.important) ||
                 (declaration.important === a.important && (compareSpecificity(candidate, left) > 0 ||
                   (compareSpecificity(candidate, left) === 0 &&

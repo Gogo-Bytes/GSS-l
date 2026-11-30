@@ -1,6 +1,8 @@
 import { compareCodeUnits } from './compare-code-units.js';
 import { effectsOfProperty, PROPERTY_EFFECT_SHORTHANDS } from './property-effects.js';
 import { effectDirection, propertyWriteRelation } from './property-write-relation.js';
+import { localEffectKeys, writesForAtomization } from './atomization-writes.js';
+import type { ParsedStyleRule } from './parsed-stylesheet.js';
 
 export function propertiesMayOverlapForModuleOrder(left: string, right: string): boolean {
   const relation = propertyWriteRelation(left, right);
@@ -8,9 +10,17 @@ export function propertiesMayOverlapForModuleOrder(left: string, right: string):
   return relation === 'unknown' ? left === right : relation !== 'disjoint';
 }
 
+/** Before admission, a write not registered for its selector is opaque except to the same name. */
+export function admittedPropertiesMayOverlap(left: string, right: string, leftRule?: ParsedStyleRule, rightRule?: ParsedStyleRule): boolean {
+  return left === right || (!!writesForAtomization(left, leftRule) && !!writesForAtomization(right, rightRule) &&
+    propertiesMayOverlapForModuleOrder(left, right));
+}
+
+const priority = (effects: readonly string[]) => effects.some(effect => effectDirection(effect) === 'logical') ? 0 : 1;
+
 /** Within one semantic height, logical writes precede physical writes; unrelated effects cannot compete. */
 export function propertyOrderPriority(property: string): number {
-  return effectsOfProperty(property).some(effect => effectDirection(effect) === 'logical') ? 0 : 1;
+  return priority(effectsOfProperty(property));
 }
 
 export function isPropertyOrderReuseBarrier(property: string): boolean {
@@ -28,10 +38,10 @@ const renderDepths = new Map<string, number>();
 function renderDepth(property: string): number {
   const cached = renderDepths.get(property);
   if (cached !== undefined) return cached;
-  const effects = effectsOfProperty(property);
+  const effects = localEffectKeys(property);
   const containers = PROPERTY_EFFECT_SHORTHANDS.filter((shorthand) => {
-    const container = effectsOfProperty(shorthand);
-    return propertyOrderPriority(shorthand) === propertyOrderPriority(property) &&
+    const container = localEffectKeys(shorthand);
+    return priority(container) === priority(effects) &&
       container.length > effects.length && effects.every((effect) => container.includes(effect));
   });
   const depth = containers.reduce((maximum, shorthand) => Math.max(maximum, renderDepth(shorthand) + 1), 0);
@@ -39,8 +49,8 @@ function renderDepth(property: string): number {
   return depth;
 }
 
-/** A total key avoids cycles from mixing pairwise containment with lexical fallbacks. */
+/** The final, selector-independent tie key must not reorder old atoms for an external-only admission. */
 export function comparePropertyRenderOrder(left: string, right: string): number {
-  return propertyOrderPriority(left) - propertyOrderPriority(right) ||
+  return priority(localEffectKeys(left)) - priority(localEffectKeys(right)) ||
     renderDepth(left) - renderDepth(right) || compareCodeUnits(left, right);
 }

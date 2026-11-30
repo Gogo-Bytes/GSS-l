@@ -5,7 +5,7 @@ import { bindDescendantConditions, bindStructuralRelations } from './selector-bi
 import { planDescendantConditions } from './plan-descendant-conditions.js';
 import { planStructuralRelations } from './plan-structural-relations.js';
 import { planPseudoElementConditions } from './plan-pseudo-element-conditions.js';
-import { propertiesMayOverlapForModuleOrder } from './module-order-policy.js';
+import { admittedPropertiesMayOverlap } from './module-order-policy.js';
 import { isLocalElementRule, isPureOwnershipRule, isCurrentStateRule, isCurrentAttributeRule, isAncestorStateRule, isAncestorAttributeRule } from './rule-classification.js';
 
 /** Coordinate existing proofs in their established diagnostic order. The
@@ -27,7 +27,7 @@ export function planModuleRelations(localRules: readonly ParsedStyleRule[], sema
   const otherSubjects = semanticRules.filter(r => !isLocalElementRule(r));
   const plannedDescendants = hasDescendantConditions ? planDescendantConditions(bindDescendantConditions(descendantRules, declaredPaths),
     !otherSubjects.length ? undefined : (target, effect) => !otherSubjects.some(r => (r.externalTarget || matchesOwnedTarget(getOwnershipPath(r.nodes), target)) &&
-      r.declarations.some(d => propertiesMayOverlapForModuleOrder(effect, d.property))), orderedRules) : undefined;
+      r.declarations.some(d => admittedPropertiesMayOverlap(effect, d.property, undefined, r))), orderedRules) : undefined;
   if (plannedDescendants?.ambiguity) return { ambiguity: plannedDescendants.ambiguity };
   const plannedStructural = planStructuralRelations(bindStructuralRelations(contextualRules), plannedDescendants?.instances ?? [], hasRules, orderedRules);
   if (plannedStructural.ambiguity) return { ambiguity: plannedStructural.ambiguity };

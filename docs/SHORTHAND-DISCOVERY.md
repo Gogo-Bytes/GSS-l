@@ -106,7 +106,7 @@ node tests/browser/webref-effects-audit.mjs "$base" --compare "$work/8.8.1/packa
 
 ### 生产切换与基线对照
 
-`knownPropertyWrites` 是生产写入查询：已登记返回有序列表（含重置），未知返回 `undefined`，不判断具体值是否有效。分类、登记检查都从这个查询派生。外部规则只有通过登记检查才会按确定写入发射；准入前的 planner 仍用 `effectsOfProperty` 为未知属性保留原名键，不因此假设它与别的属性无关。
+`knownPropertyWrites` 是生产写入查询：已登记返回有序列表（含重置），未知返回 `undefined`，不判断具体值是否有效。分类、登记检查都从这个查询派生。Compiler 另用 `writesForAtomization` 判断能否在这个选择器上使用已知事实。固定 Webref 表在首批 56 项之外收录了四个逻辑单侧边框；这四项只对同节点外部条件解除拒绝，[不迁移已能编译的本地模块](PROPERTY-ORDER-DESIGN.md#逻辑单侧边框识别写入不等于切换整模块输出)。准入前可为未登记用于当前输出路径的声明保留原名键，这不是确定写入或安全剪枝的证据。
 
 已审核的双端／四侧值分配由 `boxValueSyntax` 处理；它接收分量，不把拆分失败当成语法诊断。Compiler 决定是否替换原声明，见[值分配与规则准入](PROPERTY-ORDER-DESIGN.md#既有-box-安全展开策略的扩展边界)。
 

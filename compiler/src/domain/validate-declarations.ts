@@ -2,8 +2,8 @@ import { hasRegisteredConditions, type RuleOrderConfig } from './rule-order-plan
 import { getOwnershipPath } from './ownership-path.js';
 import type { GssDiagnostic } from '../public-types.js';
 import type { ParsedDeclaration, ParsedStyleRule } from './parsed-stylesheet.js';
-import { effectsOfProperty, isRegisteredPropertyEffect } from './property-effects.js';
-import { propertiesMayOverlapForModuleOrder } from './module-order-policy.js';
+import { writesForAtomization } from './atomization-writes.js';
+import { admittedPropertiesMayOverlap } from './module-order-policy.js';
 import { isLocalElementRule, isObservedRule, isPseudoElementRule, isPureOwnershipRule } from './rule-classification.js';
 
 export function declarationSequence(declaration: ParsedDeclaration): readonly ParsedDeclaration[] {
@@ -51,13 +51,13 @@ export function planDeclarationSequences(id: string, rules: readonly ParsedStyle
   const flatMixed = external.length > 0 && external.length < rules.length && rules.every(rule =>
     rule.nodes.length === 1 && (isLocalElementRule(rule) || (!!rule.externalCondition && isPureOwnershipRule(rule))) &&
     hasRegisteredConditions(rule.conditions, order) && (rule.layer === null || order.layers?.includes(rule.layer)) &&
-    rule.declarations.every(d => isRegisteredPropertyEffect(d.property)));
+    rule.declarations.every(d => writesForAtomization(d.property, rule)));
   if (flatMixed) return { orderedRules: new Set(rules), diagnostics, flatMixed };
   if (!repeated.size && !external.length) return { orderedRules, diagnostics, flatMixed };
   // A pseudo-element has its own cascade. Different scope names, however, can be composed on a single element.
   const subject = (rule: ParsedStyleRule) => rule.nodes.at(-1)?.pseudoElement;
-  const overlaps = (a: ParsedStyleRule, b: ParsedStyleRule) => a.declarations.some(d => !isRegisteredPropertyEffect(d.property) ||
-    b.declarations.some(other => propertiesMayOverlapForModuleOrder(d.property, other.property)));
+  const overlaps = (a: ParsedStyleRule, b: ParsedStyleRule) => a.declarations.some(d => !writesForAtomization(d.property, a) ||
+    b.declarations.some(other => admittedPropertiesMayOverlap(d.property, other.property, a, b)));
   // :has() tests the element receiving the writes; its observed node is not a separate cascade subject.
   for (const repeatedSubject of new Set([...repeated.keys()].map(subject))) {
     const candidates = new Set<ParsedStyleRule>();
@@ -65,7 +65,7 @@ export function planDeclarationSequences(id: string, rules: readonly ParsedStyle
     for (const rule of rules) {
       if (subject(rule) !== repeatedSubject) continue;
       const supported = !rule.hasExplicitGlobal && (isLocalElementRule(rule) || isObservedRule(rule) || isPseudoElementRule(rule));
-      if (supported && rule.declarations.every(d => isRegisteredPropertyEffect(d.property))) candidates.add(rule);
+      if (supported && rule.declarations.every(d => writesForAtomization(d.property, rule))) candidates.add(rule);
       else outside.push(rule);
     }
     // Keep connected writers together: pruning an intermediate shorthand can affect more than the repeated property.
@@ -87,7 +87,7 @@ export function planDeclarationSequences(id: string, rules: readonly ParsedStyle
       component.push(other);
     }
     if (component.length === 1 && !repeated.has(first)) {
-      const writes = first.declarations.flatMap(d => effectsOfProperty(d.property));
+      const writes = first.declarations.flatMap(d => writesForAtomization(d.property, first) ?? [d.property]);
       if (new Set(writes).size === writes.length) continue;
     }
     // Across registered layers the emitted @layer prelude decides precedence, including its reversal for !important.
@@ -95,7 +95,7 @@ export function planDeclarationSequences(id: string, rules: readonly ParsedStyle
       component.every(rule => rule.layer === null || order.layers?.includes(rule.layer));
     const orderedConditions = component.every(rule => JSON.stringify(rule.conditions) === JSON.stringify(first.conditions)) ||
       component.every(rule => hasRegisteredConditions(rule.conditions, order));
-    if (!orderedLayers || !orderedConditions || !component.every(rule => rule.declarations.every(d => isRegisteredPropertyEffect(d.property)) && !rules.some(other => !other.externalTarget &&
+    if (!orderedLayers || !orderedConditions || !component.every(rule => rule.declarations.every(d => writesForAtomization(d.property, rule)) && !rules.some(other => !other.externalTarget &&
         !other.externalCondition && subject(other) === subject(rule) && overlaps(other, rule)))) continue;
     for (const rule of component) orderedRules.add(rule);
   }
