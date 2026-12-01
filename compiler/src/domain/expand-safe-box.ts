@@ -45,7 +45,7 @@ export function discardInvalidBoxWrites(rules: readonly ParsedStyleRule[], filte
       // A bad final alternative does not invalidate the rest of its fallback group.
       const result = !last || kept.every(({ property, value }) => hasInvalidBoxWhitespace(property, value)) ? [] :
         kept.length === sequence.length ? [declaration] :
-        [{ ...last, ...(kept.length > 1 ? { fallbacks: kept.slice(0, -1).map(({ value, source }) => ({ value, source })) } : {}) }];
+        [{ ...last, ...(kept.length > 1 ? { fallbacks: kept.slice(0, -1).map(({ property, value, source }) => ({ property, value, source })) } : {}) }];
       filtered.set(declaration, result);
       return result;
     });

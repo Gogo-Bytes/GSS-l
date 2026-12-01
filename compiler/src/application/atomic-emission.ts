@@ -4,7 +4,7 @@ import type { ParsedStyleRule } from '../domain/parsed-stylesheet.js';
 import type { GssDiagnostic } from '../public-types.js';
 import { planFixedModuleOrder } from '../domain/fixed-module-ranks.js';
 import { collectModuleOrderCandidates, type planModuleRelations } from '../domain/plan-module-relations.js';
-import { type AssetBindings } from './asset-values.js';
+import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import { type MutableScopeNode } from './scope-exports.js';
 import type { NameAllocatorPort } from './name-allocator.js';
 import type { PlannedDeclaration } from './planned-declaration.js';
@@ -25,11 +25,11 @@ export function emitAtomicRules(input: {
   sameNodeRules: readonly ParsedStyleRule[];
   externalRules: readonly ParsedStyleRule[];
   relationPlan: NonNullable<ReturnType<typeof planModuleRelations>['plan']>;
-  bindings: AssetBindings;
+  valueFor: AtomicEmissionContext['valueFor'];
   nameAllocator: NameAllocatorPort;
   roots: Map<string, MutableScopeNode>;
 }): { rules: PlannedDeclaration[] } | { diagnostics: readonly GssDiagnostic[] } {
-  const { moduleId, semanticRules, localRules, sameNodeRules, externalRules, bindings, nameAllocator, roots } = input;
+  const { moduleId, semanticRules, localRules, sameNodeRules, externalRules, valueFor, nameAllocator, roots } = input;
   const { observedSubjects, plannedStructural, plannedPseudos } = input.relationPlan;
   const bindAnchor = (rule: ParsedStyleRule): OwnedTargetBinding => ({ rule, targetPath: getOwnershipPath(rule.nodes) });
   const sameNodeAnchors = sameNodeRules.map(bindAnchor);
@@ -39,7 +39,7 @@ export function emitAtomicRules(input: {
   // Pure ownership groups can emit one class regardless of authored depth; do not assume native strength there.
   const moduleOrder = planFixedModuleOrder(semanticRules,
     collectModuleOrderCandidates(input.relationPlan, sameNodeAnchors, externalAnchors), plannedDescendants !== undefined, input.relationPlan.orderedRules);
-  const context = { rules, moduleId, bindings, nameAllocator, roots, moduleOrder };
+  const context = { rules, moduleId, valueFor, nameAllocator, roots, moduleOrder };
 
   const ownershipGroups = planOwnershipTargets(plannedDescendants ? [] : ownershipRules, localRules);
   emitOwnershipRules({ ...context, localRules, ownershipGroups,

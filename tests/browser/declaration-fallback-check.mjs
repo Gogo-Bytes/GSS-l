@@ -3,6 +3,45 @@ import assert from 'node:assert/strict';
 import { createGssCompilerSession } from '@gss-l/compiler';
 import { PNG } from 'pngjs';
 
+async function checkCustomPropertyNames(page) {
+  const escaped = String.raw`--t\6fne`;
+  for (const [body, expected] of [
+    [`--tone:.25;${escaped}:.75`, '0.75'], [`${escaped}:.75;--tone:.25`, '0.25'],
+    [`--tone:.25!important;${escaped}:.75`, '0.25'], [`--tone:.25;${escaped}:var(--missing)`, '1'],
+    [`--tone:.25;--TONE:.75`, '0.25'], [`--tone:.25;width:7px;${escaped}:.75`, '0.75']
+  ]) {
+    const source = `.card{${body};opacity:var(--tone)}`;
+    for (const target of [false, true]) {
+      const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production',
+        ...(target ? { compatibilityTargetStages: [{ chrome: '120' }] } : {}) });
+      const result = session.replaceStylesheet({ id: '/project/Card.gss', source });
+      assert.equal(result.module?.compilationMode, target && body.includes(escaped) ? 'preserved' : 'atomic');
+      const classes = result.module.scopeSchema.exports.card.selfClassName;
+      await page.setContent(`<style>${source}</style><style>${session.finalize().css}</style>` +
+        `<i class="card"></i><i class="${classes}"></i><i></i>`);
+      assert.deepEqual(await page.locator('i').evaluateAll(nodes => nodes.map(n => getComputedStyle(n).opacity)),
+        [expected, expected, '1'], `${body}, target=${target}`);
+    }
+  }
+}
+
+async function checkMixedCustomPropertySlots(page) {
+  const x = '.card:global(.x){width:1px;height:2px;--tone:.25;color:red;--tone:.5}';
+  const y = String.raw`.card:global(.y){--t\6fne:.75}`;
+  for (const [source, both] of [[x + y, '0.75'], [y + x, '0.5']]) {
+    const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
+    const result = session.replaceStylesheet({ id: '/project/Card.gss', source });
+    assert.equal(result.module?.compilationMode, 'atomic');
+    const compiled = result.module.scopeSchema.exports.card.selfClassName;
+    const native = source.replaceAll(':global(.x)', '.x').replaceAll(':global(.y)', '.y');
+    await page.setContent(`<style>i{opacity:var(--tone,1)}${native}${session.finalize().css}</style>` +
+      ['card', compiled].flatMap(cls => ['', 'x', 'y', 'x y'].map(flags => `<i class="${cls} ${flags}"></i>`)).join(''));
+    const expected = ['1', '0.5', '0.75', both];
+    assert.deepEqual(await page.locator('i').evaluateAll(nodes => nodes.map(n => getComputedStyle(n).opacity)),
+      [...expected, ...expected]);
+  }
+}
+
 async function checkEscapedGridLine(page) {
   const grid = String.raw`section{display:grid;width:80px;grid-template-columns:30px [slot\20] 50px;grid-auto-columns:10px}`;
   const named = [String.raw`slot\ `, 30, 50];
@@ -89,6 +128,8 @@ export async function checkDeclarationFallback(browser) {
   ];
   const results = [];
   try {
+    await checkCustomPropertyNames(page);
+    await checkMixedCustomPropertySlots(page);
     await checkDeclarationPriority(page);
     await checkEscapedGridLine(page);
     for (const [name, declarations, expected] of cases) {

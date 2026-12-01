@@ -1,4 +1,5 @@
 import { effectsOfProperty } from './property-effects.js';
+import { mixedCustomPropertyKeys, propertyNameKey } from './custom-property-names.js';
 import { comparePropertyRenderOrder } from './module-order-policy.js';
 import { getOwnershipPath, matchesOwnedTarget } from './ownership-path.js';
 import type { ParsedDeclaration, ParsedSelectorNode } from './parsed-stylesheet.js';
@@ -43,9 +44,10 @@ function resolveOneTarget<R extends RuleCandidate>(
 ): readonly RankedDeclaration<R>[] {
   const winners = new Map<string, RankedDeclaration<R>>();
 
-  for (const rule of rules) {
-    if (!matchesOwnedTarget(getOwnershipPath(rule.nodes), targetPath)) continue;
-
+  const applicable = rules.filter(rule => matchesOwnedTarget(getOwnershipPath(rule.nodes), targetPath));
+  const mixed = mixedCustomPropertyKeys(applicable.flatMap(rule => rule.declarations));
+  const alternatives: RankedDeclaration<R>[] = [];
+  for (const rule of applicable) {
     rule.declarations.forEach((declaration, declarationOrdinal) => {
       const candidate: RankedDeclaration<R> = {
         rule,
@@ -54,6 +56,7 @@ function resolveOneTarget<R extends RuleCandidate>(
         sourceOrdinal: rule.sourceOrdinal,
         declarationOrdinal
       };
+      if (mixed.has(propertyNameKey(declaration.property))) { alternatives.push(candidate); return; }
       for (const effect of effectsOfProperty(declaration.property)) {
         const current = winners.get(effect);
         if (!current || comparePrecedence(candidate, current) > 0) {
@@ -63,7 +66,7 @@ function resolveOneTarget<R extends RuleCandidate>(
     });
   }
 
-  return [...new Set(winners.values())]
+  return [...new Set(winners.values()), ...alternatives]
     .sort((left, right) => comparePropertyRenderOrder(left.declaration.property, right.declaration.property));
 }
 

@@ -4,7 +4,6 @@ import type { OwnedTargetBinding } from '../domain/order-occurrences.js';
 import type { PureDeclarationIdentity } from '../domain/readable-name.js';
 import type { GssDiagnostic } from '../public-types.js';
 import { knownPropertyWrites } from '../domain/property-effects.js';
-import { identifyDeclarationValue } from './asset-values.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
 import { ensureScopePath } from './scope-exports.js';
 
@@ -16,7 +15,7 @@ export function emitExternalRules(input: AtomicEmissionContext & {
   sameNodeAnchors: readonly OwnedTargetBinding[];
   externalAnchors: readonly OwnedTargetBinding[];
 }): { diagnostics: readonly GssDiagnostic[] } | undefined {
-  const { rules, sameNodeAnchors, externalAnchors, moduleId, bindings, nameAllocator, roots, moduleOrder } = input;
+  const { rules, sameNodeAnchors, externalAnchors, moduleId, valueFor, nameAllocator, roots, moduleOrder } = input;
   for (const { rule, targetPath } of sameNodeAnchors) {
     const scope = ensureScopePath(roots, targetPath);
     const ancestorMarkers = targetPath.slice(0, -1).map((_, index) => {
@@ -37,13 +36,15 @@ export function emitExternalRules(input: AtomicEmissionContext & {
         }] };
       }
       declarationEffects.forEach((effect) => effects.add(effect));
+      const value = valueFor(declaration);
+      if (!value) continue;
       const identity: PureDeclarationIdentity = {
         layer: rule.layer, condition: ruleCondition(rule),
         state: `external-condition:${rule.externalCondition!}`,
         ...(moduleOrder.get(declaration, { rule, targetPath }) ?? {}),
         ownership: { moduleId, path: targetPath, specificity: rule.nodes.length },
         property: declaration.property,
-        ...identifyDeclarationValue(declaration, bindings),
+        ...value,
         important: declaration.important
       };
       const className = nameAllocator.createAtomicName(identity);
@@ -79,13 +80,15 @@ export function emitExternalRules(input: AtomicEmissionContext & {
         }] };
       }
       effects.forEach((effect) => externalEffects.add(effect));
+      const value = valueFor(declaration);
+      if (!value) continue;
       const identity: PureDeclarationIdentity = {
         layer: rule.layer, condition: ruleCondition(rule),
         state: `external:${rule.externalTarget!}`,
         ...(moduleOrder.get(declaration, { rule, targetPath }) ?? {}),
         ownership: { moduleId, path: targetPath, specificity: rule.nodes.length },
         property: declaration.property,
-        ...identifyDeclarationValue(declaration, bindings),
+        ...value,
         important: declaration.important
       };
       const className = nameAllocator.createAtomicName(identity);

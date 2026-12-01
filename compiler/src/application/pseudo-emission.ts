@@ -3,7 +3,6 @@ import type { ParsedStyleRule } from '../domain/parsed-stylesheet.js';
 import type { PureDeclarationIdentity } from '../domain/readable-name.js';
 import type { DescendantInstance } from '../domain/plan-descendant-conditions.js';
 import { isPseudoElementRule } from '../domain/rule-classification.js';
-import { identifyDeclarationValue } from './asset-values.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
 import { renderStateSuffix } from './selector-rendering.js';
 import { ensureScopePath } from './scope-exports.js';
@@ -14,7 +13,7 @@ export function emitPseudoRules(input: AtomicEmissionContext & {
   localRules: readonly ParsedStyleRule[];
   instances: readonly DescendantInstance<ParsedStyleRule>[];
 }): void {
-  const { rules, localRules, instances, moduleId, bindings, nameAllocator, roots, moduleOrder } = input;
+  const { rules, localRules, instances, moduleId, valueFor, nameAllocator, roots, moduleOrder } = input;
   // Declared pseudo paths remain public scopes even when no declarations survive planning.
   for (const rule of localRules) {
     if (isPseudoElementRule(rule)) ensureScopePath(roots, getOwnershipPath(rule.nodes));
@@ -33,12 +32,14 @@ export function emitPseudoRules(input: AtomicEmissionContext & {
     const suffix = renderStateSuffix([state], moduleId, nameAllocator, roots, localMarkers);
     const stateMarkers = [...localMarkers];
     for (const declaration of declarations) {
+      const value = valueFor(declaration);
+      if (!value) continue;
       const identity: PureDeclarationIdentity = {
         layer, condition, state, pseudoElement,
         ...(stateMarkers.length ? { stateMarkers } : {}),
         ...(moduleOrder.get(declaration, instance) ?? {}),
         property: declaration.property,
-        ...identifyDeclarationValue(declaration, bindings),
+        ...value,
         important: declaration.important,
         ...(rule.nodes.length > 1 ? { ownership: { moduleId, path: targetPath, specificity: rule.nodes.length } } : {})
       };

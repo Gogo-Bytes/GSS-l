@@ -19,7 +19,7 @@ export function groupAdjacentDeclarations(rules: readonly ParsedStyleRule[]): re
       const previous = declarations.at(-1);
       if (previous?.property === declaration.property && previous.important === declaration.important) {
         const group = groups.get(declaration) ?? { ...declaration, fallbacks: [
-          ...(previous.fallbacks ?? []), { value: previous.value, source: previous.source }
+          ...(previous.fallbacks ?? []), { property: previous.property, value: previous.value, source: previous.source }
         ] };
         groups.set(declaration, group);
         declarations[declarations.length - 1] = group;

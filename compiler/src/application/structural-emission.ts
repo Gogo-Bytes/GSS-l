@@ -1,7 +1,6 @@
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import type { ContextualRelationIdentity } from '../domain/readable-name.js';
 import type { RuntimeStructuralInstance } from '../domain/plan-structural-relations.js';
-import { identifyDeclarationValue } from './asset-values.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
 import { canonicalAttributeCondition, renderAttributeCondition, renderStateSuffix, renderWitnessSelector } from './selector-rendering.js';
 import { ensureScopePath } from './scope-exports.js';
@@ -12,7 +11,7 @@ import type { ContextualDeclarationIdentity } from './planned-declaration.js';
 export function emitStructuralRules(input: AtomicEmissionContext & {
   instances: readonly RuntimeStructuralInstance[];
 }): void {
-  const { rules, instances, moduleId, bindings, nameAllocator, roots, moduleOrder } = input;
+  const { rules, instances, moduleId, valueFor, nameAllocator, roots, moduleOrder } = input;
   for (const instance of instances) {
     const { rule, declarations, relationRank, targetPath, witnesses } = instance;
     const wrappers = rule.conditions;
@@ -70,11 +69,13 @@ export function emitStructuralRules(input: AtomicEmissionContext & {
       suffix: i === witnesses.length - 1 ? targetSuffix : suffixAt(nodeIndex) }));
 
     for (const declaration of declarations) {
+      const value = valueFor(declaration);
+      if (!value) continue;
       const identity: ContextualDeclarationIdentity = {
         ...relationIdentity,
         ...(moduleOrder.get(declaration, instance) ?? {}),
         property: declaration.property,
-        ...identifyDeclarationValue(declaration, bindings),
+        ...value,
         important: declaration.important
       };
       rules.push({

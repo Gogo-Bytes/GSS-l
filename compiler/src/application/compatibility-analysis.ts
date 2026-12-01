@@ -1,6 +1,7 @@
-import type { ParsedStyleRule, SourceSpan } from '../domain/parsed-stylesheet.js';
+import type { ParsedDeclaration, ParsedStyleRule, SourceSpan } from '../domain/parsed-stylesheet.js';
 import type { PureDeclarationIdentity } from '../domain/readable-name.js';
 import { declarationSequence } from '../domain/validate-declarations.js';
+import { atomicCustomPropertyGroups } from '../domain/custom-property-names.js';
 import type { CompatibilityTransformer, PhysicalDeclaration } from './compatibility-transformer.js';
 import { identifyAssetValue, identifyDeclarationValue, type AssetBindings } from './asset-values.js';
 import { assetOccurrences } from './stylesheet-assets.js';
@@ -15,6 +16,7 @@ function declarationKey({ property, value, assetValue, fallbackValues, important
 export function analyzeCompatibility(
   rules: readonly ParsedStyleRule[], bindings: AssetBindings, compatibility?: CompatibilityTransformer
 ) {
+  const keyFor = (d: ParsedDeclaration) => declarationKey({ ...d, ...identifyDeclarationValue(d, bindings) });
   const groups = rules.flatMap(rule => rule.declarations.map(declaration => ({ declaration,
     alternatives: declarationSequence(declaration).map(authored => ({ authored,
       physical: compatibility ? compatibility.expand(authored) : [authored] }))
@@ -28,13 +30,25 @@ export function analyzeCompatibility(
   const compatibilityFallback = new Set<string>();
   for (const { declaration, alternatives } of groups) {
     const physical = alternatives.flatMap(({ physical }) => physical ?? []);
-    physicalByDeclaration.set(declarationKey({ ...declaration, ...identifyDeclarationValue(declaration, bindings) }),
+    physicalByDeclaration.set(keyFor(declaration),
       physical.map(entry => ({ ...entry, ...identifyAssetValue(entry.value, bindings) })));
     offsets.set(declaration.source, alternatives.flatMap(({ authored, physical }) =>
       (physical ?? []).map(() => authored.source.start)));
     if (physical.some(entry => entry.property !== declaration.property)) compatibilityFallback.add(declaration.property);
   }
   return {
+    // Join only authored neighbors, after fallback selection, using their checked physical sequences.
+    atomicValueFor(authoredRules: readonly ParsedStyleRule[]) {
+      const { groups, emitted } = atomicCustomPropertyGroups(authoredRules);
+      for (const [group, members] of groups) {
+        physicalByDeclaration.set(keyFor(group), members.flatMap(d => physicalByDeclaration.get(keyFor(d))!));
+        offsets.set(group.source, members.flatMap(d => offsets.get(d.source)!));
+      }
+      return (d: ParsedDeclaration) => {
+        const output = emitted(d);
+        return output && identifyDeclarationValue(output, bindings);
+      };
+    },
     getPhysicalDeclarations: (identity: DeclarationIdentity) => physicalByDeclaration.get(declarationKey(identity)),
     getDeclarationOffsets: (source: SourceSpan) => offsets.get(source),
     compatibilityFallback: [...compatibilityFallback].sort()

@@ -12,7 +12,7 @@ export type PureDeclarationIdentity = {
   ownership?: { moduleId: string; path: readonly string[]; specificity: number };
   property: string;
   value: string;
-  fallbackValues?: readonly { value: string; assetValue?: true }[];
+  fallbackValues?: readonly { value: string; assetValue?: true; property?: string }[];
   assetValue?: true;
   important: boolean;
 };
@@ -465,15 +465,17 @@ export function decodeReadableAtomicName(name: string): PureDeclarationIdentity 
   const stateMarkers = fields.has('markers') ? decodePath(fields.get('markers')!) : undefined;
   if (fields.has('markers') && !stateMarkers?.length) return undefined;
 
-  const fallbackValues: { value: string; assetValue?: true }[] = [];
+  const fallbackValues: NonNullable<PureDeclarationIdentity['fallbackValues']>[number][] = [];
   if (fields.has('fallbacks')) {
     let decoded: unknown;
     try { decoded = JSON.parse(fields.get('fallbacks')!); } catch { return undefined; }
     if (!Array.isArray(decoded) || !decoded.length) return undefined;
     for (const entry of decoded) {
       if (!entry || typeof entry !== 'object' || typeof entry.value !== 'string' ||
-        (entry.assetValue !== undefined && entry.assetValue !== true)) return undefined;
-      fallbackValues.push({ value: entry.value, ...(entry.assetValue ? { assetValue: true } : {}) });
+        (entry.assetValue !== undefined && entry.assetValue !== true) ||
+        (entry.property !== undefined && typeof entry.property !== 'string')) return undefined;
+      fallbackValues.push({ value: entry.value, ...(entry.assetValue ? { assetValue: true } : {}),
+        ...(entry.property !== undefined ? { property: entry.property } : {}) });
     }
   }
   const identity: PureDeclarationIdentity = {

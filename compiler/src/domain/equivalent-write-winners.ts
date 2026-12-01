@@ -1,4 +1,5 @@
 import { localEffectKeys } from './atomization-writes.js';
+import { mixedCustomPropertyKeys, propertyNameKey } from './custom-property-names.js';
 
 type Writer = {
   rule: { selectorListGuard?: string | undefined; sourceOrdinal: number };
@@ -24,13 +25,14 @@ export function equivalentWriteWinners<I extends Writer>(group: readonly I[]) {
     }
     return new Set(effects.values());
   };
+  const mixed = mixedCustomPropertyKeys(writes.map(w => w.declaration));
   const all = winners(false);
   const perList = group.some(i => i.rule.selectorListGuard !== group[0]!.rule.selectorListGuard) ? winners(true) : all;
   const result = new Map(group.map(i => [i, { admitted: [] as number[], emitted: [] as number[] }]));
   for (const write of writes) {
     const selected = result.get(write.instance)!;
     if (all.has(write)) selected.admitted.push(write.index);
-    if (perList.has(write)) selected.emitted.push(write.index);
+    if (perList.has(write) || mixed.has(propertyNameKey(write.declaration.property))) selected.emitted.push(write.index);
   }
   return result;
 }

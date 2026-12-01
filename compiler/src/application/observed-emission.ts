@@ -2,7 +2,6 @@ import type { OwnedTargetBinding } from '../domain/order-occurrences.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import type { ParsedHasCondition } from '../domain/parsed-stylesheet.js';
 import type { ObservedRelationIdentity } from '../domain/readable-name.js';
-import { identifyDeclarationValue } from './asset-values.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
 import { renderNativeSelector, renderObservedCombinator } from './selector-rendering.js';
 import { ensureScopePath } from './scope-exports.js';
@@ -13,7 +12,7 @@ import type { ObservedDeclarationIdentity } from './planned-declaration.js';
 export function emitObservedRules(input: AtomicEmissionContext & {
   subjects: readonly OwnedTargetBinding[];
 }): void {
-  const { rules, subjects, moduleId, bindings, nameAllocator, roots, moduleOrder } = input;
+  const { rules, subjects, moduleId, valueFor, nameAllocator, roots, moduleOrder } = input;
   for (const { rule, targetPath } of subjects) {
     const wrappers = rule.conditions;
     const condition = ruleCondition(rule);
@@ -54,11 +53,13 @@ export function emitObservedRules(input: AtomicEmissionContext & {
       });
       const selector = `.${subjectMarker}`.repeat(rule.nodes.length) + conditions.join('');
       for (const declaration of rule.declarations) {
+        const value = valueFor(declaration);
+        if (!value) continue;
         rules.push({
           kind: 'contextual-atom', className: subjectMarker, selector: selectorListBranch(rule, selector), wrappers, layer, source: declaration.source,
           identity: { moduleId, layer, condition, subjectPath: targetPath, hasConditions: groups,
             ...moduleOrder.get(declaration, { rule, targetPath }),
-            property: declaration.property, ...identifyDeclarationValue(declaration, bindings),
+            property: declaration.property, ...value,
             important: declaration.important }
         });
       }
@@ -75,11 +76,13 @@ export function emitObservedRules(input: AtomicEmissionContext & {
       const selector = `${`.${subjectMarker}`.repeat(rule.nodes.length)}:has(${nativeList})${witness}`;
 
       for (const declaration of rule.declarations) {
+        const value = valueFor(declaration);
+        if (!value) continue;
         const identity: ObservedDeclarationIdentity = {
           ...relationIdentity,
           ...(moduleOrder.get(declaration, { rule, targetPath: targetPath, observation }) ?? {}),
           property: declaration.property,
-          ...identifyDeclarationValue(declaration, bindings),
+          ...value,
           important: declaration.important
         };
         rules.push({

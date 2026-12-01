@@ -23,7 +23,7 @@ export function semanticOrderHeights(family: readonly OrderOccurrence[], withinN
   if (withinNativeStrength) for (const a of family) {
     const band = strength(a);
     if (band !== undefined && !tiedStrengths.has(band) && family.some(b => b.declaration !== a.declaration &&
-      propertiesMayOverlapForModuleOrder(a.declaration.property, b.declaration.property) &&
+      propertiesMayOverlapForModuleOrder(a.propertyKey, b.propertyKey) &&
       strength(b) === band && independent(a, b))) tiedStrengths.add(band);
   }
   const precedes = (a: OrderOccurrence, b: OrderOccurrence) => {
@@ -33,7 +33,7 @@ export function semanticOrderHeights(family: readonly OrderOccurrence[], withinN
       if (left !== undefined && right !== undefined && left !== right && tiedStrengths.has(right)) return false;
     }
     if (opaque(a.instance.rule) || opaque(b.instance.rule) ||
-      !propertiesMayOverlapForModuleOrder(a.declaration.property, b.declaration.property) ||
+      !propertiesMayOverlapForModuleOrder(a.propertyKey, b.propertyKey) ||
       context(a.instance.targetPath) !== context(b.instance.targetPath)) return false;
     // A target predicate cannot erase the broader authored ownership requirement.
     if (matchesOwnedTarget(getOwnershipPath(a.instance.rule.nodes), getOwnershipPath(b.instance.rule.nodes)) && strictlyRefines(b.instance, a.instance)) return true;

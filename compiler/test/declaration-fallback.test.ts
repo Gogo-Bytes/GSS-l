@@ -10,6 +10,59 @@ function compile(source: string, options = {}) {
   return { session, result, snapshot: session.finalize() };
 }
 
+it('keeps the spelling, order and source of each write to the same custom property', () => {
+  const escaped = String.raw`--t\6fne`;
+  for (const names of [['--tone', escaped, '--tone'], [escaped, '--tone', escaped]]) {
+    const declarations = names.map((name, i) => `${name}:${['.25', '.5', '.75'][i]};`);
+    const source = `.card{\n${declarations.join('\n')}\n}`;
+    const { session, result, snapshot } = compile(source);
+    expect(result.module?.compilationMode).toBe('atomic');
+    expect(snapshot.manifest.rules).toMatchObject([{ property: names[2], value: '.75', fallbackValues: ['.25', '.5'] }]);
+    const physical = declarations.map(d => d.replace(':', ': '));
+    expect(snapshot.css).toContain(physical.join('\n  '));
+    for (const [i, decl] of physical.entries()) {
+      const line = snapshot.css.split('\n').findIndex(s => s.includes(decl)) + 1;
+      expect(originalPositionFor(new TraceMap(snapshot.sourceMap), { line, column: 2 }))
+        .toMatchObject({ source: 'a.gss', line: i + 2, column: 0 });
+    }
+    expect(snapshot.sourceMap.sourcesContent).toEqual([source]);
+    expect(session.replaceStylesheet({ id: '/project/a.gss', source: '.card{' }).committed).toBe(false);
+    expect(session.finalize()).toEqual(snapshot);
+    const withTarget = compile(source, { compatibilityTargetStages: [{ chrome: '120' }] });
+    expect(withTarget.result.module).toMatchObject({ compilationMode: 'preserved', fallbackReasons: [
+      { property: escaped, reason: 'compatibility-sequence-unatomizable' }
+    ] });
+  }
+});
+
+it('does not manufacture adjacent fallbacks by removing an intervening invalid padding', () => {
+  const escaped = String.raw`--t\6fne`;
+  const custom = compile(`.a{--tone:.25;padding:-1px;${escaped}:.75}`).snapshot.manifest.rules;
+  expect(custom.map(r => [r.property, r.value, r.fallbackValues])).toEqual([
+    ['--tone', '.25', undefined], [escaped, '.75', undefined]
+  ]);
+  const unrelated = compile(`.a{${escaped}:1;display:block;padding:-1px;display:flex}`).snapshot.manifest.rules;
+  expect(unrelated.filter(r => r.property === 'display').map(r => [r.value, r.fallbackValues]))
+    .toEqual([['block', undefined], ['flex', undefined]]);
+});
+
+it('keeps declaration admission and compatibility fallback independent of custom property spelling equivalence', () => {
+  const escaped = String.raw`--t\6fne`;
+  for (const target of [false, true]) {
+    const options = target ? { compatibilityTargetStages: [{ chrome: '120' }] } : {};
+    const interleaved = `.a{--tone:.25;order:1;${escaped}:.75;opacity:var(--tone)}`;
+    const { result, session, snapshot } = compile(interleaved, options);
+    expect(result.module?.compilationMode).toBe('preserved');
+    const pseudo = `.a:focus::before{${escaped}:.75}.a:hover::before{--tone:.25}`;
+    expect(compile(pseudo, options).result.module?.compilationMode).toBe(target ? 'preserved' : 'atomic');
+    for (const [source, code] of [[interleaved.replace(escaped, '--tone'), 'GSS1204'],
+      [pseudo.replace(escaped, '--tone'), 'GSS1205'], [`.a{--tone:.25;${escaped}:.5;--tone:.75;order:1}`, 'GSS1204']] as const) {
+      expect(session.replaceStylesheet({ id: '/project/a.gss', source })).toMatchObject({ committed: false, diagnostics: [{ code }] });
+      expect(session.finalize()).toEqual(snapshot);
+    }
+  }
+});
+
 it('groups escaped and plain important fallbacks identically, including with compatibility targets', () => {
   for (const options of [{}, { compatibilityTargetStages: [{ chrome: '120' }] }]) {
     const compileWith = (priority: string) => compile(`.card{opacity:.3 ${priority};opacity:var(--fade,.4)!important}.card{opacity:.8}`, options);

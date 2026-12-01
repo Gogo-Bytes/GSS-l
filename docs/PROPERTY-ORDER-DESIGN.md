@@ -16,7 +16,9 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 [SVG 几何属性](https://www.w3.org/TR/SVG2/geometry.html) `x/y`、`cx/cy`、`r`、`rx/ry` 以及[路径数据 `d`](https://www.w3.org/TR/SVG2/paths.html#TheDProperty) 各自只写自身。`rx` 或 `ry` 的 `auto` 可在绘制时取另一半径，但这不是简写重置；保留两条声明，不在编译时计算圆角或路径。
 
-自定义属性名区分大小写。解析器保留 `--Brand` 的拼写，effects、重复声明检查、atom 身份、资源声明及 preserved 输出据此区分 `--Brand` 和 `--brand`。普通属性继续规范化，例如 `COLOR` 与 `color` 对应同一属性。
+自定义属性名区分大小写。`--t\6fne` 和 `--tone` 写同一个变量，`--Tone` 则写另一个。对已准入的原子输出，前两种拼写必须在同一个变量上竞争：`.card{--tone:.25;--t\6fne:.75;opacity:var(--tone)}` 的透明度是 `0.75`，反序是 `0.25`。只在比较已识别的 `--` 自定义属性标识符时解码；不重写作者的声明名、`var()` 引用或宿主兼容输入。普通属性仍按原规则处理，例如 `COLOR` 与 `color` 对应同一属性。
+
+变量写入相同不改变模块准入。含 `.unused{--t\6fne:.75}.note{width:40px;inline-size:80px}` 时，只挂 `.note`：宿主把转义名序列化为 `--tone` 而触发整模块 preserved 时，宽度仍是 `80px`；没有兼容转换时，既有 atomic 顺序仍给出 `40px`。同样，不用解码后的名字新增或豁免重复声明（`GSS1204`）和可同时命中的条件冲突（`GSS1205`）。
 
 对于 `:is(.flag)`、`:not(.flag)` 等包含本地类的状态，atom 身份还包含渲染 selector 时实际引用的 scope marker，按首次引用顺序记录。两个模块各自声明的 `.flag` 绑定不同；即使函数源码和声明值相同，也必须分开生成。目标路径本身不额外参与这项判断。同一模块引用相同 marker 时仍按原有条件复用，纯全局条件和不引用本地 marker 的状态沿用原身份。
 
@@ -134,7 +136,7 @@ Node 22.22.3、zlib 1.3.1-e00f703、Brotli 1.1.0；gzip level 9、Brotli quality
 
 - 声明优先级取自值末尾的两个顶层 CSS token：字面的 `!` 和解码后按 ASCII 不区分大小写等于 `important` 的标识符（忽略空白和注释）。例如 `.card{opacity:.4 !\69mportant}.card{opacity:.8}` 的胜者是 `.4`；字符串和函数参数里的同形文本不算优先级。解析后只把值和优先级交给既有排序；来源范围仍覆盖原写法。`@font-face`、`@property` 描述符及关键帧声明沿用不接受优先级的限制，不因转义绕过。
 - 值末尾的空白要区分用途。`grid-column-start:slot\ ;` 中被反斜杠转义的空格属于网格线名，与 `slot\20` 同名，与 `slot` 不同。有无末尾分号，读取作者声明或宿主转换后的声明，都不能剪掉被转义的空格或制表符；来源范围包含该字符。自定义属性要保留紧接这种转义的尾注释：`--line:slot\ /**/` 和 `--line:slot\ ` 在 Chromium 145 经 `var(--line)` 替换并非同一结果，不将两者复用为同值。
-- 内部 `ParsedDeclaration.value/source` 保留末条声明，`fallbacks` 保留此前候选的值及来源。分组在原子规划前完成；只有相邻的同属性／同 importance 才合并；非相邻候选不得为形成一组而搬动。不同 importance 不合为一组，原重要性规则不变。
+- `ParsedDeclaration` 保留末条声明，`fallbacks` 保留此前候选的属性拼写、值及来源。同拼写的候选在准入前分组；自定义属性的不同等价拼写只在普通 atomic 发射时合并，且必须在作者的同一规则内相邻、importance 相同。即使中间的声明在优化时被丢弃，也不因此变成相邻。组内复用已检查的物理声明及各自来源，不用末条拼写替代前面的候选。
 - 原子身份、连续桶复用、跨模块汇总及 hash 包含有序完整候选、各候选的 typed Asset 身份和既有 layer／condition／state／rank／orderSlot 等条件。`block → flex`、`inline → flex`、`flex → block` 和单条 `flex` 不得误合并；来源位置不参与身份。
 - 整组参与既有 effect／排序规则，不比较候选值的浏览器支持度。含回退组的 shorthand 及其重叠族不进入安全展开，以免只展开末条或改变组与 longhand 的相对效果。已批准的静态负 px padding 过滤逐候选执行，保留有效候选并更新其来源；不扩大无效值判断范围。一般无效 CSS、跨规则竞争及其他既定边界仍沿用原契约。
 - compatibility 分别处理每条候选，再按原序连接物理声明；既有属性变化／无法安全转换的 fallback 与拒绝边界不变。未知属性触发的整模块保留路径也输出完整候选。资源绑定、局部关键帧改名覆盖全部候选，不只处理末条。

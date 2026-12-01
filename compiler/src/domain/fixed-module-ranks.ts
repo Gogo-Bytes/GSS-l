@@ -18,7 +18,7 @@ export function planFixedModuleOrder(rules: readonly ParsedStyleRule[], instance
   const pending = new Set(occurrences);
   const orders = new Map<string, DeclarationOrder>();
   const overlap = (a: Occurrence, b: Occurrence) =>
-    propertiesMayOverlapForModuleOrder(a.declaration.property, b.declaration.property);
+    propertiesMayOverlapForModuleOrder(a.propertyKey, b.propertyKey);
   for (const first of occurrences) {
     if (!pending.delete(first)) continue;
     const family = [first];
@@ -33,19 +33,21 @@ export function planFixedModuleOrder(rules: readonly ParsedStyleRule[], instance
         family.push(other);
       }
     }
-    const orderedSequence = orderedRules?.has(first.instance.rule);
+    const mixedCustom = first.propertyKey.startsWith('--') && family.some(o => o.declaration.property !== first.declaration.property);
+    // Exact-spelling admission can give only part of a variable's family source slots. Never mix those with local slots.
+    const orderedSequence = orderedRules?.has(first.instance.rule) && (!mixedCustom || family.every(o => orderedRules.has(o.instance.rule)));
     if (!orderedSequence && new Set(family.map(({ declaration }) => declaration)).size < 2) continue;
     const heights = new Map(semanticOrderHeights(family, preservesWitnessStrength));
     // Use the same ownership boundary as admission: an unrelated DOM witness must not disable tie ordering.
     const eligible = new Map<string, boolean>();
-    const current = family.every(o => isOwnedCurrentSubject(o.instance.rule) && o.declaration.property === first.declaration.property)
+    const current = family.every(o => isOwnedCurrentSubject(o.instance.rule) && o.propertyKey === first.propertyKey)
       ? family : family.filter(o => {
         const key = JSON.stringify([o.instance.targetPath, o.declaration.property]);
         if (!eligible.has(key)) eligible.set(key, supportsCurrentSubjectRanks(rules, o.instance.targetPath, o.declaration.property));
         return eligible.get(key);
       });
     const byStrength = new Map<string, number>();
-    const strength = (o: Occurrence) => JSON.stringify([o.declaration.property, o.instance.specificity]);
+    const strength = (o: Occurrence) => JSON.stringify([o.propertyKey, o.instance.specificity]);
     for (const o of current) byStrength.set(strength(o), Math.max(heights.get(o)!, byStrength.get(strength(o)) ?? 0));
     for (const o of current) heights.set(o, byStrength.get(strength(o))!);
     if (orderedSequence) {
@@ -65,13 +67,13 @@ export function planFixedModuleOrder(rules: readonly ParsedStyleRule[], instance
     const previousByProperty = new Map<string, { occurrence: Occurrence; atomRank: number }>();
     family.forEach((occurrence, index) => {
       if (index === 0 || compare(family[index - 1]!, occurrence) !== 0) orderSlot++;
-      const property = occurrence.declaration.property;
+      const property = occurrence.propertyKey;
       const previous = previousByProperty.get(property);
       const atomRank = previous === undefined ? 1 : previous.atomRank + Number(compare(previous.occurrence, occurrence) !== 0);
       previousByProperty.set(property, { occurrence, atomRank });
       orders.set(occurrence.key, { atomRank, orderSlot: slots?.[index] ?? orderSlot });
     });
-    if (!orderedSequence) reuseContiguousPureOrders(family, heights, orders);
+    if (!orderedSequence && !mixedCustom) reuseContiguousPureOrders(family, heights, orders);
   }
   return { get(declaration: ParsedDeclaration, binding: OrderBinding): DeclarationOrder | undefined {
     return orders.get(key(declaration, binding));

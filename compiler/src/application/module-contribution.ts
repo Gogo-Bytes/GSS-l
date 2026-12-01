@@ -230,7 +230,7 @@ export function prepareContribution(
 
   const emission = needsOwnershipBinding ? { rules: orderedOwnershipAtoms(rewrittenRules, relationPlanning.plan.declaredPaths,
     moduleId, bindings, nameAllocator, roots) } : emitAtomicRules({ id: input.id, moduleId, semanticRules, localRules, sameNodeRules,
-    externalRules, relationPlan: relationPlanning.plan, bindings, nameAllocator, roots });
+    externalRules, relationPlan: relationPlanning.plan, valueFor: compatibilityAnalysis.atomicValueFor(rewrittenRules), nameAllocator, roots });
   if ('diagnostics' in emission) return emission;
   const { rules } = emission;
 

@@ -12,8 +12,8 @@ export type ParsedDeclaration = {
   source: SourceSpan;
   property: string;
   value: string;
-  /** Earlier adjacent alternatives; value/source above describe the final declaration. */
-  fallbacks?: readonly { value: string; source: SourceSpan }[];
+  /** Same logical property, not necessarily the same CSS spelling. */
+  fallbacks?: readonly Pick<ParsedDeclaration, 'property' | 'value' | 'source'>[];
   important: boolean;
 };
 
