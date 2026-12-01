@@ -43,7 +43,7 @@ export function emitExternalRules(input: AtomicEmissionContext & {
         state: `external-condition:${rule.externalCondition!}`,
         ...(moduleOrder.get(declaration, { rule, targetPath }) ?? {}),
         ownership: { moduleId, path: targetPath, specificity: rule.nodes.length },
-        property: declaration.property,
+        property: declaration.authoredProperty ?? declaration.property,
         ...value,
         important: declaration.important
       };

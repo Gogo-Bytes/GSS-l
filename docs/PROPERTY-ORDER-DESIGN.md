@@ -16,7 +16,7 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 [SVG 几何属性](https://www.w3.org/TR/SVG2/geometry.html) `x/y`、`cx/cy`、`r`、`rx/ry` 以及[路径数据 `d`](https://www.w3.org/TR/SVG2/paths.html#TheDProperty) 各自只写自身。`rx` 或 `ry` 的 `auto` 可在绘制时取另一半径，但这不是简写重置；保留两条声明，不在编译时计算圆角或路径。
 
-自定义属性名区分大小写。`--t\6fne` 和 `--tone` 写同一个变量，`--Tone` 则写另一个。对已准入的原子输出，前两种拼写必须在同一个变量上竞争：`.card{--tone:.25;--t\6fne:.75;opacity:var(--tone)}` 的透明度是 `0.75`，反序是 `0.25`。只在比较已识别的 `--` 自定义属性标识符时解码；不重写作者的声明名、`var()` 引用或宿主兼容输入。普通属性仍按原规则处理，例如 `COLOR` 与 `color` 对应同一属性。
+自定义属性名区分大小写。`--t\6fne` 和 `--tone` 写同一个变量，`--Tone` 则写另一个。对已准入的原子输出，前两种拼写必须在同一个变量上竞争：`.card{--tone:.25;--t\6fne:.75;opacity:var(--tone)}` 的透明度是 `0.75`，反序是 `0.25`。只在比较已识别的 `--` 自定义属性标识符时解码；不重写作者的声明名、`var()` 引用或宿主兼容输入。普通属性仍只折叠 ASCII 大小写（如 `COLOR` 与 `color`）；下述 `opacity` 特例不是通用解码规则。
 
 变量写入相同不改变模块准入。含 `.unused{--t\6fne:.75}.note{width:40px;inline-size:80px}` 时，只挂 `.note`：宿主把转义名序列化为 `--tone` 而触发整模块 preserved 时，宽度仍是 `80px`；没有兼容转换时，既有 atomic 顺序仍给出 `40px`。同样，不用解码后的名字新增或豁免重复声明（`GSS1204`）和可同时命中的条件冲突（`GSS1205`）。
 
@@ -42,6 +42,12 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 `.row:global(.active) { order: -1 }` 只导出 `styles.row`。两个 flex 子元素 A、B 中，给 B 同时挂 `styles.row` 和字面类 `active`，浏览器把 B 排到 A 前；移除 `active` 后恢复为 A、B。DOM 顺序始终是 A、B；只把 `active` 挂到父元素也不生效。[`order`](https://drafts.csswg.org/css-display-4/#propdef-order) 只写自身，不重置 `flex`，GSS 不改 DOM 或求值 `var()`。
 
 本地 `.row { order: -1 }` 仍走原有回退：即使不挂 `.row`，同文件的 `.note { width: 40px; inline-size: 80px }` 也仍按源码顺序得到 80px。此准入不适用于深路径 `.outer .row:global(.active)` 或外部后代 `.row :global(.active)`，也不放宽严格模式或兼容转换的限制。
+
+### 转义的 `opacity`：只识别单层同节点外部条件上的写入
+
+`.card:global(.active){opac\69ty:.4}` 等价于原生 `.card.active{opacity:.4}`。只导出 `styles.card`；给该元素添加、移除字面类 `active`，透明度为 `1 → 0.4 → 1`。只给父元素加 `active` 不命中。编译器确认整个属性名是解码后按 ASCII 折叠等于 `opacity` 的一个 CSS 标识符，再按 `opacity` 与字面声明竞争。宿主仍收到原拼写；若只将它序列化为一条 `opacity`，不算换属性。各候选的顺序、优先级和来源保留，`var()` 仍由浏览器求值。
+
+这个准入不适用于外部后代、深路径、其他转义属性或普通本地规则。同文件 `.unused{opac\69ty:.4}.note{width:40px;inline-size:80px}` 只挂 `styles.note` 时仍是 preserved／`80px`；若作者改用字面 `opacity`，才是既有的 atomic／`40px`。真正改变属性或优先级的兼容转换仍经原检查。
 
 ## 开发／生产命名（2026-11-14 owner 决定）
 

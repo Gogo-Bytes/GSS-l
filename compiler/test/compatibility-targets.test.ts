@@ -393,7 +393,12 @@ it('preserves compatibility failure precedence and committed snapshots for adapt
   for (const [source, expand, expected] of [
     ['.a{color:red}', () => undefined, 'Compatibility transformation cannot preserve this declaration shape.'],
     ['.a{background-image:url(a.png)}', () => [{ property: 'background-image', value: 'none', important: false }], 'Compatibility transformation cannot preserve this declaration shape.'],
-    ['.a{color:red!important}', () => [{ property: 'color', value: 'red', important: false }], 'Compatibility transformation changed declaration importance.']
+    ['.a{color:red!important}', () => [{ property: 'color', value: 'red', important: false }], 'Compatibility transformation changed declaration importance.'],
+    [String.raw`.a:global(.on){opac\69ty:.5}`, () => ['color', 'opacity'].map(property => ({ property, value: '.5', important: false })),
+      'Compatibility sequence cannot be safely atomized.'],
+    [String.raw`.a:global(.on){opac\69ty:.5}`, () => [], 'Compatibility sequence cannot be safely atomized.'],
+    [String.raw`.a:global(.on){opac\69ty:.5!important}`, () => [{ property: 'opacity', value: '.5', important: false }],
+      'Compatibility transformation changed declaration importance.']
   ] as const) {
     const session = createCompilerSession({ projectRoot: '/project' }, { parseStylesheet }, undefined, {
       expand, expandResource: (css) => css

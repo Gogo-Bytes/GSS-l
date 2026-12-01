@@ -16,7 +16,8 @@ function declarationKey({ property, value, assetValue, fallbackValues, important
 export function analyzeCompatibility(
   rules: readonly ParsedStyleRule[], bindings: AssetBindings, compatibility?: CompatibilityTransformer
 ) {
-  const keyFor = (d: ParsedDeclaration) => declarationKey({ ...d, ...identifyDeclarationValue(d, bindings) });
+  const keyFor = (d: ParsedDeclaration) => declarationKey({ property: d.authoredProperty ?? d.property,
+    important: d.important, ...identifyDeclarationValue(d, bindings) });
   const groups = rules.flatMap(rule => rule.declarations.map(declaration => ({ declaration,
     alternatives: declarationSequence(declaration).map(authored => ({ authored,
       physical: compatibility ? compatibility.expand(authored) : [authored] }))
@@ -34,7 +35,9 @@ export function analyzeCompatibility(
       physical.map(entry => ({ ...entry, ...identifyAssetValue(entry.value, bindings) })));
     offsets.set(declaration.source, alternatives.flatMap(({ authored, physical }) =>
       (physical ?? []).map(() => authored.source.start)));
-    if (physical.some(entry => entry.property !== declaration.property)) compatibilityFallback.add(declaration.property);
+    if (alternatives.some(({ authored, physical }) => !keepsPropertyWrite(declaration.property, authored.property, physical ?? []))) {
+      compatibilityFallback.add(declaration.property);
+    }
   }
   return {
     // Join only authored neighbors, after fallback selection, using their checked physical sequences.
@@ -53,6 +56,12 @@ export function analyzeCompatibility(
     getDeclarationOffsets: (source: SourceSpan) => offsets.get(source),
     compatibilityFallback: [...compatibilityFallback].sort()
   };
+}
+
+function keepsPropertyWrite(logical: string, authored: string, physical: readonly PhysicalDeclaration[]): boolean {
+  if (authored === logical) return physical.every(entry => entry.property === logical);
+  // An admitted alternate spelling is not permission to expand or drop that write.
+  return physical.length === 1 && (physical[0]!.property === authored || physical[0]!.property === logical);
 }
 
 function physicalAssetsPreserved(authored: string, physical: readonly PhysicalDeclaration[]): boolean {

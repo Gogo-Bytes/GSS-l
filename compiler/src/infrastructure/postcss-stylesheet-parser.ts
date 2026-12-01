@@ -237,6 +237,7 @@ function parseAndNormalizeStylesheet(id: string, source: string): ParsedStyleshe
         continue;
       }
 
+      const flatExternal = paths.every(path => path.externalCondition && path.nodes.length === 1 && isPureOwnershipRule(path));
       const declarations: ParsedDeclaration[] = [];
       let valid = true;
       for (const child of node.nodes) {
@@ -245,7 +246,9 @@ function parseAndNormalizeStylesheet(id: string, source: string): ParsedStyleshe
           valid = false;
           continue;
         }
-        declarations.push(toDeclaration(child, spanOf));
+        const declaration = toDeclaration(child, spanOf);
+        declarations.push(flatExternal && isEscapedOpacity(child)
+          ? { ...declaration, property: 'opacity', authoredProperty: child.prop } : declaration);
       }
 
       if (valid) {
@@ -693,6 +696,22 @@ type SourceSpanReader = (node: postcss.Node) => SourceSpan;
 
 function asciiLowercase(name: string): string {
   return name.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+}
+
+function isEscapedOpacity(declaration: Declaration): boolean {
+  if (!declaration.prop.includes('\\') || declaration.prop.startsWith('--')) return false;
+  // PostCSS can move a hack prefix or part of an escape out of .prop. Prove the whole name before the colon.
+  const text = ` ${declaration.raws.before ?? ''}${declaration.prop}${declaration.raws.between ?? ':'}`;
+  const tokens: number[] = [];
+  let opacity = false;
+  tokenize(text, (type, start, end) => {
+    if (type === tokenTypes.WhiteSpace || type === tokenTypes.Comment || (!tokens.length && type === tokenTypes.Semicolon)) return;
+    if (!tokens.length && type === tokenTypes.Ident && text.slice(start, end) === declaration.prop) {
+      opacity = asciiLowercase(ident.decode(declaration.prop)) === 'opacity';
+    }
+    tokens.push(type);
+  });
+  return opacity && tokens.length === 2 && tokens[1] === tokenTypes.Colon;
 }
 
 function toDeclaration(declaration: Declaration, spanOf: SourceSpanReader): ParsedDeclaration {

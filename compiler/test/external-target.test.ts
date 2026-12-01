@@ -138,6 +138,48 @@ describe('anchored external declaration target', () => {
       }]);
     });
 
+  describe.each([{}, { compatibilityTargetStages: [{ chrome: '120' }] }])('escaped opacity with %j', options => {
+    const escaped = String.raw`opac\69ty`;
+    const config = { projectRoot: '/project', ...options };
+
+    it('emits the same-node condition and keeps the authored origin', () => {
+      const session = createGssCompilerSession(config);
+      for (const [prefix, property] of [['', 'opacity'], ['', escaped], [';; ', String.raw`OPAC\49TY`], ['', String.raw`opac\69 ty`]] as const) {
+        const source = `.card:global(.active){${prefix}${property}:.4}`;
+        const result = session.replaceStylesheet({ id, source });
+        expect(result).toMatchObject({ committed: true, diagnostics: [], module: { compilationMode: 'atomic' } });
+        const scopes = result.module!.scopeSchema.exports;
+        expect(Object.keys(scopes)).toEqual(['card']);
+        expect(scopes.card!.targets).toEqual({});
+        const { css, manifest } = session.finalize();
+        const selector = `.${scopes.card!.selfClassName}.active`;
+        expect(manifest.rules).toMatchObject([{ selector, property, value: '.4', origins: [
+          { range: { start: source.indexOf(property), end: source.indexOf('}') } }
+        ] }]);
+        expect(css).toContain(`${selector} {\n  ${options.compatibilityTargetStages ? 'opacity' : property}: .4;\n}`);
+      }
+    });
+
+    it('does not migrate a local module or grant the escape to other properties or selectors', () => {
+      const session = createGssCompilerSession(config);
+      const note = '.note{width:40px;inline-size:80px}';
+      expect(session.replaceStylesheet({ id, source: '.unused{opacity:.4}' + note }).module?.compilationMode).toBe('atomic');
+      expect(session.replaceStylesheet({ id, source: `.unused{${escaped}:.4}` + note })).toMatchObject({
+        module: { compilationMode: 'preserved', fallbackReasons: [{ property: escaped,
+          reason: options.compatibilityTargetStages ? 'compatibility-sequence-unatomizable' : 'property-effect-not-registered' }] },
+        diagnostics: [{ code: 'GSS1104' }]
+      });
+      const lastGood = session.finalize();
+      for (const source of [`.outer .card:global(.active){${escaped}:.4}`, `.card :global(.active){${escaped}:.4}`,
+        `.card:focus:global(.active){${escaped}:.4}`, `.card:global(.active),.local{${escaped}:.4}`,
+        ...[String.raw`col\6fr`, 'future-paint', `_${escaped}`, `*${escaped}`, `${escaped} ?`, String.raw`opac\69ty\ `].map(
+          property => `.card:global(.active){${property}:.4}`)]) {
+        expect(session.replaceStylesheet({ id, source }), source).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
+        expect(session.finalize()).toEqual(lastGood);
+      }
+    });
+  });
+
   it('admits order on a flat same-node external class without granting it to other selectors', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', atomizationFallback: 'error' });
     const source = '.row:global(.active){order:-1}';

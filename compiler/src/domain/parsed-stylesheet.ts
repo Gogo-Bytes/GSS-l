@@ -11,8 +11,10 @@ export type SourceSpan = {
 export type ParsedDeclaration = {
   source: SourceSpan;
   property: string;
+  /** When a spelling is admitted as another planning key, transform and emit its original identifier. */
+  authoredProperty?: string;
   value: string;
-  /** Same logical property, not necessarily the same CSS spelling. */
+  /** Authored candidates for the same logical property, not necessarily the same CSS spelling. */
   fallbacks?: readonly Pick<ParsedDeclaration, 'property' | 'value' | 'source'>[];
   important: boolean;
 };

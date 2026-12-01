@@ -26,11 +26,12 @@ export function identifyAssetValue(value: string, bindings: AssetBindings): { va
   return { value: serialized, assetValue: true };
 }
 
-export function identifyDeclarationValue(declaration: Pick<ParsedDeclaration, 'property' | 'value' | 'fallbacks'>, bindings: AssetBindings) {
+export function identifyDeclarationValue(declaration: Pick<ParsedDeclaration, 'property' | 'authoredProperty' | 'value' | 'fallbacks'>, bindings: AssetBindings) {
+  const spelling = declaration.authoredProperty ?? declaration.property;
   return { ...identifyAssetValue(declaration.value, bindings),
     ...(declaration.fallbacks?.length ? {
       fallbackValues: declaration.fallbacks.map(({ property, value }) => ({ ...identifyAssetValue(value, bindings),
-        ...(property !== declaration.property ? { property } : {}) }))
+        ...(property !== spelling ? { property } : {}) }))
     } : {}) };
 }
 

@@ -64,6 +64,28 @@ it.each(['atomic', 'preserved'] as const)('maps a terminal escaped space to its 
   expect(sourceMap.sourcesContent).toEqual([source]);
 });
 
+it('maps every same-node opacity fallback to its own spelling before and after host serialization', () => {
+  const escaped = String.raw`opac\69ty`;
+  for (const stages of [undefined, [{ chrome: '120' }]]) {
+    const session = createGssCompilerSession({ projectRoot: '/project', ...(stages && { compatibilityTargetStages: stages }) });
+    for (const names of [[escaped, 'opacity'], ['opacity', escaped]]) {
+      const values = ['.8', 'var(--fade)'];
+      const source = `.card:global(.active){\n${names.map((name, i) => `  ${name}:${values[i]}!important;`).join('\n')}\n}`;
+      expect(session.replaceStylesheet({ id: '/project/card.gss', source }).diagnostics).toEqual([]);
+      const lastGood = session.finalize();
+      expect(lastGood.manifest.rules).toMatchObject([{ property: names[1], value: values[1], fallbackValues: ['.8'], important: true }]);
+      expect(lastGood.sourceMap.sourcesContent).toEqual([source]);
+      for (const [i, name] of names.entries()) {
+        const pos = generatedPosition(lastGood.css, `${stages ? 'opacity' : name}: ${values[i]} !important;`);
+        expect(originalPositionFor(new TraceMap(lastGood.sourceMap), pos)).toMatchObject({ source: 'card.gss', line: i + 2, column: 2 });
+      }
+      expect(session.replaceStylesheet({ id: '/project/card.gss', source: source + '.card:global(.active){future-paint:1}' }))
+        .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
+      expect(session.finalize()).toEqual(lastGood);
+    }
+  }
+});
+
 it('matches case-sensitive custom property names in registrations and keyframes', () => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const source = '@property --Brand { syntax: "<color>"; inherits: true; initial-value: red; } ' +

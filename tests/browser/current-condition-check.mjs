@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createGssCompilerSession } from '@gss-l/compiler';
 
 export async function checkCurrentConditions(browser) {
+  await checkExternalEscapedOpacity(browser);
   await checkExternalOrder(browser);
   await checkStyleRuleLists(browser);
   await checkSvgGeometry(browser);
@@ -49,6 +50,45 @@ export async function checkCurrentConditions(browser) {
       } finally { await page.close(); }
     }
   }
+}
+
+export async function checkExternalEscapedOpacity(browser) {
+  const page = await browser.newPage();
+  try {
+    const escaped = String.raw`opac\69ty`;
+    for (const stages of [undefined, [{ chrome: '120' }]]) {
+      const session = createGssCompilerSession({ projectRoot: '/p', ...(stages && { compatibilityTargetStages: stages }) });
+      const active = body => `.card:global(.active){${body}}`, local = '.card[data-on]{opacity:.8}';
+      for (const [source, expected, inactive = '1'] of [
+        [active(`${escaped}:.4`), '0.4'], [active(`${escaped}:var(--fade);opacity:.8`), '0.8'],
+        [active(`opacity:.8;${escaped}:var(--fade)`), '0.4'], [active(`${escaped}:var(--fade)!important;opacity:.8`), '0.4'],
+        [active(`opacity:.8;${escaped}:var(--missing)`), '1'], [active(`opacity:.8;${escaped}:not-a-number`), '0.8'],
+        [local + active(`${escaped}:.4`), '0.4', '0.8'], [active(`${escaped}:.4`) + local, '0.8', '0.8']
+      ]) {
+        const result = session.replaceStylesheet({ id: '/p/Card.gss', source });
+        assert.deepEqual(result.diagnostics, [], source);
+        const card = result.module.scopeSchema.exports.card.selfClassName;
+        const native = source.replaceAll('.card', '.native').replaceAll(':global(.active)', '.active');
+        await page.setContent(`<style>section{--fade:.4}${native}${session.finalize().css}</style>` +
+          `<section><b class="native" data-on></b><b class="${card}" data-on></b><i class="active"></i></section>`);
+        for (const where of ['parent', 'card', 'none']) {
+          const readings = await page.locator('section').evaluate((parent, where) => {
+            parent.classList.toggle('active', where === 'parent');
+            for (const card of parent.querySelectorAll('b')) card.classList.toggle('active', where === 'card');
+            return [...parent.children].map(el => el.ownerDocument.defaultView.getComputedStyle(el).opacity);
+          }, where);
+          const opacity = where === 'card' ? expected : inactive;
+          assert.deepEqual(readings, [opacity, opacity, '1'], `${source}: ${where}`);
+        }
+      }
+      for (const [name, width] of [[escaped, '80px'], ['opacity', '40px']]) {
+        const result = session.replaceStylesheet({ id: '/p/Local.gss', source: `.unused{${name}:.4}.note{width:40px;inline-size:80px}` });
+        assert.equal(result.module?.compilationMode, name === escaped ? 'preserved' : 'atomic');
+        await page.setContent(`<style>${session.finalize().css}</style><div class="${result.module.scopeSchema.exports.note.selfClassName}"></div>`);
+        assert.equal(await page.locator('div').evaluate(el => el.ownerDocument.defaultView.getComputedStyle(el).width), width);
+      }
+    }
+  } finally { await page.close(); }
 }
 
 async function checkExternalOrder(browser) {
