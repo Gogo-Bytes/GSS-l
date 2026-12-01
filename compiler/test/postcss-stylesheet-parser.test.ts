@@ -17,6 +17,38 @@ describe('PostCSS adapter original-source provenance', () => {
     expect(parsed.rules.map(r => [!!r.hasExplicitGlobal, r.functionalStrength])).toEqual([[false, '0,2,0'], [true, undefined]]);
   });
 
+  it.each([
+    String.raw`!\69mportant`, String.raw`!/**/\000049 mPoRtaNt/**/`, String.raw`! impor\tant`, '!IMPORTANT'
+  ])('separates trailing priority %s from the value, not from the authored range', suffix => {
+    const declaration = `--Fade:.4 ${suffix};`;
+    const source = `.card { ${declaration} }`;
+    const parsed = parseStylesheet(id, source);
+    expect(parsed.diagnostics).toEqual([]);
+    const decl = parsed.rules[0]!.declarations[0]!;
+    expect(decl).toMatchObject({ property: '--Fade', value: '.4', important: true });
+    expect(source.slice(decl.source.start, decl.source.end)).toBe(declaration);
+  });
+
+  it.each([
+    String.raw`"!\69mportant"`, String.raw`var(--x, !\69mportant)`, String.raw`[!\69mportant]`, String.raw`\!important`,
+    String.raw`!\69m/**/portant`, String.raw`!\69mportant extra`, String.raw`.4 !\69 important`, String.raw`!\69mportant\ `, '!\u00a0important'
+  ])('keeps %s as value tokens, not declaration priority', value => {
+    const parsed = parseStylesheet(id, `.card { --x:${value}; }`);
+    expect(parsed.diagnostics).toEqual([]);
+    expect(parsed.rules[0]!.declarations[0]).toMatchObject({ value, important: false });
+  });
+
+  it('leaves the normalized value of a commented shorthand independent of its priority spelling', () => {
+    const read = (suffix: string) => parseStylesheet(id, `.card{margin:1px /* label */ 2px ${suffix};}`).rules[0]!.declarations[0]!;
+    const plain = read('!important');
+    expect(read(String.raw`!\69mportant`)).toMatchObject({ value: plain.value, important: true });
+  });
+
+  it.each(['\uFEFF', '\u00a0', String.raw`Demo\ `])('keeps %j in the value before an escaped priority', value => {
+    const parsed = parseStylesheet(id, `.card{--name:${value} !\\69mportant}`);
+    expect(parsed.rules[0]!.declarations[0]).toMatchObject({ value, important: true });
+  });
+
   it('accepts CSS percentage tokens in keyframe lists and keeps the original frame range', () => {
     const frame = 'from, -0%, .5%, +25%, 5e1%, 1E+2% { opacity: .25 }';
     const source = `@keyframes pulse { ${frame} }`;

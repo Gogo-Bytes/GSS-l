@@ -43,6 +43,17 @@ it.each(['atomic', 'preserved'] as const)('maps the previous winner and both ord
   }
 });
 
+it.each(['atomic', 'preserved'] as const)('maps the escaped important winner to the authored declaration in %s CSS', mode => {
+  const session = createGssCompilerSession({ projectRoot: '/project' });
+  const declaration = String.raw`opacity:.4 !\69mportant`;
+  const source = `\n.card{${declaration}}.card{opacity:.8}` + (mode === 'preserved' ? '.badge{border-inline-start:solid}' : '');
+  expect(session.replaceStylesheet({ id: '/project/card.gss', source }).module?.compilationMode).toBe(mode);
+  const { css, sourceMap } = session.finalize();
+  expect(originalPositionFor(new TraceMap(sourceMap), generatedPosition(css, 'opacity: .4 !important;')))
+    .toMatchObject({ source: 'card.gss', line: 2, column: '.card{'.length });
+  expect(sourceMap.sourcesContent).toEqual([source]);
+});
+
 it('matches case-sensitive custom property names in registrations and keyframes', () => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const source = '@property --Brand { syntax: "<color>"; inherits: true; initial-value: red; } ' +

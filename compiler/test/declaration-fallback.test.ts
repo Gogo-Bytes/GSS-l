@@ -10,6 +10,30 @@ function compile(source: string, options = {}) {
   return { session, result, snapshot: session.finalize() };
 }
 
+it('groups escaped and plain important fallbacks identically, including with compatibility targets', () => {
+  for (const options of [{}, { compatibilityTargetStages: [{ chrome: '120' }] }]) {
+    const compileWith = (priority: string) => compile(`.card{opacity:.3 ${priority};opacity:var(--fade,.4)!important}.card{opacity:.8}`, options);
+    const plain = compileWith('!important'), escaped = compileWith(String.raw`!\69mportant`);
+    expect(escaped.result.diagnostics).toEqual([]);
+    expect(escaped.result.module?.compilationMode).toBe('atomic');
+    expect(escaped.snapshot.css).toBe(plain.snapshot.css);
+    expect(escaped.snapshot.manifest.rules).toMatchObject([{ property: 'opacity', value: 'var(--fade,.4)', fallbackValues: ['.3'], important: true }]);
+  }
+});
+
+it.each([
+  '@font-face{font-family:Demo PRIORITY;src:local(Demo)}',
+  '@keyframes pulse{to{opacity:.4 PRIORITY}}',
+  '@property --fade{syntax:"<number>";inherits:false;initial-value:.4 PRIORITY}'
+])('rejects escaped priority like plain priority in %s and retains the last good stylesheet', resource => {
+  const { session, snapshot } = compile('.card{opacity:.4}');
+  const update = (priority: string) => session.replaceStylesheet({ id: '/project/a.gss', source: resource.replace('PRIORITY', priority) });
+  const plain = update('!important');
+  expect(plain).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
+  expect(update(String.raw`!\69mportant`)).toMatchObject({ committed: false, diagnostics: plain.diagnostics });
+  expect(session.finalize()).toEqual(snapshot);
+});
+
 it('emits an adjacent fallback sequence as one atomic class without losing order or duplicates', () => {
   const { result, snapshot } = compile('.a { display: block; display: flex; display: flex; }');
   expect(result.module?.compilationMode).toBe('atomic');

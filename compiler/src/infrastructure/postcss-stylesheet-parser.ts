@@ -260,6 +260,17 @@ function parseAndNormalizeStylesheet(id: string, source: string): ParsedStyleshe
   return { rules, resources, diagnostics };
 }
 
+function resourceDeclarations(nodes: readonly postcss.ChildNode[], spanOf: SourceSpanReader): ParsedDeclaration[] | undefined {
+  const declarations: ParsedDeclaration[] = [];
+  for (const child of nodes) {
+    if (child.type !== 'decl') return undefined;
+    const declaration = toDeclaration(child, spanOf);
+    if (declaration.important) return undefined;
+    declarations.push(declaration);
+  }
+  return declarations;
+}
+
 function parseFontFaceResource(
   node: postcss.AtRule,
   conditions: readonly ParsedCondition[],
@@ -269,11 +280,8 @@ function parseFontFaceResource(
   if (conditions.length > 0 || layer !== null || node.params.trim() || !node.nodes) {
     return undefined;
   }
-  const declarations: ParsedDeclaration[] = [];
-  for (const child of node.nodes) {
-    if (child.type !== 'decl' || child.important) return undefined;
-    declarations.push(toDeclaration(child, spanOf));
-  }
+  const declarations = resourceDeclarations(node.nodes, spanOf);
+  if (!declarations) return undefined;
   const descriptors = new Set(declarations.map(({ property }) => property));
   if (!descriptors.has('font-family') || !descriptors.has('src')) return undefined;
   return { kind: 'font-face', declarations, source: spanOf(node) };
@@ -296,11 +304,8 @@ function parseKeyframesRegistration(
     if (child.type !== 'rule') return undefined;
     const selector = asciiLowercase(child.selector.trim());
     if (!isKeyframeSelector(selector)) return undefined;
-    const declarations: ParsedDeclaration[] = [];
-    for (const declaration of child.nodes) {
-      if (declaration.type !== 'decl' || declaration.important) return undefined;
-      declarations.push(toDeclaration(declaration, spanOf));
-    }
+    const declarations = resourceDeclarations(child.nodes, spanOf);
+    if (!declarations) return undefined;
     frames.push({ selector, declarations, source: spanOf(child) });
   }
   return { kind: 'keyframes', name, conditions, layer, frames, source: spanOf(node) };
@@ -334,11 +339,8 @@ function parsePropertyRegistration(
     !node.nodes
   ) return undefined;
 
-  const declarations: ParsedDeclaration[] = [];
-  for (const child of node.nodes) {
-    if (child.type !== 'decl' || child.important) return undefined;
-    declarations.push(toDeclaration(child, spanOf));
-  }
+  const declarations = resourceDeclarations(node.nodes, spanOf);
+  if (!declarations) return undefined;
   const descriptorNames = declarations.map(({ property }) => property);
   if (
     new Set(descriptorNames).size !== descriptorNames.length ||
@@ -692,6 +694,43 @@ function asciiLowercase(name: string): string {
   return name.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 }
 
+const blockEnd = new Map([
+  [tokenTypes.Function, tokenTypes.RightParenthesis], [tokenTypes.LeftParenthesis, tokenTypes.RightParenthesis],
+  [tokenTypes.LeftSquareBracket, tokenTypes.RightSquareBracket], [tokenTypes.LeftCurlyBracket, tokenTypes.RightCurlyBracket]
+]);
+
+function splitPriority(value: string): Pick<ParsedDeclaration, 'value' | 'important'> {
+  const text = ' ' + value; // A leading U+FEFF in a value is not a stylesheet BOM.
+  const blocks: number[] = [];
+  let end = 0, beforeBang = -1, valueEnd = -1;
+  tokenize(text, (type, start, next) => {
+    if (type === tokenTypes.WhiteSpace || type === tokenTypes.Comment) return;
+    valueEnd = beforeBang >= 0 && type === tokenTypes.Ident && asciiLowercase(ident.decode(text.slice(start, next))) === 'important'
+      ? beforeBang : -1;
+    beforeBang = blocks.length === 0 && type === tokenTypes.Delim && text[start] === '!' ? end : -1;
+    const close = blockEnd.get(type);
+    if (close !== undefined) blocks.push(close);
+    else if (type === blocks.at(-1)) blocks.pop();
+    end = next;
+  });
+  return { value: text.slice(0, valueEnd >= 0 ? valueEnd : end).replace(/^[ \t\n\f\r]+/, ''), important: valueEnd >= 0 };
+}
+
+function declarationValue(declaration: Declaration): Pick<ParsedDeclaration, 'value' | 'important'> {
+  // PostCSS may either miss an escaped keyword or split a suffix that is not a priority.
+  const suffix = declaration.important ? declaration.raws.important ?? ' !important' : '';
+  const text = declaration.value + suffix;
+  // Non-ASCII spaces can belong to CSS identifiers and dimension units, even at the edges.
+  if (!text.includes('!')) return { value: text.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, ''), important: false };
+  const parsed = splitPriority(text);
+  if (declaration.raws.value) {
+    const authored = splitPriority(declaration.raws.value.raw + suffix);
+    // Keep PostCSS's comment normalization unless it changes priority or touches a CSS escape in the value.
+    if (authored.important !== parsed.important || authored.value.includes('\\')) return authored;
+  }
+  return parsed;
+}
+
 function toDeclaration(declaration: Declaration, spanOf: SourceSpanReader): ParsedDeclaration {
   // PostCSS stores the first authored underscore in raws.before as a legacy hack.
   // It is a valid identifier start and must reach property-effect lookup.
@@ -699,9 +738,7 @@ function toDeclaration(declaration: Declaration, spanOf: SourceSpanReader): Pars
   return {
     source: spanOf(declaration),
     property: property.startsWith('--') ? property : asciiLowercase(property),
-    // Non-ASCII spaces can belong to CSS identifiers and dimension units, even at the edges.
-    value: declaration.value.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, ''),
-    important: declaration.important === true
+    ...declarationValue(declaration)
   };
 }
 

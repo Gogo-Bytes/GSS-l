@@ -1,6 +1,31 @@
 /* global document, getComputedStyle */
+import assert from 'node:assert/strict';
 import { createGssCompilerSession } from '@gss-l/compiler';
 import { PNG } from 'pngjs';
+
+async function checkDeclarationPriority(page) {
+  const early = String.raw`.card{opacity:.4 !\69mportant}`, late = '.card{opacity:.8}';
+  for (const [source, expected] of [
+    [early + late, '0.4'], [late + early, '0.4'], ['.card{opacity:.4 !important}' + late, '0.4'],
+    ['.card{opacity:.4}' + late, '0.8'], [early + '.card{opacity:.8 !IMPORTANT}', '0.8'],
+    [String.raw`.card{opacity:var(--missing) !/**/\000049 mPortAnt}` + late, '1'],
+    [String.raw`.card{--fade:.4 !import\61nt}.card{--fade:.8;opacity:var(--fade)}`, '0.4'],
+    [String.raw`.card{--fade:var(--missing, !\69mportant)}.card{--fade:.8;opacity:var(--fade)}`, '0.8']
+  ]) {
+    for (const preserved of [false, true]) {
+      const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
+      const result = session.replaceStylesheet({ id: '/project/Card.gss', source: source +
+        (preserved ? '.badge{border-inline-start:solid}' : '') });
+      assert.equal(result.module?.compilationMode, preserved ? 'preserved' : 'atomic');
+      assert.deepEqual(result.diagnostics.map(d => d.code), preserved ? ['GSS1104'] : []);
+      const classes = result.module.scopeSchema.exports.card.selfClassName;
+      await page.setContent(`<style>${source}</style><style>${session.finalize().css}</style>` +
+        `<div class="card"></div><div class="${classes}"></div><div></div>`);
+      assert.deepEqual(await page.locator('div').evaluateAll(els => els.map(el => getComputedStyle(el).opacity)),
+        [expected, expected, '1'], `${result.module.compilationMode}: ${source} (native, generated, unmatched)`);
+    }
+  }
+}
 
 export async function checkDeclarationFallback(browser) {
   const page = await browser.newPage();
@@ -37,6 +62,7 @@ export async function checkDeclarationFallback(browser) {
   ];
   const results = [];
   try {
+    await checkDeclarationPriority(page);
     for (const [name, declarations, expected] of cases) {
       const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
       const source = `.box { ${declarations} }`;
