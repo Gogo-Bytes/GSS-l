@@ -13,7 +13,7 @@ export function emitPseudoRules(input: AtomicEmissionContext & {
   localRules: readonly ParsedStyleRule[];
   instances: readonly DescendantInstance<ParsedStyleRule>[];
 }): void {
-  const { rules, localRules, instances, moduleId, valueFor, nameAllocator, roots, moduleOrder } = input;
+  const { rules, localRules, instances, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
   // Declared pseudo paths remain public scopes even when no declarations survive planning.
   for (const rule of localRules) {
     if (isPseudoElementRule(rule)) ensureScopePath(roots, getOwnershipPath(rule.nodes));
@@ -32,15 +32,13 @@ export function emitPseudoRules(input: AtomicEmissionContext & {
     const suffix = renderStateSuffix([state], moduleId, nameAllocator, roots, localMarkers);
     const stateMarkers = [...localMarkers];
     for (const declaration of declarations) {
-      const value = valueFor(declaration);
-      if (!value) continue;
+      const write = declarationFor(declaration);
+      if (!write) continue;
       const identity: PureDeclarationIdentity = {
         layer, condition, state, pseudoElement,
         ...(stateMarkers.length ? { stateMarkers } : {}),
         ...(moduleOrder.get(declaration, instance) ?? {}),
-        property: declaration.property,
-        ...value,
-        important: declaration.important,
+        ...write,
         ...(rule.nodes.length > 1 ? { ownership: { moduleId, path: targetPath, specificity: rule.nodes.length } } : {})
       };
       const className = nameAllocator.createAtomicName(identity);

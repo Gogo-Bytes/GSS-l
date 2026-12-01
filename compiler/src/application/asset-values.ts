@@ -1,5 +1,6 @@
 import postcss, { type AnyNode } from 'postcss';
 import type { ParsedDeclaration } from '../domain/parsed-stylesheet.js';
+import { propertySpelling } from '../domain/declaration-name.js';
 import { assetOccurrences } from './stylesheet-assets.js';
 
 export type AssetBindings = ReadonlyMap<string, string>;
@@ -26,9 +27,9 @@ export function identifyAssetValue(value: string, bindings: AssetBindings): { va
   return { value: serialized, assetValue: true };
 }
 
-export function identifyDeclarationValue(declaration: Pick<ParsedDeclaration, 'property' | 'authoredProperty' | 'value' | 'fallbacks'>, bindings: AssetBindings) {
-  const spelling = declaration.authoredProperty ?? declaration.property;
-  return { ...identifyAssetValue(declaration.value, bindings),
+export function identifyDeclaration(declaration: ParsedDeclaration, bindings: AssetBindings) {
+  const spelling = propertySpelling(declaration);
+  return { property: spelling, ...identifyAssetValue(declaration.value, bindings), important: declaration.important,
     ...(declaration.fallbacks?.length ? {
       fallbackValues: declaration.fallbacks.map(({ property, value }) => ({ ...identifyAssetValue(value, bindings),
         ...(property !== spelling ? { property } : {}) }))

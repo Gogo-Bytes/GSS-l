@@ -11,7 +11,7 @@ import type { ContextualDeclarationIdentity } from './planned-declaration.js';
 export function emitStructuralRules(input: AtomicEmissionContext & {
   instances: readonly RuntimeStructuralInstance[];
 }): void {
-  const { rules, instances, moduleId, valueFor, nameAllocator, roots, moduleOrder } = input;
+  const { rules, instances, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
   for (const instance of instances) {
     const { rule, declarations, relationRank, targetPath, witnesses } = instance;
     const wrappers = rule.conditions;
@@ -69,14 +69,12 @@ export function emitStructuralRules(input: AtomicEmissionContext & {
       suffix: i === witnesses.length - 1 ? targetSuffix : suffixAt(nodeIndex) }));
 
     for (const declaration of declarations) {
-      const value = valueFor(declaration);
-      if (!value) continue;
+      const write = declarationFor(declaration);
+      if (!write) continue;
       const identity: ContextualDeclarationIdentity = {
         ...relationIdentity,
         ...(moduleOrder.get(declaration, instance) ?? {}),
-        property: declaration.property,
-        ...value,
-        important: declaration.important
+        ...write
       };
       rules.push({
         kind: 'contextual-atom',

@@ -3,13 +3,13 @@ import { getOwnershipPath } from './ownership-path.js';
 import type { GssDiagnostic } from '../public-types.js';
 import type { ParsedDeclaration, ParsedStyleRule } from './parsed-stylesheet.js';
 import { writesForAtomization } from './atomization-writes.js';
+import { propertySpelling } from './declaration-name.js';
 import { admittedPropertiesMayOverlap } from './module-order-policy.js';
 import { isLocalElementRule, isObservedRule, isPseudoElementRule, isPureOwnershipRule } from './rule-classification.js';
 
 export function declarationSequence(declaration: ParsedDeclaration): readonly ParsedDeclaration[] {
-  const { fallbacks, authoredProperty, ...last } = declaration;
-  return [...(fallbacks ?? []).map(value => ({ ...last, ...value })),
-    authoredProperty === undefined ? last : { ...last, property: authoredProperty }];
+  const { fallbacks = [], important, value, source } = declaration;
+  return [...fallbacks.map(entry => ({ ...entry, important })), { property: propertySpelling(declaration), value, source, important }];
 }
 
 export function groupAdjacentDeclarations(rules: readonly ParsedStyleRule[]): readonly ParsedStyleRule[] {
@@ -20,7 +20,7 @@ export function groupAdjacentDeclarations(rules: readonly ParsedStyleRule[]): re
       const previous = declarations.at(-1);
       if (previous?.property === declaration.property && previous.important === declaration.important) {
         const group = groups.get(declaration) ?? { ...declaration, fallbacks: [
-          ...(previous.fallbacks ?? []), { property: previous.authoredProperty ?? previous.property, value: previous.value, source: previous.source }
+          ...(previous.fallbacks ?? []), { property: propertySpelling(previous), value: previous.value, source: previous.source }
         ] };
         groups.set(declaration, group);
         declarations[declarations.length - 1] = group;

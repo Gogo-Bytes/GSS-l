@@ -1,7 +1,7 @@
 import { selectorSpecificity } from '@csstools/selector-specificity';
 import { ident } from 'css-tree/utils';
 import { tokenize, tokenTypes } from 'css-tree/tokenizer';
-import postcss, { CssSyntaxError, type Declaration } from 'postcss';
+import postcss, { CssSyntaxError } from 'postcss';
 import PreviousMap from 'postcss/lib/previous-map';
 import Parser from 'postcss/lib/parser';
 import postcssNesting from 'postcss-nesting';
@@ -23,7 +23,8 @@ import type {
   ParsedFontFaceResource, ParsedGlobalResource, SourceSpan
 } from '../domain/parsed-stylesheet.js';
 import type { ParsedStylesheet } from '../application/css-parser-port.js';
-import { declarationValue, escapedSpaceAfter } from './postcss-declaration-value.js';
+import { asciiLowercase } from '../domain/declaration-name.js';
+import { readDeclaration, escapedSpaceAfter } from './postcss-declaration.js';
 
 export function parseStylesheet(id: string, source: string): ParsedStylesheet {
   try {
@@ -246,9 +247,7 @@ function parseAndNormalizeStylesheet(id: string, source: string): ParsedStyleshe
           valid = false;
           continue;
         }
-        const declaration = toDeclaration(child, spanOf);
-        declarations.push(flatExternal && isEscapedOpacity(child)
-          ? { ...declaration, property: 'opacity', authoredProperty: child.prop } : declaration);
+        declarations.push({ source: spanOf(child), ...readDeclaration(child, flatExternal ? 'flat-external' : 'style') });
       }
 
       if (valid) {
@@ -268,7 +267,7 @@ function resourceDeclarations(nodes: readonly postcss.ChildNode[], spanOf: Sourc
   const declarations: ParsedDeclaration[] = [];
   for (const child of nodes) {
     if (child.type !== 'decl') return undefined;
-    const declaration = toDeclaration(child, spanOf);
+    const declaration = { source: spanOf(child), ...readDeclaration(child, 'resource') };
     if (declaration.important) return undefined;
     declarations.push(declaration);
   }
@@ -693,37 +692,6 @@ function parseSimpleAttribute(attribute: Attribute): ParsedAttributeCondition | 
 }
 
 type SourceSpanReader = (node: postcss.Node) => SourceSpan;
-
-function asciiLowercase(name: string): string {
-  return name.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
-}
-
-function isEscapedOpacity(declaration: Declaration): boolean {
-  if (!declaration.prop.includes('\\') || declaration.prop.startsWith('--')) return false;
-  // PostCSS can move a hack prefix or part of an escape out of .prop. Prove the whole name before the colon.
-  const text = ` ${declaration.raws.before ?? ''}${declaration.prop}${declaration.raws.between ?? ':'}`;
-  const tokens: number[] = [];
-  let opacity = false;
-  tokenize(text, (type, start, end) => {
-    if (type === tokenTypes.WhiteSpace || type === tokenTypes.Comment || (!tokens.length && type === tokenTypes.Semicolon)) return;
-    if (!tokens.length && type === tokenTypes.Ident && text.slice(start, end) === declaration.prop) {
-      opacity = asciiLowercase(ident.decode(declaration.prop)) === 'opacity';
-    }
-    tokens.push(type);
-  });
-  return opacity && tokens.length === 2 && tokens[1] === tokenTypes.Colon;
-}
-
-function toDeclaration(declaration: Declaration, spanOf: SourceSpanReader): ParsedDeclaration {
-  // PostCSS stores the first authored underscore in raws.before as a legacy hack.
-  // It is a valid identifier start and must reach property-effect lookup.
-  const property = declaration.raws.before?.endsWith('_') ? '_' + declaration.prop : declaration.prop;
-  return {
-    source: spanOf(declaration),
-    property: property.startsWith('--') ? property : asciiLowercase(property),
-    ...declarationValue(declaration, 'authored')
-  };
-}
 
 function unsupportedDiagnostic(id: string, message: string): GssDiagnostic {
   return {

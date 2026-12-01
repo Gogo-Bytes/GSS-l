@@ -1,6 +1,6 @@
 import { getOwnershipPath, matchesOwnedTarget } from '../domain/ownership-path.js';
 import type { ParsedStyleRule } from '../domain/parsed-stylesheet.js';
-import { identifyDeclarationValue, type AssetBindings } from './asset-values.js';
+import { identifyDeclaration, type AssetBindings } from './asset-values.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
 import type { NameAllocatorPort } from './name-allocator.js';
 import type { PlannedDeclaration } from './planned-declaration.js';
@@ -15,7 +15,7 @@ export function orderedOwnershipAtoms(rules: readonly ParsedStyleRule[], paths: 
     const path = getOwnershipPath(rule.nodes);
     const members = [...targets.values()].filter(t => matchesOwnedTarget(path, t.path));
     for (const declaration of rule.declarations) {
-      const identity = { property: declaration.property, ...identifyDeclarationValue(declaration, bindings), important: declaration.important,
+      const identity = { ...identifyDeclaration(declaration, bindings),
         state: 'self', condition: ruleCondition(rule), layer: rule.layer, orderSlot: atoms.length + 1,
         ownership: { moduleId, path, specificity: path.length } };
       const className = allocator.createAtomicName(identity);

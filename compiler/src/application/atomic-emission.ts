@@ -25,11 +25,11 @@ export function emitAtomicRules(input: {
   sameNodeRules: readonly ParsedStyleRule[];
   externalRules: readonly ParsedStyleRule[];
   relationPlan: NonNullable<ReturnType<typeof planModuleRelations>['plan']>;
-  valueFor: AtomicEmissionContext['valueFor'];
+  declarationFor: AtomicEmissionContext['declarationFor'];
   nameAllocator: NameAllocatorPort;
   roots: Map<string, MutableScopeNode>;
 }): { rules: PlannedDeclaration[] } | { diagnostics: readonly GssDiagnostic[] } {
-  const { moduleId, semanticRules, localRules, sameNodeRules, externalRules, valueFor, nameAllocator, roots } = input;
+  const { moduleId, semanticRules, localRules, sameNodeRules, externalRules, declarationFor, nameAllocator, roots } = input;
   const { observedSubjects, plannedStructural, plannedPseudos } = input.relationPlan;
   const bindAnchor = (rule: ParsedStyleRule): OwnedTargetBinding => ({ rule, targetPath: getOwnershipPath(rule.nodes) });
   const sameNodeAnchors = sameNodeRules.map(bindAnchor);
@@ -39,7 +39,7 @@ export function emitAtomicRules(input: {
   // Pure ownership groups can emit one class regardless of authored depth; do not assume native strength there.
   const moduleOrder = planFixedModuleOrder(semanticRules,
     collectModuleOrderCandidates(input.relationPlan, sameNodeAnchors, externalAnchors), plannedDescendants !== undefined, input.relationPlan.orderedRules);
-  const context = { rules, moduleId, valueFor, nameAllocator, roots, moduleOrder };
+  const context = { rules, moduleId, declarationFor, nameAllocator, roots, moduleOrder };
 
   const ownershipGroups = planOwnershipTargets(plannedDescendants ? [] : ownershipRules, localRules);
   emitOwnershipRules({ ...context, localRules, ownershipGroups,

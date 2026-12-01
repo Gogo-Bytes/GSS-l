@@ -25,6 +25,33 @@ async function checkCustomPropertyNames(page) {
   }
 }
 
+async function checkEscapedLeadingDash(page) {
+  const upper = String.raw`\--Tone`, lower = '--tone:.2';
+  for (const [body, tone, alpha] of [
+    [`${lower};${upper}:.4`, '.4', '0.4'], [`${upper}:.4;${lower}`, '.4', '0.4'],
+    [String.raw`\--Tone:.4;\--tone:.2`, '.4', '0.4'],
+    [`--Tone:.1!important;${upper}:.4;${lower}`, '.1', '0.1'],
+    [`${upper}:.4;${upper}:var(--missing);${lower}`, '', '0.8']
+  ]) for (const deep of [false, true]) {
+    const selector = deep ? '.panel .card' : '.card';
+    const source = `${selector}{${body};opacity:var(--Tone,.8)}`;
+    for (const target of [false, true]) {
+      const session = createGssCompilerSession({ projectRoot: '/p', ...(target && { compatibilityTargetStages: [{ chrome: '120' }] }) });
+      const result = session.replaceStylesheet({ id: '/p/Card.gss', source });
+      assert.equal(result.module?.compilationMode, deep ? 'atomic' : 'preserved');
+      const { card, panel } = result.module.scopeSchema.exports;
+      // A selected deep ownership path needs no matching DOM ancestor. The native control does.
+      await page.setContent(`<style>${source}${session.finalize().css}</style><section class="panel"><i class="card"></i></section>` +
+        `<i class="${(deep ? panel.targets.card : card).selfClassName}"></i><i></i>`);
+      const readings = await page.locator('i').evaluateAll(els => els.map(el => {
+        const css = getComputedStyle(el);
+        return [css.getPropertyValue('--Tone').trim(), css.getPropertyValue('--tone').trim(), css.opacity];
+      }));
+      assert.deepEqual(readings, [[tone, '.2', alpha], [tone, '.2', alpha], ['', '', '1']], source);
+    }
+  }
+}
+
 async function checkMixedCustomPropertySlots(page) {
   const x = '.card:global(.x){width:1px;height:2px;--tone:.25;color:red;--tone:.5}';
   const y = String.raw`.card:global(.y){--t\6fne:.75}`;
@@ -45,7 +72,9 @@ async function checkMixedCustomPropertySlots(page) {
 async function checkEscapedGridLine(page) {
   const grid = String.raw`section{display:grid;width:80px;grid-template-columns:30px [slot\20] 50px;grid-auto-columns:10px}`;
   const named = [String.raw`slot\ `, 30, 50];
-  for (const [source, expected] of [
+  for (const [source, expected, requiresFallback = false] of [
+    [String.raw`.card{\--Line:slot\ /**/;grid-column-start:var(--Line)}`, named, true],
+    [String.raw`.card{\--Line:slot\ ;grid-column-start:var(--Line)}`, ['slot\uFFFD', 90, 10], true],
     [String.raw`.card{grid-column-start:slot\ ;}`, named], [String.raw`.card{grid-column-start:slot\ }`, named],
     [String.raw`.card{grid-column-start:slot\20 !important}`, named],
     [String.raw`.card{--line:slot\ /**/;grid-column-start:var(--line)}`, named],
@@ -56,7 +85,7 @@ async function checkEscapedGridLine(page) {
       const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production',
         ...(target ? { compatibilityTargetStages: [{ chrome: '120' }] } : {}) });
       const result = session.replaceStylesheet({ id: '/project/Grid.gss', source: source + (preserved ? '.unused{order:1}' : '') });
-      assert.equal(result.module?.compilationMode, preserved ? 'preserved' : 'atomic');
+      assert.equal(result.module?.compilationMode, preserved || requiresFallback ? 'preserved' : 'atomic');
       const classes = result.module.scopeSchema.exports.card.selfClassName;
       await page.setContent(`<style>${grid}${source}</style><style>${session.finalize().css}</style>` +
         ['card', classes, ''].map(c => `<section><i class="${c}"></i></section>`).join(''));
@@ -128,6 +157,7 @@ export async function checkDeclarationFallback(browser) {
   ];
   const results = [];
   try {
+    await checkEscapedLeadingDash(page);
     await checkCustomPropertyNames(page);
     await checkMixedCustomPropertySlots(page);
     await checkDeclarationPriority(page);

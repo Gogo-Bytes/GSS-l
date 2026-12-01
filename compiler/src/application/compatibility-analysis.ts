@@ -3,7 +3,7 @@ import type { PureDeclarationIdentity } from '../domain/readable-name.js';
 import { declarationSequence } from '../domain/validate-declarations.js';
 import { atomicCustomPropertyGroups } from '../domain/custom-property-names.js';
 import type { CompatibilityTransformer, PhysicalDeclaration } from './compatibility-transformer.js';
-import { identifyAssetValue, identifyDeclarationValue, type AssetBindings } from './asset-values.js';
+import { identifyAssetValue, identifyDeclaration, type AssetBindings } from './asset-values.js';
 import { assetOccurrences } from './stylesheet-assets.js';
 
 type DeclarationIdentity = Pick<PureDeclarationIdentity, 'property' | 'value' | 'assetValue' | 'fallbackValues' | 'important'>;
@@ -16,8 +16,7 @@ function declarationKey({ property, value, assetValue, fallbackValues, important
 export function analyzeCompatibility(
   rules: readonly ParsedStyleRule[], bindings: AssetBindings, compatibility?: CompatibilityTransformer
 ) {
-  const keyFor = (d: ParsedDeclaration) => declarationKey({ property: d.authoredProperty ?? d.property,
-    important: d.important, ...identifyDeclarationValue(d, bindings) });
+  const keyFor = (d: ParsedDeclaration) => declarationKey(identifyDeclaration(d, bindings));
   const groups = rules.flatMap(rule => rule.declarations.map(declaration => ({ declaration,
     alternatives: declarationSequence(declaration).map(authored => ({ authored,
       physical: compatibility ? compatibility.expand(authored) : [authored] }))
@@ -41,7 +40,7 @@ export function analyzeCompatibility(
   }
   return {
     // Join only authored neighbors, after fallback selection, using their checked physical sequences.
-    atomicValueFor(authoredRules: readonly ParsedStyleRule[]) {
+    atomicDeclarationFor(authoredRules: readonly ParsedStyleRule[]) {
       const { groups, emitted } = atomicCustomPropertyGroups(authoredRules);
       for (const [group, members] of groups) {
         physicalByDeclaration.set(keyFor(group), members.flatMap(d => physicalByDeclaration.get(keyFor(d))!));
@@ -49,7 +48,7 @@ export function analyzeCompatibility(
       }
       return (d: ParsedDeclaration) => {
         const output = emitted(d);
-        return output && identifyDeclarationValue(output, bindings);
+        return output && identifyDeclaration(output, bindings);
       };
     },
     getPhysicalDeclarations: (identity: DeclarationIdentity) => physicalByDeclaration.get(declarationKey(identity)),

@@ -35,6 +35,50 @@ it('keeps the spelling, order and source of each write to the same custom proper
   }
 });
 
+it('keeps the case of a custom property with an escaped leading dash without changing fallback admission', () => {
+  const id = '/project/a.gss';
+  for (const target of [false, true]) for (const deep of [false, true]) {
+    const config = target ? { compatibilityTargetStages: [{ chrome: '120' }] } : {};
+    for (const name of [String.raw`\--Tone`, String.raw`-\-Tone`, String.raw`\2d -Tone`, String.raw`\2d \2d Tone`]) {
+      const rule = deep ? '.panel .card' : '.card';
+      const source = `${rule}{\n--tone:.2;\n${name}:.4;\nopacity:var(--Tone,.8)\n}`;
+      const { result, snapshot, session } = compile(source, config);
+      expect(result.module?.compilationMode).toBe(deep ? 'atomic' : 'preserved');
+      if (!deep) expect(result.module?.fallbackReasons).toEqual([{ property: name.replace('Tone', 'tone'),
+        reason: target ? 'compatibility-sequence-unatomizable' : 'property-effect-not-registered' }]);
+      const strict = createGssCompilerSession({ projectRoot: '/project', ...config, atomizationFallback: 'error' });
+      expect(strict.replaceStylesheet({ id, source })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
+      const physical = `${target ? '--Tone' : name}: .4;`;
+      expect(snapshot.css).toContain(physical);
+      const line = snapshot.css.split('\n').findIndex(s => s.includes(physical)) + 1;
+      expect(originalPositionFor(new TraceMap(snapshot.sourceMap), { line, column: 2 })).toMatchObject({ source: 'a.gss', line: 3, column: 0 });
+      expect(snapshot.sourceMap.sourcesContent).toEqual([source]);
+      for (const [bad, code] of [[`.card:global(.on){${name}:.4}`, 'GSS1101'],
+        [`.card{${name}:.4;order:1;${name.replace('Tone', 'tone')}:.2}`, 'GSS1204']] as const) {
+        expect(session.replaceStylesheet({ id, source: bad })).toMatchObject({ committed: false, diagnostics: [{ code }] });
+        expect(session.finalize()).toEqual(snapshot);
+      }
+    }
+  }
+});
+
+it('keeps both source locations when adjacent writes have one admission key but different custom-property case', () => {
+  for (const deep of [false, true]) for (const target of [false, true]) {
+    const source = (deep ? '.p .card' : '.card') + String.raw`{
+\--Tone:.4!important;
+\--tone:.4!important;
+}`;
+    const { snapshot } = compile(source, target ? { compatibilityTargetStages: [{ chrome: '120' }] } : {});
+    const map = new TraceMap(snapshot.sourceMap);
+    for (const [i, name] of ['--Tone', '--tone'].entries()) {
+      const spelling = target ? name : '\\' + name;
+      const line = snapshot.css.split('\n').findIndex(s => s.trim() === `${spelling}: .4 !important;`) + 1;
+      expect(line).toBeGreaterThan(0);
+      expect(originalPositionFor(map, { line, column: 2 })).toMatchObject({ source: 'a.gss', line: i + 2, column: 0 });
+    }
+  }
+});
+
 it('does not manufacture adjacent fallbacks by removing an intervening invalid padding', () => {
   const escaped = String.raw`--t\6fne`;
   const custom = compile(`.a{--tone:.25;padding:-1px;${escaped}:.75}`).snapshot.manifest.rules;

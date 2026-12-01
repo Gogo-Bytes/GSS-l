@@ -2,6 +2,7 @@ import { ident } from 'css-tree/utils';
 import { tokenize, tokenTypes } from 'css-tree/tokenizer';
 import type { Declaration, Source } from 'postcss';
 import type { ParsedDeclaration } from '../domain/parsed-stylesheet.js';
+import { asciiLowercase, escapedPropertyIdent } from '../domain/declaration-name.js';
 
 type DeclarationValue = Pick<ParsedDeclaration, 'value' | 'important'>;
 
@@ -47,7 +48,24 @@ function splitPriority(value: string, custom: boolean): DeclarationValue {
   return { value: text.slice(0, valueEnd >= 0 ? valueEnd : end).replace(/^[ \t\n\f\r]+/, ''), important: valueEnd >= 0 };
 }
 
-export function declarationValue(declaration: Declaration, input: 'authored' | 'physical'): DeclarationValue {
+/** PostCSS separates a legacy hack prefix and the separator from .prop. Only promote a proven whole ident. */
+export function readDeclaration(node: Declaration, context: 'style' | 'flat-external' | 'resource' | 'physical') {
+  const { before, between } = node.raws;
+  const spelling = before?.endsWith('_') ? '_' + node.prop : node.prop;
+  const decoded = escapedPropertyIdent(node.prop, before, between ?? ':');
+  const escapedCustom = decoded !== undefined && decoded.startsWith('--') && decoded !== '--';
+  // Resource values participate in registration identity. Keep their former value treatment until that policy changes.
+  const customValue = node.prop.startsWith('--') || (context !== 'resource' && escapedCustom);
+  const value = declarationValue(node, context === 'physical' ? 'physical' : 'authored', customValue);
+  if (context === 'physical') return { property: node.prop, ...value };
+
+  const escapedOpacity = context === 'flat-external' && decoded !== undefined && asciiLowercase(decoded) === 'opacity';
+  const property = escapedOpacity ? 'opacity' : spelling.startsWith('--') ? spelling : asciiLowercase(spelling);
+  const authoredProperty = (escapedCustom || escapedOpacity) && spelling !== property ? spelling : undefined;
+  return { property, ...(authoredProperty !== undefined && { authoredProperty }), ...value };
+}
+
+function declarationValue(declaration: Declaration, input: 'authored' | 'physical', custom: boolean): DeclarationValue {
   // Trim CSS whitespace only; NBSP and other non-ASCII spaces can belong to an identifier.
   const trimmed = declaration.value.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, '');
   const escapedEnd = endsWithEscape(trimmed);
@@ -57,7 +75,6 @@ export function declarationValue(declaration: Declaration, input: 'authored' | '
   const suffix = declaration.important ? declaration.raws.important ?? ' !important' : '';
   const text = declaration.value + suffix;
   if (!escapedEnd && !text.includes('!')) return { value: trimmed, important: false };
-  const custom = declaration.prop.startsWith('--');
   const parsed = splitPriority(text, custom);
   const raw = (declaration.raws.value?.raw ?? declaration.value) + suffix;
   const authoredText = raw.endsWith('\\') ? raw + escapedSpaceAfter(declaration.source) : raw;

@@ -12,7 +12,7 @@ import type { ObservedDeclarationIdentity } from './planned-declaration.js';
 export function emitObservedRules(input: AtomicEmissionContext & {
   subjects: readonly OwnedTargetBinding[];
 }): void {
-  const { rules, subjects, moduleId, valueFor, nameAllocator, roots, moduleOrder } = input;
+  const { rules, subjects, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
   for (const { rule, targetPath } of subjects) {
     const wrappers = rule.conditions;
     const condition = ruleCondition(rule);
@@ -53,14 +53,13 @@ export function emitObservedRules(input: AtomicEmissionContext & {
       });
       const selector = `.${subjectMarker}`.repeat(rule.nodes.length) + conditions.join('');
       for (const declaration of rule.declarations) {
-        const value = valueFor(declaration);
-        if (!value) continue;
+        const write = declarationFor(declaration);
+        if (!write) continue;
         rules.push({
           kind: 'contextual-atom', className: subjectMarker, selector: selectorListBranch(rule, selector), wrappers, layer, source: declaration.source,
           identity: { moduleId, layer, condition, subjectPath: targetPath, hasConditions: groups,
             ...moduleOrder.get(declaration, { rule, targetPath }),
-            property: declaration.property, ...value,
-            important: declaration.important }
+            ...write }
         });
       }
       continue;
@@ -76,14 +75,12 @@ export function emitObservedRules(input: AtomicEmissionContext & {
       const selector = `${`.${subjectMarker}`.repeat(rule.nodes.length)}:has(${nativeList})${witness}`;
 
       for (const declaration of rule.declarations) {
-        const value = valueFor(declaration);
-        if (!value) continue;
+        const write = declarationFor(declaration);
+        if (!write) continue;
         const identity: ObservedDeclarationIdentity = {
           ...relationIdentity,
           ...(moduleOrder.get(declaration, { rule, targetPath: targetPath, observation }) ?? {}),
-          property: declaration.property,
-          ...value,
-          important: declaration.important
+          ...write
         };
         rules.push({
           kind: 'contextual-atom',

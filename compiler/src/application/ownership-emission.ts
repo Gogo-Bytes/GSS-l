@@ -17,7 +17,7 @@ export function emitOwnershipRules(input: AtomicEmissionContext & {
   descendants?: readonly DescendantInstance<ParsedStyleRule>[];
   ownershipGroups: readonly PlannedOwnershipGroup[];
 }): void {
-  const { rules, localRules, descendants, ownershipGroups, moduleId, valueFor, nameAllocator, roots, moduleOrder } = input;
+  const { rules, localRules, descendants, ownershipGroups, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
   if (descendants) {
     for (const rule of localRules) ensureScopePath(roots, getOwnershipPath(rule.nodes));
     for (const instance of descendants) {
@@ -54,12 +54,11 @@ export function emitOwnershipRules(input: AtomicEmissionContext & {
           return { marker, suffix: suffixes[i]! };
         });
         for (const declaration of instance.declarations) {
-          const value = valueFor(declaration);
-          if (!value) continue;
+          const write = declarationFor(declaration);
+          if (!write) continue;
           rules.push({
             kind: 'contextual-atom', className: targetMarker, selector: selectorListBranch(rule, selector), wrappers, layer, relationRank,
-            source: declaration.source, identity: { ...relationIdentity, ...(moduleOrder.get(declaration, instance) ?? {}), property: declaration.property,
-              ...value, important: declaration.important }
+            source: declaration.source, identity: { ...relationIdentity, ...(moduleOrder.get(declaration, instance) ?? {}), ...write }
           });
         }
       } else {
@@ -67,15 +66,15 @@ export function emitOwnershipRules(input: AtomicEmissionContext & {
         const subjectMarker = stateMarkers.length && states.some(state => state.startsWith('is('))
           ? nameAllocator.createScopeMarker(moduleId, targetPath) : undefined;
         for (const declaration of instance.declarations) {
-          const value = valueFor(declaration);
-          if (!value) continue;
+          const write = declarationFor(declaration);
+          if (!write) continue;
           const identity: PureDeclarationIdentity = {
             layer, condition, state: attribute && (attributes.length > 1 || states.length > 0)
               ? `compound:${JSON.stringify([attributes, states])}`
               : attribute ? canonicalAttributeCondition(attribute) : states.join(':') || 'self',
             ...(moduleOrder.get(declaration, instance) ?? {}),
             ...(stateMarkers.length ? { stateMarkers } : {}),
-            property: declaration.property, ...value, important: declaration.important,
+            ...write,
             ...(subjectMarker || rule.nodes.length > 1 ? { ownership: { moduleId, path: targetPath, specificity: rule.nodes.length } } : {})
           };
           const className = subjectMarker ?? nameAllocator.createAtomicName(identity);
@@ -92,16 +91,14 @@ export function emitOwnershipRules(input: AtomicEmissionContext & {
     for (const target of targets) {
       const scope = ensureScopePath(roots, target.path);
       for (const { rule, declaration } of target.occurrences) {
-        const value = valueFor(declaration);
-        if (!value) continue;
+        const write = declarationFor(declaration);
+        if (!write) continue;
         const identity: PureDeclarationIdentity = {
           layer,
           condition,
           state: 'self',
           ...(moduleOrder.get(declaration, { rule, targetPath: target.path }) ?? {}),
-          property: declaration.property,
-          ...value,
-          important: declaration.important
+          ...write
         };
         const className = nameAllocator.createAtomicName(identity);
         scope.classNames.add(className);

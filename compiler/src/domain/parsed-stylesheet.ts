@@ -10,11 +10,12 @@ export type SourceSpan = {
 
 export type ParsedDeclaration = {
   source: SourceSpan;
+  /** Key for established write admission, conflict checks and ordering; not necessarily the CSS spelling. */
   property: string;
-  /** When a spelling is admitted as another planning key, transform and emit its original identifier. */
+  /** Original identifier when the spelling for compatibility and emission differs from the planning key. */
   authoredProperty?: string;
   value: string;
-  /** Authored candidates for the same logical property, not necessarily the same CSS spelling. */
+  /** Earlier writes in the group, each with its CSS spelling, not its admission key. */
   fallbacks?: readonly Pick<ParsedDeclaration, 'property' | 'value' | 'source'>[];
   important: boolean;
 };

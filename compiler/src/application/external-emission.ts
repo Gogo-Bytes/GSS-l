@@ -15,7 +15,7 @@ export function emitExternalRules(input: AtomicEmissionContext & {
   sameNodeAnchors: readonly OwnedTargetBinding[];
   externalAnchors: readonly OwnedTargetBinding[];
 }): { diagnostics: readonly GssDiagnostic[] } | undefined {
-  const { rules, sameNodeAnchors, externalAnchors, moduleId, valueFor, nameAllocator, roots, moduleOrder } = input;
+  const { rules, sameNodeAnchors, externalAnchors, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
   for (const { rule, targetPath } of sameNodeAnchors) {
     const scope = ensureScopePath(roots, targetPath);
     const ancestorMarkers = targetPath.slice(0, -1).map((_, index) => {
@@ -36,16 +36,14 @@ export function emitExternalRules(input: AtomicEmissionContext & {
         }] };
       }
       declarationEffects.forEach((effect) => effects.add(effect));
-      const value = valueFor(declaration);
-      if (!value) continue;
+      const write = declarationFor(declaration);
+      if (!write) continue;
       const identity: PureDeclarationIdentity = {
         layer: rule.layer, condition: ruleCondition(rule),
         state: `external-condition:${rule.externalCondition!}`,
         ...(moduleOrder.get(declaration, { rule, targetPath }) ?? {}),
         ownership: { moduleId, path: targetPath, specificity: rule.nodes.length },
-        property: declaration.authoredProperty ?? declaration.property,
-        ...value,
-        important: declaration.important
+        ...write
       };
       const className = nameAllocator.createAtomicName(identity);
       scope.classNames.add(className);
@@ -80,16 +78,14 @@ export function emitExternalRules(input: AtomicEmissionContext & {
         }] };
       }
       effects.forEach((effect) => externalEffects.add(effect));
-      const value = valueFor(declaration);
-      if (!value) continue;
+      const write = declarationFor(declaration);
+      if (!write) continue;
       const identity: PureDeclarationIdentity = {
         layer: rule.layer, condition: ruleCondition(rule),
         state: `external:${rule.externalTarget!}`,
         ...(moduleOrder.get(declaration, { rule, targetPath }) ?? {}),
         ownership: { moduleId, path: targetPath, specificity: rule.nodes.length },
-        property: declaration.property,
-        ...value,
-        important: declaration.important
+        ...write
       };
       const className = nameAllocator.createAtomicName(identity);
       scope.classNames.add(className);
