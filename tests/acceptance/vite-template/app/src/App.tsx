@@ -11,7 +11,7 @@ export default function App() {
   const [count, setCount] = useState(0)
   return <BrowserRouter><main>
     <Child className={styles.title} />
-    <div data-testid="note" className={card.note} />
+    <div data-testid="note" className={count % 2 ? `${card.note} ${card.selected}` : card.note} />
     <div data-testid="list-card" className={styles.card} />
     <div data-testid="list-other" className={styles.other} />
     <div data-testid="edge" className={`${edge.box} ${count % 2 ? 'active' : ''}`} />

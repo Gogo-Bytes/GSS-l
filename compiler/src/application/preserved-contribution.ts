@@ -1,8 +1,7 @@
 import { renderWrappedCss } from './render-wrapped-css.js';
 import { selectorListBranch } from './condition-context.js';
 import { declarationSequence } from '../domain/validate-declarations.js';
-import { getOwnershipPath } from '../domain/ownership-path.js';
-import selectorParser from 'postcss-selector-parser';
+import { renderNativeSelector } from './selector-rendering.js';
 import type { CompatibilityTransformer } from './compatibility-transformer.js';
 import type { ParsedStyleRule } from '../domain/parsed-stylesheet.js';
 import type { GssDiagnostic, ReplaceStylesheetInput, StyleModuleArtifact } from '../public-types.js';
@@ -12,7 +11,7 @@ import type { ModuleContribution } from './module-contribution.js';
 import { bindCssAssets } from './asset-values.js';
 import { collectAssetDependencies } from './stylesheet-assets.js';
 import type { PlannedResource } from './resource-planning.js';
-import { ensureScopePath, toScopeSchema, renderModuleCode, renderDeclarationCode, type MutableScopeNode } from './scope-exports.js';
+import { toScopeSchema, renderModuleCode, renderDeclarationCode, type MutableScopeNode } from './scope-exports.js';
 
 // The caller chooses fallback and validates compatibility before entering here.
 // This path preserves authored rule order and uses scope markers, not atoms.
@@ -85,19 +84,8 @@ function renderPreservedRule(
   roots: Map<string, MutableScopeNode>,
   compatibility?: CompatibilityTransformer
 ): { css: string; declarationOffsets: readonly number[] } {
-  const authoredPath = getOwnershipPath(rule.nodes);
-  const selector = selectorParser((root) => {
-    for (const branch of root.nodes) {
-      let pathIndex = 0;
-      // Admission excludes explicit globals. Only direct classes advance the ownership path.
-      branch.walkClasses(node => {
-        const path = node.parent === branch ? authoredPath.slice(0, ++pathIndex) : [node.value];
-        const marker = nameAllocator.createScopeMarker(moduleId, path);
-        ensureScopePath(roots, path).classNames.add(marker);
-        node.value = marker;
-      });
-    }
-  }).processSync(rule.selector);
+  // Deep ownership never enters preserved mode; even adjacent classes name separate root scopes.
+  const selector = renderNativeSelector(rule.selector, moduleId, nameAllocator, roots);
   const physical = rule.declarations.flatMap(declarationSequence).flatMap((declaration) =>
     (compatibility ? compatibility.expand(declaration)! : [declaration])
       .map((entry) => ({ entry, offset: declaration.source.start }))

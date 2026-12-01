@@ -153,6 +153,20 @@ describe('host-resolved compatibility targets', () => {
     expect(css.indexOf('color: red;')).toBeGreaterThan(css.indexOf('flex-direction: column;'));
   });
 
+  it('keeps same-node class references distinct on a compatibility-preserved declaration sequence', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: oldSafari });
+    const source = String.raw`.button.ac\74 ive.active { flex-direction: column; }`;
+    const result = session.replaceStylesheet({ id, source });
+    expect(result).toMatchObject({ committed: true, diagnostics: [{ code: 'GSS1104' }], module: { compilationMode: 'preserved',
+      fallbackReasons: [{ property: 'flex-direction', reason: 'compatibility-sequence-unatomizable' }] } });
+    const scopes = result.module!.scopeSchema.exports;
+    expect(Object.keys(scopes).sort()).toEqual(['active', 'button']);
+    const button = scopes.button!.selfClassName, active = scopes.active!.selfClassName;
+    expect(button).not.toBe(active);
+    expect(scopes.button!.targets).toEqual({});
+    expect(session.finalize().css).toContain(`.${button}.${active}.${active} {\n  -webkit-box-orient: vertical;`);
+  });
+
   it('retains transformed preserved fallback declarations alongside bound Assets', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: oldSafari });
     const result = session.replaceStylesheet({ id, source:

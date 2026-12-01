@@ -145,6 +145,12 @@ async function checkSvgGeometry(browser) {
 
 async function checkCompoundMarkers(browser) {
   const page = await browser.newPage();
+  const check = async (css, subject, flag, path = '', padding = '0px') => {
+    await page.setContent(`<style>${css}</style>` + [subject, flag, `${subject} ${flag}`, path].map(c => `<i class="${c}"></i>`).join('') +
+      `<span class="${subject}"><i class="${flag}"></i></span>`);
+    assert.deepEqual(await page.locator('i').evaluateAll(nodes => nodes.map(el => { const s = el.ownerDocument.defaultView.getComputedStyle(el);
+      return [s.opacity, s.paddingTop]; })), [['1','0px'], ['1','0px'], ['0.5','0px'], ['1',padding], ['1','0px']]);
+  };
   try {
     for (const selector of ['.button.active', '.button:is(.active)']) {
       const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
@@ -161,12 +167,17 @@ async function checkCompoundMarkers(browser) {
       const { button, active } = compile(source + '.button .active{padding:8px}');
       const b = button.selfClassName, a = active.selfClassName, deep = button.targets.active.selfClassName;
       const native = `${selector}{opacity:.5}.deep{padding:8px}`; // JSX explicitly selects the ownership path.
-      for (const [css, subject, flag, path] of [[native, 'button', 'active', 'deep'], [session.finalize().css, b, a, deep]]) {
-        await page.setContent(`<style>${css}</style>` + [subject, flag, `${subject} ${flag}`, path].map(c => `<i class="${c}"></i>`).join('') +
-          `<span class="${subject}"><i class="${flag}"></i></span>`);
-        assert.deepEqual(await page.locator('i').evaluateAll(nodes => nodes.map(el => { const s = el.ownerDocument.defaultView.getComputedStyle(el);
-          return [s.opacity, s.paddingTop]; })), [['1','0px'], ['1','0px'], ['0.5','0px'], ['1','8px'], ['1','0px']]);
-      }
+      await check(native, 'button', 'active', 'deep', '8px');
+      await check(session.finalize().css, b, a, deep, '8px');
+
+      const fallback = session.replaceStylesheet({ id: '/p/A.gss', source: source + '.badge{border-inline-start:3px solid red}' });
+      assert.equal(fallback.module?.compilationMode, 'preserved');
+      assert.deepEqual(fallback.diagnostics.map(d => d.code), ['GSS1104']);
+      const scopes = fallback.module.scopeSchema.exports;
+      assert.deepEqual(Object.keys(scopes).sort(), ['active', 'badge', 'button']);
+      assert.deepEqual(scopes.button.targets, {});
+      await check(source, 'button', 'active');
+      await check(session.finalize().css, scopes.button.selfClassName, scopes.active.selfClassName);
     }
   } finally { await page.close(); }
 }

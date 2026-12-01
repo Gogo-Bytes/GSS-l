@@ -129,14 +129,21 @@ async function baseline(mode) {
     page.getByTestId(id).evaluate(el => getComputedStyle(el).opacity)));
   assert.deepEqual([native, ...opacities], ['0.8', '0.8', '0.8', '0.5']);
   report.selectorLists = { ...report.selectorLists, [mode]: { native, atomic: opacities[0], preserved: opacities[1], independent: opacities[2] } };
-  // Only card.note is mounted: the unmounted badge in Card.gss still determines its module's output mode.
-  const noteWidth = await page.getByTestId('note').evaluate(el => el.getBoundingClientRect().width);
+  // Initially only card.note is mounted. The unmounted badge still selects preserved output.
+  const note = page.getByTestId('note');
+  const noteWidth = await note.evaluate(el => el.getBoundingClientRect().width);
+  const radius = () => note.evaluate(el => getComputedStyle(el).borderTopLeftRadius);
+  const noteAlone = await radius();
+  assert.equal(noteAlone, '0px');
   const edge = page.getByTestId('edge');
   const border = () => edge.evaluate(el => [getComputedStyle(el).borderLeftWidth, getComputedStyle(el).borderRightWidth]);
   assert.equal(noteWidth, 80);
   assert.deepEqual(await border(), ['0px', '0px']);
   await page.getByRole('button', { name: 'Count 0', exact: true }).click();
   await page.getByRole('button', { name: 'Count 1', exact: true }).waitFor();
+  const noteAndSelected = await radius();
+  assert.equal(noteAndSelected, '6px');
+  report.compoundRadius = { ...report.compoundRadius, [mode]: { noteAlone, noteAndSelected } };
   assert.deepEqual(await border(), ['3px', '0px']);
   await edge.evaluate(el => { el.dir = 'rtl'; });
   assert.deepEqual(await border(), ['0px', '3px']);

@@ -1,3 +1,4 @@
 .badge { border-inline-start: 3px solid red; }
 .note { width: 40px; inline-size: 80px; opacity: .8; }
 .note, .item[data-mode="on" s] { opacity: .5; }
+.note.selected { border-radius: 6px; }
