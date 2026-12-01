@@ -23,6 +23,7 @@ import type {
   ParsedFontFaceResource, ParsedGlobalResource, SourceSpan
 } from '../domain/parsed-stylesheet.js';
 import type { ParsedStylesheet } from '../application/css-parser-port.js';
+import { declarationValue, escapedSpaceAfter } from './postcss-declaration-value.js';
 
 export function parseStylesheet(id: string, source: string): ParsedStylesheet {
   try {
@@ -138,7 +139,7 @@ function parseAndNormalizeStylesheet(id: string, source: string): ParsedStyleshe
     originalSpans.set(origin, {
       sourceId: id,
       start: origin.start.offset + inputOffset,
-      end: origin.end.offset + inputOffset
+      end: origin.end.offset + inputOffset + (node.type === 'decl' ? escapedSpaceAfter(origin).length : 0)
     });
   });
   const spanOf: SourceSpanReader = (node) => {
@@ -694,43 +695,6 @@ function asciiLowercase(name: string): string {
   return name.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 }
 
-const blockEnd = new Map([
-  [tokenTypes.Function, tokenTypes.RightParenthesis], [tokenTypes.LeftParenthesis, tokenTypes.RightParenthesis],
-  [tokenTypes.LeftSquareBracket, tokenTypes.RightSquareBracket], [tokenTypes.LeftCurlyBracket, tokenTypes.RightCurlyBracket]
-]);
-
-function splitPriority(value: string): Pick<ParsedDeclaration, 'value' | 'important'> {
-  const text = ' ' + value; // A leading U+FEFF in a value is not a stylesheet BOM.
-  const blocks: number[] = [];
-  let end = 0, beforeBang = -1, valueEnd = -1;
-  tokenize(text, (type, start, next) => {
-    if (type === tokenTypes.WhiteSpace || type === tokenTypes.Comment) return;
-    valueEnd = beforeBang >= 0 && type === tokenTypes.Ident && asciiLowercase(ident.decode(text.slice(start, next))) === 'important'
-      ? beforeBang : -1;
-    beforeBang = blocks.length === 0 && type === tokenTypes.Delim && text[start] === '!' ? end : -1;
-    const close = blockEnd.get(type);
-    if (close !== undefined) blocks.push(close);
-    else if (type === blocks.at(-1)) blocks.pop();
-    end = next;
-  });
-  return { value: text.slice(0, valueEnd >= 0 ? valueEnd : end).replace(/^[ \t\n\f\r]+/, ''), important: valueEnd >= 0 };
-}
-
-function declarationValue(declaration: Declaration): Pick<ParsedDeclaration, 'value' | 'important'> {
-  // PostCSS may either miss an escaped keyword or split a suffix that is not a priority.
-  const suffix = declaration.important ? declaration.raws.important ?? ' !important' : '';
-  const text = declaration.value + suffix;
-  // Non-ASCII spaces can belong to CSS identifiers and dimension units, even at the edges.
-  if (!text.includes('!')) return { value: text.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, ''), important: false };
-  const parsed = splitPriority(text);
-  if (declaration.raws.value) {
-    const authored = splitPriority(declaration.raws.value.raw + suffix);
-    // Keep PostCSS's comment normalization unless it changes priority or touches a CSS escape in the value.
-    if (authored.important !== parsed.important || authored.value.includes('\\')) return authored;
-  }
-  return parsed;
-}
-
 function toDeclaration(declaration: Declaration, spanOf: SourceSpanReader): ParsedDeclaration {
   // PostCSS stores the first authored underscore in raws.before as a legacy hack.
   // It is a valid identifier start and must reach property-effect lookup.
@@ -738,7 +702,7 @@ function toDeclaration(declaration: Declaration, spanOf: SourceSpanReader): Pars
   return {
     source: spanOf(declaration),
     property: property.startsWith('--') ? property : asciiLowercase(property),
-    ...declarationValue(declaration)
+    ...declarationValue(declaration, 'authored')
   };
 }
 

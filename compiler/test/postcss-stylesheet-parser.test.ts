@@ -38,6 +38,28 @@ describe('PostCSS adapter original-source provenance', () => {
     expect(parsed.rules[0]!.declarations[0]).toMatchObject({ value, important: false });
   });
 
+  it.each([
+    [String.raw`slot\ ;`, String.raw`slot\ `], [String.raw`slot\ `, String.raw`slot\ `],
+    [String.raw`slot\   `, String.raw`slot\ `], ['slot\\\t;', 'slot\\\t'],
+    [String.raw`slot\\\  ;`, String.raw`slot\\\ `], [String.raw`slot\\  ;`, String.raw`slot\\`],
+    ['slot   ', 'slot']
+  ])('keeps escaped trailing whitespace, not formatting, in %j', (input, value) => {
+    for (const property of ['grid-column-start', '--line']) {
+      const source = `\uFEFF.card{& .item{${property}:${input}}}`;
+      const parsed = parseStylesheet(id, source);
+      expect(parsed.diagnostics).toEqual([]);
+      const decl = parsed.rules[0]!.declarations[0]!;
+      expect(decl).toMatchObject({ property, value, important: false });
+      expect(source.slice(decl.source.start, decl.source.end)).toContain(`${property}:${value}`);
+    }
+  });
+
+  it.each(['', ';', ' !important', String.raw` !\69mportant`])('keeps a custom property comment that protects a terminal escaped blank before %j', tail => {
+    const value = String.raw`slot\ /**/`;
+    const parsed = parseStylesheet(id, `.card{--line:${value}${tail}}`);
+    expect(parsed.rules[0]!.declarations[0]).toMatchObject({ value, important: tail.includes('!') });
+  });
+
   it('leaves the normalized value of a commented shorthand independent of its priority spelling', () => {
     const read = (suffix: string) => parseStylesheet(id, `.card{margin:1px /* label */ 2px ${suffix};}`).rules[0]!.declarations[0]!;
     const plain = read('!important');

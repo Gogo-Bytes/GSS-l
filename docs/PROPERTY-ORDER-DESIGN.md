@@ -133,6 +133,7 @@ Node 22.22.3、zlib 1.3.1-e00f703、Brotli 1.1.0；gzip level 9、Brotli quality
 同一规则中相邻、同属性且同 `!important` 级别的声明作为一个不可拆的有序回退组。例如 `display: block; display: flex` 生成一个 class，内部按原顺序输出两条声明，由浏览器选择可用值。不新增作者语法，不把正常文件整体降级，也不以最后一个值代表整组身份。相同有效值的重复也保留，不做新的值等价推理。
 
 - 声明优先级取自值末尾的两个顶层 CSS token：字面的 `!` 和解码后按 ASCII 不区分大小写等于 `important` 的标识符（忽略空白和注释）。例如 `.card{opacity:.4 !\69mportant}.card{opacity:.8}` 的胜者是 `.4`；字符串和函数参数里的同形文本不算优先级。解析后只把值和优先级交给既有排序；来源范围仍覆盖原写法。`@font-face`、`@property` 描述符及关键帧声明沿用不接受优先级的限制，不因转义绕过。
+- 值末尾的空白要区分用途。`grid-column-start:slot\ ;` 中被反斜杠转义的空格属于网格线名，与 `slot\20` 同名，与 `slot` 不同。有无末尾分号，读取作者声明或宿主转换后的声明，都不能剪掉被转义的空格或制表符；来源范围包含该字符。自定义属性要保留紧接这种转义的尾注释：`--line:slot\ /**/` 和 `--line:slot\ ` 在 Chromium 145 经 `var(--line)` 替换并非同一结果，不将两者复用为同值。
 - 内部 `ParsedDeclaration.value/source` 保留末条声明，`fallbacks` 保留此前候选的值及来源。分组在原子规划前完成；只有相邻的同属性／同 importance 才合并；非相邻候选不得为形成一组而搬动。不同 importance 不合为一组，原重要性规则不变。
 - 原子身份、连续桶复用、跨模块汇总及 hash 包含有序完整候选、各候选的 typed Asset 身份和既有 layer／condition／state／rank／orderSlot 等条件。`block → flex`、`inline → flex`、`flex → block` 和单条 `flex` 不得误合并；来源位置不参与身份。
 - 整组参与既有 effect／排序规则，不比较候选值的浏览器支持度。含回退组的 shorthand 及其重叠族不进入安全展开，以免只展开末条或改变组与 longhand 的相对效果。已批准的静态负 px padding 过滤逐候选执行，保留有效候选并更新其来源；不扩大无效值判断范围。一般无效 CSS、跨规则竞争及其他既定边界仍沿用原契约。

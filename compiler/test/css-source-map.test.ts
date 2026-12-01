@@ -54,6 +54,16 @@ it.each(['atomic', 'preserved'] as const)('maps the escaped important winner to 
   expect(sourceMap.sourcesContent).toEqual([source]);
 });
 
+it.each(['atomic', 'preserved'] as const)('maps a terminal escaped space to its authored declaration in %s CSS', mode => {
+  const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: [{ chrome: '120' }] });
+  const source = '\uFEFF.card{\r\n  ' + String.raw`grid-column-start:slot\ }` + (mode === 'preserved' ? '.unused{order:1}' : '');
+  expect(session.replaceStylesheet({ id: '/project/grid.gss', source }).module?.compilationMode).toBe(mode);
+  const { css, sourceMap } = session.finalize();
+  expect(originalPositionFor(new TraceMap(sourceMap), generatedPosition(css, String.raw`grid-column-start: slot\ ;`)))
+    .toMatchObject({ source: 'grid.gss', line: 2, column: 2 });
+  expect(sourceMap.sourcesContent).toEqual([source]);
+});
+
 it('matches case-sensitive custom property names in registrations and keyframes', () => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const source = '@property --Brand { syntax: "<color>"; inherits: true; initial-value: red; } ' +

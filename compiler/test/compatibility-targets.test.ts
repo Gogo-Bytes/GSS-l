@@ -44,6 +44,18 @@ describe('host-resolved compatibility targets', () => {
     expect(strict.replaceStylesheet({ id, source })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
   });
 
+  it('keeps the escaped final space that a host stage generates from a hex escape', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: [{ chrome: '120' }, { chrome: '120' }] });
+    const value = String.raw`slot\20`;
+    expect(session.replaceStylesheet({ id, source: `.card{grid-column-start:${value}!important}` }))
+      .toMatchObject({ committed: true, module: { compilationMode: 'atomic' } });
+    const last = session.finalize();
+    expect(last.manifest.rules).toMatchObject([{ property: 'grid-column-start', value, important: true }]);
+    expect(last.css).toContain(String.raw`grid-column-start: slot\  !important;`);
+    expect(session.replaceStylesheet({ id, source: '.card{' }).committed).toBe(false);
+    expect(session.finalize()).toEqual(last);
+  });
+
   it('uses the supplied modern target for the bounded result', () => {
     const session = createGssCompilerSession({ projectRoot: '/project',
       compatibilityTargetStages: [{ safari: '17.0' }] });

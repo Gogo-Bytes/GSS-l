@@ -1,5 +1,6 @@
 import postcss from 'postcss';
 import { transform, type Targets } from 'lightningcss';
+import { declarationValue } from './postcss-declaration-value.js';
 import type { CompatibilityTransformer, PhysicalDeclaration } from '../application/compatibility-transformer.js';
 
 const supportedBrowsers = new Set(['chrome', 'edge', 'firefox', 'safari', 'ios_saf']);
@@ -43,8 +44,7 @@ export function createCompatibilityTransformer(
             physical = undefined;
             break;
           }
-          physical = rule.nodes.map((node) =>
-            ({ property: node.prop, value: node.value, important: node.important === true }));
+          physical = rule.nodes.map(node => ({ property: node.prop, ...declarationValue(node, 'physical') }));
         }
       } catch { physical = undefined; /* Never silently emit untransformed CSS. */ }
       cache.set(key, physical);

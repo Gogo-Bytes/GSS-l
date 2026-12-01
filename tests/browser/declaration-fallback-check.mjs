@@ -3,6 +3,33 @@ import assert from 'node:assert/strict';
 import { createGssCompilerSession } from '@gss-l/compiler';
 import { PNG } from 'pngjs';
 
+async function checkEscapedGridLine(page) {
+  const grid = String.raw`section{display:grid;width:80px;grid-template-columns:30px [slot\20] 50px;grid-auto-columns:10px}`;
+  const named = [String.raw`slot\ `, 30, 50];
+  for (const [source, expected] of [
+    [String.raw`.card{grid-column-start:slot\ ;}`, named], [String.raw`.card{grid-column-start:slot\ }`, named],
+    [String.raw`.card{grid-column-start:slot\20 !important}`, named],
+    [String.raw`.card{--line:slot\ /**/;grid-column-start:var(--line)}`, named],
+    // Chromium 145 substitutes a replacement character for the bare terminal escape in this custom property.
+    [String.raw`.card{--line:slot\ ;grid-column-start:var(--line)}`, ['slot\uFFFD', 90, 10]]
+  ]) {
+    for (const preserved of [false, true]) for (const target of [false, true]) {
+      const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production',
+        ...(target ? { compatibilityTargetStages: [{ chrome: '120' }] } : {}) });
+      const result = session.replaceStylesheet({ id: '/project/Grid.gss', source: source + (preserved ? '.unused{order:1}' : '') });
+      assert.equal(result.module?.compilationMode, preserved ? 'preserved' : 'atomic');
+      const classes = result.module.scopeSchema.exports.card.selfClassName;
+      await page.setContent(`<style>${grid}${source}</style><style>${session.finalize().css}</style>` +
+        ['card', classes, ''].map(c => `<section><i class="${c}"></i></section>`).join(''));
+      const actual = await page.locator('i').evaluateAll(nodes => nodes.map(n => {
+        const rect = n.getBoundingClientRect();
+        return [getComputedStyle(n).gridColumnStart, rect.left - n.parentElement.getBoundingClientRect().left, rect.width];
+      }));
+      assert.deepEqual(actual, [expected, expected, ['auto', 0, 30]], `${result.module.compilationMode}, target=${target}: ${source}`);
+    }
+  }
+}
+
 async function checkDeclarationPriority(page) {
   const early = String.raw`.card{opacity:.4 !\69mportant}`, late = '.card{opacity:.8}';
   for (const [source, expected] of [
@@ -63,6 +90,7 @@ export async function checkDeclarationFallback(browser) {
   const results = [];
   try {
     await checkDeclarationPriority(page);
+    await checkEscapedGridLine(page);
     for (const [name, declarations, expected] of cases) {
       const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
       const source = `.box { ${declarations} }`;
