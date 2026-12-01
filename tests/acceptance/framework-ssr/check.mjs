@@ -81,30 +81,56 @@ async function styles(page, path, mode) {
   assert.ok((await sheet.text()).includes(`.${state.className}`), 'DOM class must occur in the delivered GSS stylesheet');
   return { ...state, art, href: links[0] };
 }
+function linkedClasses(html, css, testId, count) {
+  const tag = html.match(new RegExp(`<[^>]+data-testid="${testId}"[^>]*>`))?.[0];
+  const names = tag?.match(/\bclass="([^"]*)"/)?.[1].match(/\S+/g) ?? [];
+  assert.equal(names.length, count, `SSR ${testId} must have ${count} class names`);
+  assert.equal(new Set(names).size, count, `SSR ${testId} class names must be distinct`);
+  for (const name of names) assert.ok(css.includes(`.${name}`), `Linked CSS must contain SSR ${testId} class "${name}"`);
+  return names.sort();
+}
 async function requests(mode) {
-  for (const [path, token] of [['/', 'first-request'], ['/', 'second-request'], ['/details/99', 'deep-request']]) {
-    const response = await fetch(`${origin}${path}?token=${token}`);
+  const noteClasses = new Map();
+  for (const [path, token, selected = false] of [['/', 'first-request'], ['/', 'second-request', true], ['/details/99', 'deep-request']]) {
+    const response = await fetch(`${origin}${path}?token=${token}${selected ? '&selected=1' : ''}`);
     assert.equal(response.status, 200);
     const html = await response.text();
     await writeFile(join(evidence, `${mode}-${token}.html`), html);
     assert.ok(html.includes(token));
     assert.ok(!html.includes(token === 'first-request' ? 'second-request' : 'first-request'));
-    const subject = path === '/' ? 'title' : 'detail';
-    const tag = html.match(new RegExp(`<[^>]+data-testid="${subject}"[^>]*>`))?.[0];
-    const className = tag?.match(/\bclass="([^"\s]+)"/)?.[1];
-    assert.ok(className, `SSR must supply a class on ${subject}`);
     const links = [...html.matchAll(/<link\b[^>]*href="([^"]+)"[^>]*>/g)].map((match) => match[1]).filter((href) => /gss-|@gss-l\/stylesheet/.test(href));
     assert.equal(links.length, 1);
     if (mode === 'production') assert.equal(links[0], report.productionHref);
     const css = await fetch(new URL(links[0], origin), { headers: { accept: 'text/css' } });
     assert.equal(css.status, 200);
     assert.match(css.headers.get('content-type'), /css/);
-    assert.ok((await css.text()).includes(`.${className}`), `Linked CSS must style the SSR ${subject}`);
-    report.requests.push({ mode, path, token, href: links[0], status: 200, requestDataInHTML: true });
+    const sheet = await css.text();
+    linkedClasses(html, sheet, path === '/' ? 'title' : 'detail', 1);
+    const note = path === '/' ? linkedClasses(html, sheet, 'note', selected ? 2 : 1) : undefined;
+    if (note) noteClasses.set(selected, note);
+    report.requests.push({ mode, path, token, href: links[0], status: 200, requestDataInHTML: true, noteClasses: note });
   }
+  assert.ok(noteClasses.get(true).includes(noteClasses.get(false)[0]), 'Selecting the note must keep its base class');
+  return noteClasses;
+}
+async function checkPreservedNote(page, initial, hydrated, ssrClasses) {
+  const geometry = (node) => ({ radius: getComputedStyle(node).borderTopLeftRadius, width: node.getBoundingClientRect().width });
+  const note = page.getByTestId('note');
+  const radii = [];
+  for (const selected of hydrated ? [initial, !initial, initial] : [initial]) {
+    if (radii.length) await page.getByRole('button', { name: 'Select note' }).click();
+    await page.getByRole('button', { name: 'Select note', pressed: selected }).waitFor();
+    const native = await page.getByTestId('native').evaluate(geometry);
+    const actual = await note.evaluate(geometry);
+    assert.deepEqual(native, { radius: selected ? '6px' : '0px', width: 80 });
+    assert.deepEqual(actual, native, `Preserved note must match native CSS (selected=${selected})`);
+    assert.deepEqual(await note.evaluate(node => [...node.classList].sort()), ssrClasses.get(selected));
+    radii.push(actual.radius);
+  }
+  return radii;
 }
 async function browserChecks(mode) {
-  await requests(mode);
+  const ssrClasses = await requests(mode);
   const nojs = await browser.newContext({ javaScriptEnabled: false });
   const js = await browser.newContext();
   try {
@@ -112,18 +138,20 @@ async function browserChecks(mode) {
       const page = await context.newPage();
       page.on('pageerror', (error) => report.errors.push({ mode, error: String(error) }));
       page.on('console', (message) => { if (message.type() === 'error') report.errors.push({ mode, error: message.text() }); });
-      for (const path of ['/', '/details/99']) {
-        const response = await page.goto(`${origin}${path}?token=browser-request`, { waitUntil: 'networkidle' });
+      for (const [path, selected = false] of [['/'], ['/', true], ['/details/99']]) {
+        const response = await page.goto(`${origin}${path}?token=browser-request${selected ? '&selected=1' : ''}`, { waitUntil: 'networkidle' });
         assert.equal(response.status(), 200);
         assert.equal(await page.getByTestId('token').textContent(), 'browser-request');
         const state = await styles(page, path, mode);
+        const noteRadii = path === '/' ? await checkPreservedNote(page, selected, enabled, ssrClasses) : undefined;
         if (path !== '/') await page.getByRole('heading', { name: 'Detail 99', exact: true }).waitFor();
         if (enabled) {
           await page.getByRole('button', { name: 'Count 0', exact: true }).click();
           await page.getByRole('button', { name: 'Count 1', exact: true }).waitFor();
         }
-        report.phases.push({ mode, path, javaScriptEnabled: enabled, ...state });
-        await page.screenshot({ path: join(evidence, `${mode}-${enabled ? 'hydrated' : 'nojs'}-${path === '/' ? 'home' : 'detail'}.png`), fullPage: true });
+        report.phases.push({ mode, path, javaScriptEnabled: enabled, ...state, noteRadii });
+        const screen = path !== '/' ? 'detail' : selected ? 'home-selected' : 'home';
+        await page.screenshot({ path: join(evidence, `${mode}-${enabled ? 'hydrated' : 'nojs'}-${screen}.png`), fullPage: true });
       }
       await page.close();
     }
@@ -200,10 +228,13 @@ try {
   await cp(join(app, 'build'), join(evidence, 'build'), { recursive: true });
   const client = JSON.parse(await readFile(join(app, 'build/client/gss-manifest.json'), 'utf8'));
   const serverManifest = JSON.parse(await readFile(join(app, 'build/server/gss-manifest.json'), 'utf8'));
-  assert.deepEqual(client.compiler.modules, ['app/routes/detail.gss', 'app/routes/home.gss']);
+  assert.deepEqual(client.compiler.modules, ['app/routes/Card.gss', 'app/routes/detail.gss', 'app/routes/home.gss']);
   assert.equal(client.cssAsset, serverManifest.cssAsset);
   assert.deepEqual(client.compiler, serverManifest.compiler);
-  assert.equal(client.compiler.preservedRules.length, 0);
+  assert.deepEqual(client.compiler.moduleDetails.map(({ id, compilationMode }) => [id, compilationMode]), [
+    ['app/routes/Card.gss', 'preserved'], ['app/routes/detail.gss', 'atomic'], ['app/routes/home.gss', 'atomic']
+  ]);
+  assert.deepEqual([...new Set(client.compiler.preservedRules.map(rule => rule.moduleId))], ['app/routes/Card.gss']);
   const css = await readFile(join(app, 'build/client', client.cssAsset), 'utf8');
   // The official framework relocates/deduplicates SSR assets into build/client.
   assert.match(await readFile(join(app, 'build/server/index.js'), 'utf8'), new RegExp(client.cssAsset.replaceAll('.', '\\.')));

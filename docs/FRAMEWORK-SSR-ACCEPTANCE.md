@@ -73,6 +73,7 @@ corepack pnpm framework-ssr:check
 5. Link 导航、真实 back/forward、直接深链接/reload；导航保留 document marker/counter，reload 重置。production Detail JS 初始未请求，导航后请求；Detail CSS 已进入初始 aggregate census。
 6. client/server compiler manifest 与 href 相同，production HTML、hydrated DOM 和导航均恰好一份同名 central CSS link；框架正常搬移输出文件，无私有读取协议。
 7. 每个模式注入错误 important 色值，**同一个样式校验函数必须失败**；移除后恢复。截图只是运行证据，不宣称像素级独立 oracle。
+8. Home 同时消费 atomic `home.gss` 和整模块保留的 `Card.gss`。未挂载的 `.badge` 带逻辑单侧边框，`.note.selected` 只在同一节点合挂两个类时生效。分别请求未选和已选的 Home：原始 HTML 的一／两个类均须在交付 CSS 中。禁用 JS 时圆角为 `0px`／`6px`；水合后从任一状态切换再切回，均与独立原生节点一致，宽度保持 `80px`。[旧版对照](https://github.com/Gogo-Bytes/GSS-l/issues/69#issuecomment-7299989729)
 
 ## 证据与限制
 
@@ -80,7 +81,7 @@ corepack pnpm framework-ssr:check
 
 不覆盖：显式 streaming 场景、其它 SSR 框架、部署平台、server-only GSS 与 client graph 不同的任意多 environment 情况、相对 base SSR 部署、Firefox/WebKit 新模板验收、`.gss` 删除、性能、发布/release/tag。一次框架实验通过不扩大为完整 SSR 产品保证。
 
-### 本轮运行记录
+### 首次验收记录（2026-10-26）
 
 - 最终 Framework gate：`artifacts/framework-ssr/2026-10-26T09-05-07.674Z/`（6 个 raw HTTP responses、10 个 browser phases，8 张 JS-off/hydrated 截图，dev/production 各一组负对照）。
 - 原有 SPA/Declarative 外部 gate：`artifacts/vite-template/2026-10-26T09-05-50.220Z/`。
