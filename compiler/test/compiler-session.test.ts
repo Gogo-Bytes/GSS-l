@@ -755,11 +755,14 @@ describe('GssCompilerSession', () => {
     );
   });
 
-  it.each(['border-inline-start', 'border-inline-end', 'border-block-start', 'border-block-end'])(
-    'keeps the entire local module in authored order when an unmounted badge uses %s', property => {
+  it.each([
+    ['border-inline-start', '3px solid red'], ['border-inline-end', '3px solid red'],
+    ['border-block-start', '3px solid red'], ['border-block-end', '3px solid red'], ['order', '-1']
+  ])(
+    'keeps the entire local module in authored order when an unmounted badge uses %s', (property, value) => {
       const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
       const id = '/project/Card.gss', note = '.note{width:40px;inline-size:80px}';
-      const withBadge = session.replaceStylesheet({ id, source: `.badge{${property}:3px solid red}${note}` });
+      const withBadge = session.replaceStylesheet({ id, source: `.badge{${property}:${value}}${note}` });
       expect(withBadge).toMatchObject({ committed: true, diagnostics: [{ code: 'GSS1104' }], module: {
         compilationMode: 'preserved', fallbackReasons: [{ property, reason: 'property-effect-not-registered' }]
       } });

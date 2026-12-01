@@ -138,6 +138,24 @@ describe('anchored external declaration target', () => {
       }]);
     });
 
+  it('admits order on a flat same-node external class without granting it to other selectors', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project', atomizationFallback: 'error' });
+    const source = '.row:global(.active){order:-1}';
+    const result = session.replaceStylesheet({ id, source });
+    expect(result).toMatchObject({ committed: true, diagnostics: [], module: { compilationMode: 'atomic' } });
+    const scopes = result.module!.scopeSchema.exports;
+    expect(Object.keys(scopes)).toEqual(['row']);
+    expect(scopes.row!.targets).toEqual({});
+    const lastGood = session.finalize();
+    expect(lastGood.manifest.rules).toMatchObject([{ selector: `.${scopes.row!.selfClassName}.active`,
+      property: 'order', value: '-1', origins: [{ range: { start: source.indexOf('order'), end: source.indexOf('}') } }] }]);
+    for (const rejected of ['.row{order:-1}', '.row :global(.active){order:-1}', '.parent .row:global(.active){order:-1}',
+      '.row:focus:global(.active){order:-1}', '.row{order:0}' + source, source + '.row:global(.active){future-paint:1}']) {
+      expect(session.replaceStylesheet({ id, source: rejected })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
+      expect(session.finalize()).toEqual(lastGood);
+    }
+  });
+
   it('does not register these writes for other selectors or bypass existing conflict checks', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', atomizationFallback: 'error' });
     const edge = 'border-inline-start:var(--edge)';

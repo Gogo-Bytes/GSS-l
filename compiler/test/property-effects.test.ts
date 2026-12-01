@@ -149,11 +149,11 @@ describe('PropertyEffectRegistry', () => {
     }
   });
 
-  it.each(['box-shadow', 'letter-spacing', 'text-transform', 'outline-offset'])(
+  it.each(['box-shadow', 'letter-spacing', 'text-transform', 'outline-offset', 'order'])(
     'registers %s as an independent singleton, not a shorthand reset effect', (property) => {
       expect(PROPERTY_EFFECT_INDEPENDENT_PROPERTIES).toContain(property);
       expect(classifyPropertyEffect(property)).toEqual({ kind: 'longhand', effects: [property] });
-      for (const shorthand of ['outline', 'font', 'border', 'background']) {
+      for (const shorthand of ['outline', 'font', 'border', 'background', 'flex']) {
         expect(effectsOfProperty(shorthand)).not.toContain(property);
       }
     }

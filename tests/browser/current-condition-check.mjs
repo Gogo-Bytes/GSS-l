@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createGssCompilerSession } from '@gss-l/compiler';
 
 export async function checkCurrentConditions(browser) {
+  await checkExternalOrder(browser);
   await checkStyleRuleLists(browser);
   await checkSvgGeometry(browser);
   await checkCompoundMarkers(browser);
@@ -48,6 +49,28 @@ export async function checkCurrentConditions(browser) {
       } finally { await page.close(); }
     }
   }
+}
+
+async function checkExternalOrder(browser) {
+  const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+  const update = session.replaceStylesheet({ id: '/p/Row.gss', source: '.row:global(.active){order:-1}' });
+  assert.deepEqual(update.diagnostics, []);
+  const page = await browser.newPage();
+  try {
+    const row = update.module.scopeSchema.exports.row.selfClassName;
+    await page.setContent(`<style>section{display:flex}b{flex:0 0 40px}.native.active{order:-1}${session.finalize().css}</style>` +
+      ['native', row].map(cls => `<section><b>A</b><b class="${cls}">B</b></section>`).join(''));
+    for (const target of ['parent', 'row', 'none']) {
+      const layout = await page.locator('section').evaluateAll((parents, target) => parents.map(parent => {
+        const [a, b] = parent.children;
+        parent.classList.toggle('active', target === 'parent'); b.classList.toggle('active', target === 'row');
+        return [parent.textContent, b.ownerDocument.defaultView.getComputedStyle(b).order,
+          b.getBoundingClientRect().left - a.getBoundingClientRect().left];
+      }), target);
+      const expected = target === 'row' ? ['AB', '-1', -40] : ['AB', '0', 40];
+      assert.deepEqual(layout, [expected, expected], target);
+    }
+  } finally { await page.close(); }
 }
 
 export async function checkStyleRuleLists(browser) {

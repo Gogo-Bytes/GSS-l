@@ -343,7 +343,7 @@ export async function checkDeclarationFallback(browser) {
         if (JSON.stringify(values) !== JSON.stringify(expected)) throw new Error(`${source}: ${JSON.stringify(values)}`);
       }
     }
-    // An unregistered name is not evidence that a declaration is inert: order works in this browser.
+    // The local ordered fallback must keep effective writes like order alongside unknown future-paint.
     for (const reverse of [false, true]) {
       const session = createGssCompilerSession({ projectRoot: '/project' });
       const sized = 'container-type:size;', reset = 'container:card / inline-size;';

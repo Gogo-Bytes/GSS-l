@@ -147,6 +147,7 @@ export const PROPERTY_EFFECT_INDEPENDENT_PROPERTIES = [
   'min-width',
   'max-width',
   'opacity',
+  'order',
   'outline-offset',
   'position',
   'transform',

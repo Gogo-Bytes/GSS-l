@@ -35,6 +35,12 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 页面只渲染 `<div className={styles.note} />`。默认保留整个文件的源码顺序，横排宽度仍是 **80px**。删去 `.badge` 规则后，不再需要回退：按既有原子顺序先 `inline-size` 后 `width`，宽度是 **40px**。输出方式由文件决定，不取决于是否渲染 `.badge`；只保留边框声明不能保护 `.note`。深路径已有的有序 ownership 回退、严格模式、`GSS1206` 和失败更新保留上版的边界不变。`property-effect-not-registered` 在这里指未登记用于**本地原子化**，不是说该 CSS 属性或它的写入未知。
 
+### `order`：只放开单层本地类上的同节点外部条件
+
+`.row:global(.active) { order: -1 }` 只导出 `styles.row`。两个 flex 子元素 A、B 中，给 B 同时挂 `styles.row` 和字面类 `active`，浏览器把 B 排到 A 前；移除 `active` 后恢复为 A、B。DOM 顺序始终是 A、B；只把 `active` 挂到父元素也不生效。[`order`](https://drafts.csswg.org/css-display-4/#propdef-order) 只写自身，不重置 `flex`，GSS 不改 DOM 或求值 `var()`。
+
+本地 `.row { order: -1 }` 仍走原有回退：即使不挂 `.row`，同文件的 `.note { width: 40px; inline-size: 80px }` 也仍按源码顺序得到 80px。此准入不适用于深路径 `.outer .row:global(.active)` 或外部后代 `.row :global(.active)`，也不放宽严格模式或兼容转换的限制。
+
 ## 开发／生产命名（2026-11-14 owner 决定）
 
 负责人调整 [#40](https://github.com/Gogo-Bytes/GSS-l/issues/40) 的目标：生产环境默认采用 hash 短名称，以空间优化为目标，不在名称中保留可读语义或模块定位信息。开发环境采用负责人随后确认的“属性和值 + 短区分码”形式，例如 `g-color-red-k3p`（仅示意，不代表摘要长度）。可读部分表达声明，不承担身份唯一性或来源定位；复杂值的标签裁剪与编码由命名实现处理。这不引入 Tailwind 作者语法、预设样式体系或依赖。业务源码继续使用现有 scope 引用。
