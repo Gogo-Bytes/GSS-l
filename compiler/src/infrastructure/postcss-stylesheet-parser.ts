@@ -2,7 +2,7 @@ import { selectorSpecificity } from '@csstools/selector-specificity';
 import { asciiLowercase, cssToken, cssTokens, serializeIdentifier } from '../domain/css-syntax.js';
 import postcss, { CssSyntaxError } from 'postcss';
 import PreviousMap from 'postcss/lib/previous-map';
-import Parser from 'postcss/lib/parser';
+import { parseCss } from './parse-css.js';
 import postcssNesting from 'postcss-nesting';
 import selectorParser, {
   type Attribute,
@@ -93,10 +93,9 @@ function validateInlineSourceMap(source: string): boolean {
 }
 
 function parseAuthoredStylesheet(id: string, source: string): postcss.Root {
-  if (!validateInlineSourceMap(source)) return postcss.parse(source, { from: id });
+  if (!validateInlineSourceMap(source)) return parseCss(source, id);
 
-  // postcss.parse constructs Input internally, leaving no instance-local hook before
-  // syntax errors look up lazy mappings. Use its exported Parser only for inline maps.
+  // Contain lazy map lookup errors on this Input before parsing, not on the global consumer.
   const input = new postcss.Input(source, { from: id });
   const consumer = input.map.consumer();
   const originalPositionFor = consumer.originalPositionFor;
@@ -109,9 +108,7 @@ function parseAuthoredStylesheet(id: string, source: string): postcss.Root {
       throw new CssSyntaxError('Invalid inline source map.');
     }
   };
-  const parser = new Parser(input);
-  parser.parse();
-  return parser.root;
+  return parseCss(input);
 }
 
 function parseAndNormalizeStylesheet(id: string, source: string): ParsedStylesheet {

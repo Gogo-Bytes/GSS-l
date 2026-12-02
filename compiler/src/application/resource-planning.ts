@@ -1,5 +1,5 @@
 import { renderWrappedCss } from './render-wrapped-css.js';
-import postcss from 'postcss';
+import { parseCss } from '../infrastructure/parse-css.js';
 import { asciiLowercase, assetOccurrences, rewriteCssWords } from '../domain/css-syntax.js';
 import { readDeclaration } from '../infrastructure/postcss-declaration.js';
 import type { CompatibilityTransformer } from './compatibility-transformer.js';
@@ -210,7 +210,7 @@ function keyframesContent(resource: ParsedKeyframesRegistration, moduleId: strin
 function resourceAssetsPreserved(authored: string, physical: string): boolean {
   const urls = (css: string) => {
     const found = new Set<string>();
-    postcss.parse(css).walkDecls((declaration) => {
+    parseCss(css).walkDecls((declaration) => {
       for (const { url } of assetOccurrences(readDeclaration(declaration, 'physical').value)) found.add(url);
     });
     return found;

@@ -1,4 +1,5 @@
-import postcss, { type AnyNode } from 'postcss';
+import type { AnyNode } from 'postcss';
+import { parseCss } from '../infrastructure/parse-css.js';
 import type { ParsedDeclaration } from '../domain/parsed-stylesheet.js';
 import { propertySpelling } from '../domain/declaration-name.js';
 import { assetOccurrences, serializeString } from '../domain/css-syntax.js';
@@ -48,7 +49,7 @@ export function bindCssAssets(css: string, bindings: AssetBindings): {
   renderCss?: (resolve: AssetUrlResolver) => string;
 } {
   if (bindings.size === 0) return {};
-  const root = postcss.parse(css);
+  const root = parseCss(css);
   let bound = false;
   function describe(node: AnyNode): unknown {
     if (node.type === 'decl') {

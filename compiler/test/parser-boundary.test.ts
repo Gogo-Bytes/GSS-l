@@ -23,6 +23,39 @@ describe('parser failures through the public session', () => {
   );
 });
 
+const bracketUrl = String.raw`u\72l(./a[.svg)`;
+
+it.each([
+  [`.card{${bracketUrl}:red}`, 'GSS1001'], [`.card{bad!:${bracketUrl}}`, 'GSS1001'],
+  [`.card:is(${bracketUrl}){color:red}`, 'GSS1001'],
+  [`@media ${bracketUrl}{.card{opacity:.4}}`, 'GSS1101'],
+  [`@supports (background-image:${bracketUrl}){.card{opacity:.4}}`, 'GSS1101'],
+  [`background-image:${bracketUrl};`, 'GSS1001'],
+  [String.raw`.card{background:u\72l(./bad path[.svg)}`, 'GSS1001'],
+  [`.card{background:foo\u00a0${bracketUrl}}`, 'GSS1001']
+] as const)('preserves rejection outside a complete URL token in a declaration value: %s', (other, code) => {
+  const id = '/p/Card.gss', session = createGssCompilerSession({ projectRoot: '/p' });
+  const good = `.card{background-image:${bracketUrl}}`;
+  expect(session.replaceStylesheet({ id, source: good }).committed).toBe(true);
+  const before = session.finalize();
+  for (const source of [other, good + other, other + good]) {
+    expect(session.replaceStylesheet({ id, source })).toMatchObject({ committed: false, generation: 1, diagnostics: [{ code }] });
+    expect(session.finalize()).toEqual(before);
+  }
+});
+
+it.each([
+  ['/*unclosed', '/*', 0], ['.b{content:"unclosed', '"', 0], ['.b{x:var(--x}', '(', 1], ['}', '}', 1]
+] as const)('locates %s after two opaque URLs without replacing the previous snapshot', (suffix, point, size) => {
+  const id = '/p/Card.gss', session = createGssCompilerSession({ projectRoot: '/p' });
+  const good = `\uFEFF/*😀*/\r\n.card{background-image:${bracketUrl},${bracketUrl} !important}`;
+  expect(session.replaceStylesheet({ id, source: good }).committed).toBe(true);
+  const before = session.finalize(), source = good + '\r\n' + suffix, start = source.lastIndexOf(point);
+  expect(session.replaceStylesheet({ id, source })).toMatchObject({ committed: false, generation: 1,
+    diagnostics: [{ code: 'GSS1001', range: { start, end: start + size } }] });
+  expect(session.finalize()).toEqual(before);
+});
+
 describe('parser seam output compatibility', () => {
   it.each([
     '.good, div { color: blue; }',

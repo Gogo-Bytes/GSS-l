@@ -267,6 +267,8 @@ Chromium 145 中，页面始终没有 `.layout` 节点。同一目标在属性�
 
 **只绑定合法的静态 CSS URL。** `u\72l(./a.svg)`、`url("./a b.svg")` 和 `im\61ge-set("./a.svg" 1x)` 都有可绑定的引用；`url(./a b.svg)` 是 bad-url，`content:"url(x)"` 和 `type("image/svg+xml")` 中的字符串也不是资产。不从函数名中间查找 `url`。发现、绑定和宿主转换前后的资产保全比较共用这些区间，仅替换被绑定的引用。没有匹配项却显式传入 `assetReferences` 时仍报 `GSS1501` 并保留上一版；没有绑定时不因 bad-url 新增诊断，也不把浏览器忽略的写法修成图片。宿主无法保留声明形态时的 `GSS1101` 是另一项检查。
 
+无引号 URL 是一个 token。`u\72l(./a[.svg), url(./b.svg) !important` 中的 `[` 是路径字符，不会开启方括号块；逗号和优先级仍在 URL 外。[PostCSS 结构解析入口](../compiler/src/infrastructure/parse-css.ts)只在分词边界不一致、且 PostCSS 节点能证明引用属于声明值时采用合法 URL 的原文区间。选择器、属性名和 at-rule 前导仍按原规则解析；不改写整表或补闭合符。作者输入、绑定资源、兼容转换和生成 CSS 的 source map 回读遵守同一规则，错误仍由原始 `Input` 定位。
+
 CSSTree 定位外层 token、读取标识符和字符串，并为新生成的 CSS 名字和字符串分别编码；仅在已定位的 URL 位置用 CSSTools 的 URL 词法规则。这样保留了浏览器接受的含不换行空格的名字，也能区分转义的 `url` 和 bad-url。选择器结构仍归 selector parser；词法识别不授权新增 atom、拆值、改变 strict 或回退。解码的资产引用不是部署 URL、文件路径或 JSON 身份键，这些层各自负责自己的编码。
 
 ### 全局资源规划的职责边界

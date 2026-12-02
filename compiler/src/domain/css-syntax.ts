@@ -166,6 +166,17 @@ function staticUrl(text: string): string | undefined {
   return undefined;
 }
 
+/** Opening parenthesis → exclusive end of a complete unquoted URL. EOF recovery is not a closing delimiter. */
+export function unquotedUrlEnds(text: string): ReadonlyMap<number, number> {
+  const ends = new Map<number, number>();
+  for (const t of cssTokens(text)) {
+    if (t.type === T.Url && staticUrl(text.slice(t.start, t.end)) !== undefined) {
+      ends.set(text.indexOf('(', t.start), t.end);
+    }
+  }
+  return ends;
+}
+
 /** Only a whole static URL or a string at the start of an image-set candidate is an asset reference. */
 export function assetOccurrences(text: string) {
   const { tokens, after } = componentList(text);

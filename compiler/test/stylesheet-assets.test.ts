@@ -324,12 +324,15 @@ describe('stylesheet Asset references', () => {
     expect(session.finalize()).toEqual(before);
   });
 
-  it('does not treat path characters inside an escaped url-token as block delimiters', () => {
+  it.each(['./a{.svg', './a[.svg', './a/*[.svg'])('keeps %s inside the URL rather than opening a CSS block or comment', path => {
     const id = '/project/Card.gss';
-    const source = String.raw`.card{background-image:u\72l(./a{.svg), url(./b.svg) !important}`;
-    expect(discoverStylesheetAssets({ id, source })).toEqual({ urls: ['./a{.svg', './b.svg'], diagnostics: [] });
+    const value = String.raw`u\72l(${path}), url(./b.svg) !important`;
+    const source = `.card{background-image:${value}}`;
+    expect(discoverStylesheetAssets({ id, source })).toEqual({ urls: [path, './b.svg'], diagnostics: [] });
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    expect(session.replaceStylesheet({ id, source, assetReferences: [{ url: './a{.svg', identity: 'a' }, { url: './b.svg', identity: 'b' }] }).committed).toBe(true);
+    expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
+    expect(session.finalize().css).toContain(`background-image: ${value};`);
+    expect(session.replaceStylesheet({ id, source, assetReferences: [{ url: path, identity: 'a' }, { url: './b.svg', identity: 'b' }] }).committed).toBe(true);
     expect(session.finalize({ resolveAssetUrl: key => `/${key}.svg` }).css).toContain('url("/a.svg"), url("/b.svg") !important;');
   });
 

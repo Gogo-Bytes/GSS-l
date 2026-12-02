@@ -86,6 +86,23 @@ it('maps every same-node opacity fallback to its own spelling before and after h
   }
 });
 
+it.each([false, true])('maps declarations around opaque URL paths before and after binding (host transform: %s)', target => {
+  const session = createGssCompilerSession({ projectRoot: '/p', ...(target && { compatibilityTargetStages: [{ chrome: '120' }] }) });
+  const id = '/p/Card.gss', value = String.raw`u\72l(./a[.svg), u\72l(./b[.svg)`;
+  const source = `\uFEFF/* 😀 */\r\n@keyframes k{to{\r\n  background-image:${value};\r\n  opacity:.7;}}\r\n.card{\r\n  background-image:${value} !important}`;
+  for (const bound of [false, true]) {
+    const assetReferences = bound ? [{ url: './a[.svg', identity: 'a' }, { url: './b[.svg', identity: 'b' }] : [];
+    expect(session.replaceStylesheet({ id, source, assetReferences }).committed).toBe(true);
+    const { css, sourceMap } = session.finalize({ resolveAssetUrl: k => `/img/${k}` });
+    const emitted = bound ? 'url("/img/a"), url("/img/b")' : target ? 'url("./a[.svg"), url("./b[.svg")' : value;
+    for (const [token, line] of [[`background-image: ${emitted};`, 3], ['opacity: .7;', 4],
+      [`background-image: ${emitted} !important;`, 6]] as const) {
+      expect(originalPositionFor(new TraceMap(sourceMap), generatedPosition(css, token))).toMatchObject({ source: 'Card.gss', line, column: 2 });
+    }
+    expect(sourceMap.sourcesContent).toEqual([source]);
+  }
+});
+
 it('matches case-sensitive custom property names in registrations and keyframes', () => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const source = '@property --Brand { syntax: "<color>"; inherits: true; initial-value: red; } ' +

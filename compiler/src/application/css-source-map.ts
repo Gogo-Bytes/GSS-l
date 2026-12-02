@@ -1,4 +1,5 @@
-import postcss from 'postcss';
+import type postcss from 'postcss';
+import { parseCss } from '../infrastructure/parse-css.js';
 import { declarationSource } from '../infrastructure/postcss-declaration.js';
 import { GenMapping, addSegment, toEncodedMap } from '@jridgewell/gen-mapping';
 import type { SourceMapArtifact } from './source-adapter.js';
@@ -43,7 +44,7 @@ export function renderCssWithSourceMap(
       };
       addOrigin(line, 0, block.origin.offset);
       if (block.origin.frameOffsets) {
-        postcss.parse(block.css).walkRules((rule) => {
+        parseCss(block.css).walkRules((rule) => {
           const frame = block.origin!.frameOffsets!.get(rule.selector);
           const start = rule.source?.start;
           if (!frame || !start) return;
@@ -60,7 +61,7 @@ export function renderCssWithSourceMap(
       }
       if (block.declarationPositions || block.origin.descriptorOffsets || block.origin.declarationOffsets) {
         let declarationIndex = 0;
-        postcss.parse(block.css).walkDecls((declaration) => {
+        parseCss(block.css).walkDecls((declaration) => {
           const start = declaration.source?.start;
           const offset = block.declarationPositions ? block.origin!.offset
             : block.origin!.declarationOffsets?.[declarationIndex] ??

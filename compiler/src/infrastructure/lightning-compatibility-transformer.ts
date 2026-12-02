@@ -1,4 +1,4 @@
-import postcss from 'postcss';
+import { parseCss } from './parse-css.js';
 import { transform, type Targets } from 'lightningcss';
 import { readDeclaration } from './postcss-declaration.js';
 import type { CompatibilityTransformer, PhysicalDeclaration } from '../application/compatibility-transformer.js';
@@ -37,7 +37,7 @@ export function createCompatibilityTransformer(
             `${property}: ${value}${important ? ' !important' : ''};`).join(' ')} }`;
           const result = transform({ filename: 'declaration.css', code: new TextEncoder().encode(css),
             targets, minify: false });
-          const root = postcss.parse(result.code.toString());
+          const root = parseCss(result.code.toString());
           const rule = root.nodes[0];
           if (result.warnings.length || root.nodes.length !== 1 || rule?.type !== 'rule' ||
             rule.selector !== probe || rule.nodes.length === 0 || !rule.nodes.every((node) => node.type === 'decl')) {
@@ -52,7 +52,7 @@ export function createCompatibilityTransformer(
     },
     expandResource(css, kind) {
       try {
-        const root = postcss.parse(css);
+        const root = parseCss(css);
         const wrappers: { name: string; params: string }[] = [];
         let current = root.nodes[0];
         if (root.nodes.length !== 1) return undefined;
@@ -67,7 +67,7 @@ export function createCompatibilityTransformer(
           const result = transform({ filename: 'resource.css', code: new TextEncoder().encode(transformed),
             targets, minify: false });
           if (result.warnings.length) return undefined;
-          const output = postcss.parse(result.code.toString());
+          const output = parseCss(result.code.toString());
           if (!output.nodes.length || !output.nodes.every((node) => node.type === 'atrule' &&
             (node.name === kind || (kind === 'keyframes' && node.name === '-webkit-keyframes')) &&
             node.params === current.params && node.nodes?.length &&

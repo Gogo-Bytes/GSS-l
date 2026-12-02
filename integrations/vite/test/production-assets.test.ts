@@ -87,6 +87,20 @@ it('emits escaped static URLs without manufacturing a file dependency from a bad
   expect(asset(output, manifest.cssAsset)).toContain('url(./not a file.svg)');
 });
 
+it('emits both images in order for an escaped url with a bracket in its filename', async () => {
+  const first = '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>';
+  const root = await fixture({ 'a[.svg': first,
+    'Card.gss': String.raw`.card{background-image:u\72l(./a[.svg), url(./icon.svg) !important}` });
+  const output = await bundle(root, { build: { cssMinify: false } });
+  const images = output.output.filter(entry => entry.fileName.endsWith('.svg'));
+  expect(images).toHaveLength(2);
+  const names = [first, '<svg xmlns="http://www.w3.org/2000/svg"/>'].map(bytes =>
+    images.find(entry => asset(output, entry.fileName) === bytes)!.fileName);
+  const css = asset(output, JSON.parse(asset(output, 'gss-manifest.json')).cssAsset);
+  const urls = names.map(name => '/' + name.split('/').map(encodeURIComponent).join('/'));
+  expect(css).toContain(`url("${urls[0]}"), url("${urls[1]}") !important`);
+});
+
 it('rebases publicDir and escaped local URLs while preserving query, fragment and external URLs', async () => {
   const root = await fixture({
     'Card.gss': `.card { background-image: url("./a\\20 b.svg?x=1#shape"/**/), url(/logo.svg?v=2#logo), url(https://example.test/remote.svg), url(#mask), url("data:image/png;base64,AAAA"); }`,
