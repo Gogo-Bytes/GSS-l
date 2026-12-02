@@ -12,7 +12,7 @@ export type ParsedDeclaration = {
   source: SourceSpan;
   /** Key for established write admission, conflict checks and ordering; not necessarily the CSS spelling. */
   property: string;
-  /** Original identifier when the spelling for compatibility and emission differs from the planning key. */
+  /** Proven alternate CSS spelling, independent of whether ASCII folding changed any characters. */
   authoredProperty?: string;
   value: string;
   /** Earlier writes in the group, each with its CSS spelling, not its admission key. */

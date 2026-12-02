@@ -263,11 +263,11 @@ function parseAndNormalizeStylesheet(id: string, source: string): ParsedStyleshe
   return { rules, resources, diagnostics };
 }
 
-function resourceDeclarations(nodes: readonly postcss.ChildNode[], spanOf: SourceSpanReader): ParsedDeclaration[] | undefined {
+function resourceDeclarations(nodes: readonly postcss.ChildNode[], spanOf: SourceSpanReader, context: 'style' | 'descriptor'): ParsedDeclaration[] | undefined {
   const declarations: ParsedDeclaration[] = [];
   for (const child of nodes) {
     if (child.type !== 'decl') return undefined;
-    const declaration = { source: spanOf(child), ...readDeclaration(child, 'resource') };
+    const declaration = { source: spanOf(child), ...readDeclaration(child, context) };
     if (declaration.important) return undefined;
     declarations.push(declaration);
   }
@@ -283,7 +283,7 @@ function parseFontFaceResource(
   if (conditions.length > 0 || layer !== null || node.params.trim() || !node.nodes) {
     return undefined;
   }
-  const declarations = resourceDeclarations(node.nodes, spanOf);
+  const declarations = resourceDeclarations(node.nodes, spanOf, 'descriptor');
   if (!declarations) return undefined;
   const descriptors = new Set(declarations.map(({ property }) => property));
   if (!descriptors.has('font-family') || !descriptors.has('src')) return undefined;
@@ -307,7 +307,7 @@ function parseKeyframesRegistration(
     if (child.type !== 'rule') return undefined;
     const selector = asciiLowercase(child.selector.trim());
     if (!isKeyframeSelector(selector)) return undefined;
-    const declarations = resourceDeclarations(child.nodes, spanOf);
+    const declarations = resourceDeclarations(child.nodes, spanOf, 'style');
     if (!declarations) return undefined;
     frames.push({ selector, declarations, source: spanOf(child) });
   }
@@ -342,7 +342,7 @@ function parsePropertyRegistration(
     !node.nodes
   ) return undefined;
 
-  const declarations = resourceDeclarations(node.nodes, spanOf);
+  const declarations = resourceDeclarations(node.nodes, spanOf, 'descriptor');
   if (!declarations) return undefined;
   const descriptorNames = declarations.map(({ property }) => property);
   if (

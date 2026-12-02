@@ -230,6 +230,33 @@ it('maps physical declarations in a preserved compatibility Module to authored d
   });
 });
 
+it('maps both case-sensitive writes in one keyframe, including the name serialized by the host', () => {
+  const id = '/project/frame.gss';
+  for (const spelling of [String.raw`\--Tone`, String.raw`-\-Tone`, String.raw`\2d \2d Tone`]) {
+    for (const stages of [undefined, [{ chrome: '120' }]]) {
+      const session = createGssCompilerSession({ projectRoot: '/project', ...(stages && { compatibilityTargetStages: stages }) });
+      const source = `@keyframes fade{to{\n  --tone:.2;\n  ${spelling}:.4;\n}}`;
+      expect(session.replaceStylesheet({ id, source })).toMatchObject({ committed: true, diagnostics: [] });
+      const { css, sourceMap } = session.finalize(), map = new TraceMap(sourceMap);
+      for (const [line, property] of [[2, '--tone'], [3, stages ? '--Tone' : spelling]] as const) {
+        expect(originalPositionFor(map, generatedPosition(css, `${property}:`))).toMatchObject({ source: 'frame.gss', line, column: 2 });
+      }
+      expect(sourceMap.sourcesContent).toEqual([source]);
+    }
+  }
+});
+
+it('does not assign a host-collapsed variable to one of two possible keyframe origins', () => {
+  const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: [{ chrome: '120' }] });
+  const source = String.raw`@keyframes fade{to{
+--Tone:.2;
+\--Tone:.4;
+}}`;
+  expect(session.replaceStylesheet({ id: '/project/frame.gss', source }).committed).toBe(true);
+  const { css, sourceMap } = session.finalize();
+  expect(originalPositionFor(new TraceMap(sourceMap), generatedPosition(css, '--Tone: .4;')).source).toBeNull();
+});
+
 it('traces an authored keyframe step and its declaration through resource output', () => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const source = '@keyframes move { from { opacity: 0; } to { opacity: 1; } }';

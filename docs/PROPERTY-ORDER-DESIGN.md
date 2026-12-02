@@ -18,7 +18,7 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 自定义属性名区分大小写。`--t\6fne` 和 `--tone` 写同一个变量，`--Tone` 则写另一个。对已准入的原子输出，前两种拼写必须在同一个变量上竞争：`.card{--tone:.25;--t\6fne:.75;opacity:var(--tone)}` 的透明度是 `0.75`，反序是 `0.25`。只在比较已识别的 `--` 自定义属性标识符时解码；不重写作者的声明名、`var()` 引用或宿主兼容输入。普通属性仍只折叠 ASCII 大小写（如 `COLOR` 与 `color`）；下述 `opacity` 特例不是通用解码规则。
 
-样式声明的前两个连字符也可以转义。`.card{--tone:.2;\--Tone:.4;opacity:var(--Tone,.8)}` 写入两个变量，挂 `styles.card` 后透明度应为 `0.4`，不是回退值 `0.8`。`-\-Tone` 和 `\2d -Tone` 也表示 `--Tone`。解析器确认冒号前是一个完整标识符，再为值处理、兼容转换和 CSS 输出保留其大小写；各输出路径不自行猜测名字。准入与重复检查仍使用原来的键：普通平层转义版仍 preserved，同文件的 `.note{width:40px;inline-size:80px}` 仍为 `80px`；深路径仍随完整 ownership 引用输出。资源注册还用同一份描述判冲突和去重，不能把样式声明的修复直接套到同名 `@keyframes`。
+样式声明的前两个连字符也可以转义。`.card{--tone:.2;\--Tone:.4;opacity:var(--Tone,.8)}` 写入两个变量，挂 `styles.card` 后透明度应为 `0.4`，不是回退值 `0.8`。`-\-Tone` 和 `\2d -Tone` 也表示 `--Tone`。解析器确认冒号前是一个完整标识符，再为值处理、兼容转换和 CSS 输出保留其大小写；各输出路径不自行猜测名字。准入与重复检查仍使用原来的键：普通平层转义版仍 preserved，同文件的 `.note{width:40px;inline-size:80px}` 仍为 `80px`；深路径仍随完整 ownership 引用输出。`@keyframes` 步内也写真实变量名，但动画注册另有[同名资源的冲突与去重规则](ARCHITECTURE-DIRECTION.md#keyframe-custom-property-writes)。
 
 变量写入相同不改变模块准入。含 `.unused{--t\6fne:.75}.note{width:40px;inline-size:80px}` 时，只挂 `.note`：宿主把转义名序列化为 `--tone` 而触发整模块 preserved 时，宽度仍是 `80px`；没有兼容转换时，既有 atomic 顺序仍给出 `40px`。同样，不用解码后的名字新增或豁免重复声明（`GSS1204`）和可同时命中的条件冲突（`GSS1205`）。
 

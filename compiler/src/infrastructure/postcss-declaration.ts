@@ -49,19 +49,19 @@ function splitPriority(value: string, custom: boolean): DeclarationValue {
 }
 
 /** PostCSS separates a legacy hack prefix and the separator from .prop. Only promote a proven whole ident. */
-export function readDeclaration(node: Declaration, context: 'style' | 'flat-external' | 'resource' | 'physical') {
+export function readDeclaration(node: Declaration, context: 'style' | 'flat-external' | 'descriptor' | 'physical') {
   const { before, between } = node.raws;
   const spelling = before?.endsWith('_') ? '_' + node.prop : node.prop;
   const decoded = escapedPropertyIdent(node.prop, before, between ?? ':');
   const escapedCustom = decoded !== undefined && decoded.startsWith('--') && decoded !== '--';
-  // Resource values participate in registration identity. Keep their former value treatment until that policy changes.
-  const customValue = node.prop.startsWith('--') || (context !== 'resource' && escapedCustom);
+  // Keyframe steps contain style declarations, unlike @property and @font-face descriptors.
+  const customValue = node.prop.startsWith('--') || (context !== 'descriptor' && escapedCustom);
   const value = declarationValue(node, context === 'physical' ? 'physical' : 'authored', customValue);
   if (context === 'physical') return { property: node.prop, ...value };
 
   const escapedOpacity = context === 'flat-external' && decoded !== undefined && asciiLowercase(decoded) === 'opacity';
   const property = escapedOpacity ? 'opacity' : spelling.startsWith('--') ? spelling : asciiLowercase(spelling);
-  const authoredProperty = (escapedCustom || escapedOpacity) && spelling !== property ? spelling : undefined;
+  const authoredProperty = escapedOpacity || (escapedCustom && !spelling.startsWith('--')) ? spelling : undefined;
   return { property, ...(authoredProperty !== undefined && { authoredProperty }), ...value };
 }
 

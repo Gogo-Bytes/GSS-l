@@ -1,6 +1,6 @@
 import postcss, { type AnyNode } from 'postcss';
 import type { ParsedDeclaration } from '../domain/parsed-stylesheet.js';
-import { propertySpelling } from '../domain/declaration-name.js';
+import { customIdentifierKey, propertySpelling } from '../domain/declaration-name.js';
 import { assetOccurrences } from './stylesheet-assets.js';
 
 export type AssetBindings = ReadonlyMap<string, string>;
@@ -42,16 +42,19 @@ export function renderAssetValue(value: { value: string; assetValue?: true }, re
   return parts.map((part) => typeof part === 'string' ? part : `url("${escapeCssString(resolve(part.asset))}")`).join('');
 }
 
-export function bindCssAssets(css: string, bindings: AssetBindings): {
+export function bindCssAssets(css: string, bindings: AssetBindings, exactCustomValues?: ReadonlySet<string>): {
   assetIdentity?: string;
   renderCss?: (resolve: AssetUrlResolver) => string;
 } {
   if (bindings.size === 0) return {};
   const root = postcss.parse(css);
+  // This CSS is already serialized. PostCSS .value alone can drop a comment protecting an escaped blank.
+  const valueOf = (d: postcss.Declaration) => d.raws.value && exactCustomValues?.has(customIdentifierKey(d.prop))
+    ? d.raws.value.raw : d.value;
   let bound = false;
   function describe(node: AnyNode): unknown {
     if (node.type === 'decl') {
-      const value = identifyAssetValue(node.value, bindings);
+      const value = identifyAssetValue(valueOf(node), bindings);
       bound ||= value.assetValue === true;
       return ['declaration', node.prop, node.important ?? false, value];
     }
@@ -68,7 +71,8 @@ export function bindCssAssets(css: string, bindings: AssetBindings): {
     renderCss(resolve) {
       const rendered = root.clone();
       rendered.walkDecls((declaration) => {
-        declaration.value = renderAssetValue(identifyAssetValue(declaration.value, bindings), resolve);
+        const value = identifyAssetValue(valueOf(declaration), bindings);
+        if (value.assetValue) declaration.value = renderAssetValue(value, resolve);
       });
       return rendered.toString();
     }

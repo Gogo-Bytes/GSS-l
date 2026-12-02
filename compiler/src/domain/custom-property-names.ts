@@ -1,13 +1,10 @@
-import { ident } from 'css-tree/utils';
-import { escapedPropertyIdent } from './declaration-name.js';
+import { customIdentifierKey } from './declaration-name.js';
 import type { ParsedDeclaration, ParsedStyleRule } from './parsed-stylesheet.js';
 import { declarationSequence } from './validate-declarations.js';
 
 /** Only complete, already custom-property identifiers participate. Never case-fold or emit this key. */
 export function propertyNameKey(property: string): string {
-  if (!property.startsWith('--')) return property;
-  const decoded = escapedPropertyIdent(property);
-  return decoded === undefined ? property : ident.encode(decoded);
+  return property.startsWith('--') ? customIdentifierKey(property) : property;
 }
 
 /** Group on the full authored rule, not a pruned subset. Admission used exact-spelling groups. */

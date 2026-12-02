@@ -17,6 +17,88 @@ const source = (first: string, second: string, firstWidth = 10, secondWidth = 30
 `;
 const accepted = source('(max-width: 400px)', '(min-width: 401px)');
 
+describe('custom property writes in Module-local keyframes', () => {
+  const upper = String.raw`\--Tone`, lower = String.raw`\--tone`;
+  const animation = '.card{animation:pulse 1s -2s both paused;opacity:var(--Tone,.8)}';
+  it('keeps both case-distinct variants when the registered widths are disjoint', () => {
+    const session = createGssCompilerSession(config);
+    const source = `@media (max-width: 400px){@keyframes pulse{to{${upper}:.4}}}` +
+      `@media (min-width: 401px){@keyframes pulse{to{${lower}:.4}}}${animation}`;
+    expect(session.replaceStylesheet({ id, source })).toMatchObject({ committed: true, diagnostics: [] });
+    const { manifest, css } = session.finalize();
+    expect(manifest.resources).toMatchObject([{ name }, { name }]);
+    expect(css).toContain(`${upper}: .4;`);
+    expect(css).toContain(`${lower}: .4;`);
+  });
+
+  it('retains the host asset-loss rejection with or without an explicit asset binding', () => {
+    for (const bound of [false, true]) {
+      const session = createGssCompilerSession({ ...config, compatibilityTargetStages: [{ chrome: '120' }] });
+      expect(session.replaceStylesheet({ id, source: `@keyframes pulse{to{${upper}:.4}}` }).committed).toBe(true);
+      const before = session.finalize();
+      expect(session.replaceStylesheet({ id, source: `@keyframes pulse{to{${lower}:url(./dot.svg);${upper}:.4}}`,
+        ...(bound && { assetReferences: [{ url: './dot.svg', identity: 'dot.svg' }] }) }))
+        .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
+      expect(session.finalize()).toEqual(before);
+    }
+  });
+
+  it('does not deduplicate different custom values when the frame also binds a URL', () => {
+    const name = String.raw`\--Line`, bare = String.raw`slot\ `, protectedValue = bare + '/**/';
+    for (const target of [false, true]) {
+      const session = createGssCompilerSession({ ...config, ...(target && { compatibilityTargetStages: [{ chrome: '120' }] }) });
+      const frame = (value: string) => `@keyframes pulse{to{${name}:${value};background-image:url(./dot.svg)}}`;
+      const update = (...values: string[]) => session.replaceStylesheet({ id, source: values.map(frame).join('\n'),
+        assetReferences: [{ url: './dot.svg', identity: 'dot.svg' }] });
+      expect(update(protectedValue, protectedValue).committed).toBe(true);
+      const before = session.finalize({ resolveAssetUrl: () => '/dot.svg' });
+      expect(before.css).toContain(`${target ? '--Line' : name}: ${protectedValue};`);
+      for (const values of [[protectedValue, bare], [bare, protectedValue]]) {
+        expect(update(...values)).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1301' }] });
+        expect(session.finalize({ resolveAssetUrl: () => '/dot.svg' })).toEqual(before);
+      }
+    }
+  });
+
+  it('does not move a corrected registration ahead of unrelated keyframes', () => {
+    const compile = (name: string) => {
+      const session = createGssCompilerSession(config);
+      expect(session.replaceStylesheet({ id, source: `@keyframes z{to{${name}:.4}}@keyframes a{to{color:red}}` }).committed).toBe(true);
+      return session.finalize().manifest.resources.map(r => r.name);
+    };
+    expect(compile(upper)).toEqual(compile(lower));
+  });
+
+  for (const target of [false, true]) for (const bound of [false, true]) {
+    it(`checks both names before sharing registrations (host=${target}, asset=${bound})`, () => {
+      const session = createGssCompilerSession({ ...config, ...(target && { compatibilityTargetStages: [{ chrome: '120' }] }) });
+      const frame = (p: string) => `@keyframes pulse{to{${p}:.4;${bound ? 'background-image:url(./dot.svg)' : ''}}}`;
+      const update = (...names: string[]) => session.replaceStylesheet({ id, source: names.map(frame).join('\n') + animation,
+        ...(bound && { assetReferences: [{ url: './dot.svg', identity: 'dot.svg' }] }) });
+      const finish = () => session.finalize({ resolveAssetUrl: () => '/assets/dot.svg' });
+      for (const [first, second] of [[upper, upper], [String.raw`\2D -Tone`, String.raw`\2d -Tone`]] as const) {
+        expect(update(first, second)).toMatchObject({ committed: true, diagnostics: [] });
+        const snapshot = finish();
+        expect(snapshot.manifest.resources).toMatchObject([{ kind: 'keyframes', origins: [
+          { range: { start: 0 } }, { range: { start: frame(first).length + 1 } }
+        ] }]);
+        expect(snapshot.css.match(/@keyframes /g)).toHaveLength(1);
+        expect(snapshot.css).toContain(`${target ? '--Tone' : first}: .4;`);
+        if (bound) expect(snapshot.css).toContain('/assets/dot.svg');
+      }
+      const before = finish(), schema = session.getScopeSchema(id);
+      for (const pair of [[upper, lower], [lower, upper], ['--tone', '--Tone'], [upper, '--Tone']]) {
+        expect(update(...pair), pair.join(', ')).toMatchObject({ committed: false, generation: before.generation,
+          diagnostics: [{ code: 'GSS1301', reason: 'conflicting-global-resource' }] });
+        expect(finish()).toEqual(before);
+        expect(session.getScopeSchema(id)).toEqual(schema);
+      }
+      // Historically a bound, host-serialized resource can share different spellings of the same write.
+      expect(update(String.raw`\2d -Tone`, upper).committed).toBe(target && bound);
+    });
+  }
+});
+
 describe('disjoint Module-local keyframe definitions', () => {
   it('keeps both registered width wrappers and one static reference without an authored-order winner', () => {
     const session = createGssCompilerSession(config);
