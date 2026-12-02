@@ -293,6 +293,46 @@ describe('stylesheet Asset references', () => {
     expect(snapshot.css).toContain('"url(fake.svg)"');
   });
 
+  it.each([
+    [String.raw`u\72l(./a.svg)`, './a.svg'], [String.raw`url(./a\ )`, './a '],
+    [String.raw`im\61ge-set("./a.svg" 1x type("image/svg+xml"))`, './a.svg'],
+    [String.raw`url("a\20 b.svg"/**/)`, 'a b.svg'], [String.raw`url(a\)b.svg)`, 'a)b.svg']
+  ])('binds the complete static reference in %s', (text, url) => {
+    const id = '/project/Card.gss', source = `.card{background-image:${text};content:"url(fake)"}`;
+    expect(discoverStylesheetAssets({ id, source })).toEqual({ urls: [url], diagnostics: [] });
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    expect(session.replaceStylesheet({ id, source, assetReferences: [{ url, identity: 'image' }] }).committed).toBe(true);
+    const css = session.finalize({ resolveAssetUrl: () => '/assets/real.svg' }).css;
+    expect(css).toContain('url("/assets/real.svg")');
+    expect(css).toContain('content: "url(fake)"');
+  });
+
+  it.each([
+    ['url(./a b.svg)', './a b.svg'], ['url("a" "b")', '"a" "b"'], ['url(var(--pic))', 'var(--pic'],
+    ['foo\u00a0url("./no.svg")', './no.svg'], ['type("font/woff2")', 'font/woff2'],
+    ['url( /*not a quoted URL*/ "a")', 'a']
+  ])('does not repair %s into a loadable URL or commit an unmatched explicit binding', (text, url) => {
+    const id = '/project/Card.gss', source = `.card{background-image:${text}}`;
+    expect(discoverStylesheetAssets({ id, source })).toEqual({ urls: [], diagnostics: [] });
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const good = session.replaceStylesheet({ id, source });
+    expect(good.committed).toBe(true);
+    const before = session.finalize();
+    expect(before.css).toContain(text);
+    expect(session.replaceStylesheet({ id, source, assetReferences: [{ url, identity: 'fake' }] }))
+      .toMatchObject({ committed: false, generation: good.generation, diagnostics: [{ code: 'GSS1501' }] });
+    expect(session.finalize()).toEqual(before);
+  });
+
+  it('does not treat path characters inside an escaped url-token as block delimiters', () => {
+    const id = '/project/Card.gss';
+    const source = String.raw`.card{background-image:u\72l(./a{.svg), url(./b.svg) !important}`;
+    expect(discoverStylesheetAssets({ id, source })).toEqual({ urls: ['./a{.svg', './b.svg'], diagnostics: [] });
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    expect(session.replaceStylesheet({ id, source, assetReferences: [{ url: './a{.svg', identity: 'a' }, { url: './b.svg', identity: 'b' }] }).committed).toBe(true);
+    expect(session.finalize({ resolveAssetUrl: key => `/${key}.svg` }).css).toContain('url("/a.svg"), url("/b.svg") !important;');
+  });
+
   it('uses decoded binding keys and does not retain mutable caller references', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const reference = { url: './a b.svg', identity: 'assets/a b.svg' };

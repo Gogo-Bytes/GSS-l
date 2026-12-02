@@ -1,4 +1,5 @@
 import postcss from 'postcss';
+import { declarationSource } from '../infrastructure/postcss-declaration.js';
 import { GenMapping, addSegment, toEncodedMap } from '@jridgewell/gen-mapping';
 import type { SourceMapArtifact } from './source-adapter.js';
 
@@ -49,7 +50,7 @@ export function renderCssWithSourceMap(
           addOrigin(line + start.line - 1, start.column - 1, frame.offset);
           rule.walkDecls((declaration) => {
             const position = declaration.source?.start;
-            const offset = frame.descriptorOffsets.get(declaration.prop);
+            const offset = frame.descriptorOffsets.get(declarationSource(declaration).name?.raw ?? declaration.prop);
             if (position && offset !== undefined) {
               addOrigin(line + position.line - 1, position.column - 1, offset);
               addSimpleValueOrigin(declaration, line + position.line - 1, position.column - 1, offset);

@@ -1,4 +1,4 @@
-import { ident } from 'css-tree/utils';
+import { serializeIdentifier } from '../domain/css-syntax.js';
 import selectorParser from 'postcss-selector-parser';
 import type { DomWitness } from '../domain/selector-bindings.js';
 import type { ParsedAttributeCondition } from '../domain/parsed-stylesheet.js';
@@ -21,14 +21,14 @@ export function renderObservedCombinator(
 export function canonicalAttributeCondition(condition: ParsedAttributeCondition): string {
   if (condition.operator === 'native') return `native:${condition.selector}`;
   // Only the separator is an unescaped equals sign before the value.
-  return `attribute:${ident.encode(condition.attribute)}${condition.operator === '=' ? `=${condition.value}` : ''}`;
+  return `attribute:${serializeIdentifier(condition.attribute)}${condition.operator === '=' ? `=${condition.value}` : ''}`;
 }
 
 export function renderAttributeCondition(condition: ParsedAttributeCondition): string {
   if (condition.operator === 'native') return condition.selector;
-  if (condition.operator === null) return `[${ident.encode(condition.attribute)}]`;
+  if (condition.operator === null) return `[${serializeIdentifier(condition.attribute)}]`;
   const attribute = selectorParser.attribute({ attribute: condition.attribute, operator: condition.operator,
-    value: condition.value, quoteMark: '"', raws: { attribute: ident.encode(condition.attribute) } });
+    value: condition.value, quoteMark: '"', raws: { attribute: serializeIdentifier(condition.attribute) } });
   attribute.setValue(condition.value, { quoteMark: '"' });
   return attribute.toString();
 }

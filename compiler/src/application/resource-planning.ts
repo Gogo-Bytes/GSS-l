@@ -1,12 +1,11 @@
 import { renderWrappedCss } from './render-wrapped-css.js';
 import postcss from 'postcss';
-import { tokenize, tokenTypes } from 'css-tree/tokenizer';
-import { ident, string as cssString } from 'css-tree/utils';
+import { asciiLowercase, assetOccurrences, rewriteCssWords } from '../domain/css-syntax.js';
+import { readDeclaration } from '../infrastructure/postcss-declaration.js';
 import type { CompatibilityTransformer } from './compatibility-transformer.js';
 import type { ParsedDeclaration, ParsedFontFaceResource, ParsedGlobalResource, ParsedKeyframesRegistration, ParsedPropertyRegistration, ParsedStyleRule, SourceSpan } from '../domain/parsed-stylesheet.js';
 import { customIdentifierKey, propertySpelling } from '../domain/declaration-name.js';
 import { bindCssAssets, type AssetBindings, type AssetUrlResolver } from './asset-values.js';
-import { assetOccurrences } from './stylesheet-assets.js';
 import type { NameAllocatorPort } from './name-allocator.js';
 
 // Resource planning preserves authored origins and asset identity; the session
@@ -38,30 +37,15 @@ function rewriteAnimationValue(
 ): ParsedDeclaration | undefined {
   const { property, value } = declaration;
   if (property !== 'animation-name' && property !== 'animation') return declaration;
-  let depth = 0;
-  let offset = 0;
-  let output = '';
   let ambiguous = false;
-  tokenize(value, (type, start, end) => {
-    if (type === tokenTypes.Function || type === tokenTypes.LeftParenthesis) depth++;
-    else if (type === tokenTypes.RightParenthesis) depth--;
-    else if (depth === 0 && (type === tokenTypes.Ident || type === tokenTypes.String)) {
-      const raw = value.slice(start, end);
-      const quoted = type === tokenTypes.String;
-      const name = quoted ? cssString.decode(raw) : ident.decode(raw);
-      const generated = keyframeNames.get(name);
-      if (!generated) { reserveExternalName?.(name); return; }
-      if (!quoted && property === 'animation' &&
-          (animationComponentKeywords.has(name.toLowerCase()) || name.startsWith('--'))) {
-        ambiguous = true;
-        return;
-      }
-      output += value.slice(offset, start) + (quoted ? cssString.encode(generated, raw[0] === "'") : ident.encode(generated));
-      offset = end;
-    }
+  const output = rewriteCssWords(value, ({ value: name, quoted }) => {
+    const generated = keyframeNames.get(name);
+    if (!generated) { reserveExternalName?.(name); return undefined; }
+    if (!quoted && property === 'animation' && (animationComponentKeywords.has(asciiLowercase(name)) || name.startsWith('--'))) ambiguous = true;
+    return generated;
   });
   if (ambiguous) return undefined;
-  return offset ? { ...declaration, value: output + value.slice(offset) } : declaration;
+  return output === value ? declaration : { ...declaration, value: output };
 }
 
 export function rewriteKeyframeReferences(
@@ -110,12 +94,11 @@ export function planResource(
 
 type ResourceContent = Omit<PlannedResource, 'source'>;
 
-function physicalResource(base: ResourceContent, bindings: AssetBindings, compatibility?: CompatibilityTransformer,
-  exactCustomValues?: ReadonlySet<string>): ResourceContent | undefined {
+function physicalResource(base: ResourceContent, bindings: AssetBindings, compatibility?: CompatibilityTransformer): ResourceContent | undefined {
   const physical = compatibility?.expandResource(base.css, base.kind);
   if (compatibility && (!physical || !resourceAssetsPreserved(base.css, physical))) return undefined;
   const css = physical ?? base.css;
-  const { assetIdentity, renderCss } = bindCssAssets(css, bindings, exactCustomValues);
+  const { assetIdentity, renderCss } = bindCssAssets(css, bindings);
   return { ...base, css, ...(assetIdentity && renderCss && { identity: assetIdentity, renderCss }) };
 }
 
@@ -181,17 +164,15 @@ function planFontFaceResource(resource: ParsedFontFaceResource): Omit<PlannedRes
 
 function planKeyframes(resource: ParsedKeyframesRegistration, moduleId: string, generatedName: string,
   bindings: AssetBindings, compatibility?: CompatibilityTransformer): ResourceContent | undefined {
-  const names = new Set(resource.frames.flatMap(f => f.declarations.flatMap(d =>
-    d.authoredProperty === undefined ? [] : [customIdentifierKey(d.authoredProperty)])));
   const view = (name: (d: ParsedDeclaration) => string) => keyframesContent(resource, moduleId, generatedName, name);
-  const output = physicalResource(view(propertySpelling), bindings, compatibility, names);
-  if (!output || !names.size) return output;
+  const output = physicalResource(view(propertySpelling), bindings, compatibility);
+  if (!output || !resource.frames.some(frame => frame.declarations.some(d => d.authoredProperty !== undefined))) return output;
 
   // Keep the host's existing asset-loss guard and equality (including when URLs have no binding).
   const admission = physicalResource(view(d => d.property), bindings, compatibility)?.identity;
   // Bound URLs use the host's checked physical writes; otherwise compare within the old spelling group.
   const writes = output.renderCss && compatibility ? output.identity
-    : physicalResource(view(comparedFrameWrite), bindings, undefined, names)?.identity;
+    : physicalResource(view(comparedFrameWrite), bindings)?.identity;
   if (admission === undefined || writes === undefined) return undefined;
   // The admission key is a complete JSON document; the suffix refines equality without reordering other resources.
   return { ...output, identity: admission === writes ? admission : `${admission}\0${writes}` };
@@ -230,7 +211,7 @@ function resourceAssetsPreserved(authored: string, physical: string): boolean {
   const urls = (css: string) => {
     const found = new Set<string>();
     postcss.parse(css).walkDecls((declaration) => {
-      for (const { url } of assetOccurrences(declaration.value)) found.add(url);
+      for (const { url } of assetOccurrences(readDeclaration(declaration, 'physical').value)) found.add(url);
     });
     return found;
   };

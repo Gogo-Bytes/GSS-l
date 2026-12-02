@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import valueParser from 'postcss-value-parser';
+import { rewriteCssWords } from '../domain/css-syntax.js';
 import {
   createReadableAtomicName,
   createReadableContextMarker,
@@ -83,13 +83,7 @@ export function createDefaultNameAllocator(
       // Referenced names are presentation; identity and ordering use their full canonical keys.
       const canonicalValue = (value: { value: string; assetValue?: true }) => {
         if (value.assetValue || !/^(?:-webkit-)?animation(?:-name)?$/.test(identity.property) || !keyframes.size) return value;
-        const parsed = valueParser(value.value);
-        parsed.walk(node => {
-          if (node.type === 'function') return false;
-          if (node.type === 'word' || node.type === 'string') node.value = keyframes.get(node.value) ?? node.value;
-          return undefined;
-        });
-        return { value: parsed.toString() };
+        return { value: rewriteCssWords(value.value, word => keyframes.get(word.value)) };
       };
       const value = canonicalValue(identity).value;
       const canonical = createReadableAtomicName({ ...identity, value,

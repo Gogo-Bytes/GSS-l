@@ -51,6 +51,9 @@ importers:
 
   compiler:
     dependencies:
+      '@csstools/css-tokenizer':
+        specifier: 4.0.3
+        version: 4.0.3
       '@csstools/selector-specificity':
         specifier: 5.0.0
         version: 5.0.0(postcss-selector-parser@7.1.6)
@@ -75,9 +78,6 @@ importers:
       postcss-selector-parser:
         specifier: ^7.0.0
         version: 7.1.6
-      postcss-value-parser:
-        specifier: ^4.2.0
-        version: 4.2.0
     devDependencies:
       '@jridgewell/trace-mapping':
         specifier: ^0.3.31
@@ -393,6 +393,11 @@ packages:
 
   /@colordx/core@5.8.0:
     resolution: {integrity: sha512-cG0QJAO6VkaRUlIb0zOzX9gfJgs1pjoOL9gZ/PK1kfvBs0GCkADu5oQh6gPxXgQnZ3gV575h+lQRC0NlMDTclA==}
+    dev: false
+
+  /@csstools/css-tokenizer@4.0.3:
+    resolution: {integrity: sha512-gdkFe/Z4KU1q8Y5S3GYScXGcOnO56dgWwIs5+97Ij1VIKISItOIUlCXUq4VLbdnRclF+SSQ49sLsn3KeV111AA==}
+    engines: {node: '>=20.19.0'}
     dev: false
 
   /@csstools/selector-resolve-nested@3.1.0(postcss-selector-parser@7.1.6):

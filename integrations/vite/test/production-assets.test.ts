@@ -76,6 +76,17 @@ it.each(['image-set', '-webkit-image-set'])('ships a quoted %s candidate from th
   expect(css).toContain(`image-set(url("/app/${name}?v=1#shape") 1x type("image/svg+xml"))`);
 });
 
+it('emits escaped static URLs without manufacturing a file dependency from a bad-url token', async () => {
+  const root = await fixture({ 'Card.gss': String.raw`.card { background-image: u\72l(./icon.svg) }
+    .missing { background-image: url(./not a file.svg) }` });
+  const output = await bundle(root, { build: { cssMinify: false } });
+  const manifest = JSON.parse(asset(output, 'gss-manifest.json'));
+  const images = output.output.filter(item => item.fileName.endsWith('.svg'));
+  expect(images).toHaveLength(1);
+  expect(asset(output, manifest.cssAsset)).toContain(`url("/${images[0]!.fileName}")`);
+  expect(asset(output, manifest.cssAsset)).toContain('url(./not a file.svg)');
+});
+
 it('rebases publicDir and escaped local URLs while preserving query, fragment and external URLs', async () => {
   const root = await fixture({
     'Card.gss': `.card { background-image: url("./a\\20 b.svg?x=1#shape"/**/), url(/logo.svg?v=2#logo), url(https://example.test/remote.svg), url(#mask), url("data:image/png;base64,AAAA"); }`,

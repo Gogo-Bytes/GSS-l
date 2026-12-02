@@ -62,6 +62,22 @@ it('keeps the case of a custom property with an escaped leading dash without cha
   }
 });
 
+it.each([String.raw`--Tone\ `, String.raw`\--Tone\ `, String.raw`--Tone\20`, '\\--T\u00a0one'])('publishes the whole name and its original declaration for %j', name => {
+  for (const target of [false, true]) {
+    const reference = name.includes('\u00a0') ? '--T\u00a0one' : String.raw`--Tone\ `;
+    const source = `.card{\r\n--Tone:.2;\r\n${name}:.4;\r\nopacity:var(${reference},.8)}`;
+    const { result, snapshot, session } = compile(source, target ? { compatibilityTargetStages: [{ chrome: '120' }] } : {});
+    const physical = `${target ? reference : name}: .4;`;
+    const line = snapshot.css.split('\n').findIndex(s => s.includes(physical)) + 1;
+    expect(line).toBeGreaterThan(0);
+    expect(originalPositionFor(new TraceMap(snapshot.sourceMap), { line, column: 2 }))
+      .toMatchObject({ source: 'a.gss', line: 3, column: 0 });
+    expect(snapshot.sourceMap.sourcesContent).toEqual([source]);
+    expect(session.replaceStylesheet({ id: '/project/a.gss', source: '.invalid{' })).toMatchObject({ committed: false, generation: result.generation });
+    expect(session.finalize()).toEqual(snapshot);
+  }
+});
+
 it('keeps both source locations when adjacent writes have one admission key but different custom-property case', () => {
   for (const deep of [false, true]) for (const target of [false, true]) {
     const source = (deep ? '.p .card' : '.card') + String.raw`{

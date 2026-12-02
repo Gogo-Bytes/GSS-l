@@ -4,7 +4,7 @@ import { declarationSequence } from '../domain/validate-declarations.js';
 import { atomicCustomPropertyGroups } from '../domain/custom-property-names.js';
 import type { CompatibilityTransformer, PhysicalDeclaration } from './compatibility-transformer.js';
 import { identifyAssetValue, identifyDeclaration, type AssetBindings } from './asset-values.js';
-import { assetOccurrences } from './stylesheet-assets.js';
+import { assetOccurrences } from '../domain/css-syntax.js';
 
 type DeclarationIdentity = Pick<PureDeclarationIdentity, 'property' | 'value' | 'assetValue' | 'fallbackValues' | 'important'>;
 

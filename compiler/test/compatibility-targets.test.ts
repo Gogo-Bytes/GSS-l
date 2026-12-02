@@ -44,6 +44,14 @@ describe('host-resolved compatibility targets', () => {
     expect(strict.replaceStylesheet({ id, source })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
   });
 
+  it('does not change legacy underscore-hack output during physical declaration rereading', () => {
+    for (const target of [false, true]) {
+      const session = createGssCompilerSession({ projectRoot: '/project', ...(target && { compatibilityTargetStages: [{ chrome: '120' }] }) });
+      expect(session.replaceStylesheet({ id, source: String.raw`.card{_opac\69ty:.4}` }).module?.compilationMode).toBe('preserved');
+      expect(session.finalize().css).toContain(target ? '\n  opacity: .4;' : String.raw`_opac\69ty: .4;`);
+    }
+  });
+
   it('keeps the escaped final space that a host stage generates from a hex escape', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: [{ chrome: '120' }, { chrome: '120' }] });
     const value = String.raw`slot\20`;

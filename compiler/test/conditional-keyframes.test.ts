@@ -43,8 +43,8 @@ describe('custom property writes in Module-local keyframes', () => {
     }
   });
 
-  it('does not deduplicate different custom values when the frame also binds a URL', () => {
-    const name = String.raw`\--Line`, bare = String.raw`slot\ `, protectedValue = bare + '/**/';
+  it.each(['--Line', String.raw`\--Line`])('does not deduplicate different values of %s when the frame also binds a URL', name => {
+    const bare = String.raw`slot\ `, protectedValue = bare + '/**/';
     for (const target of [false, true]) {
       const session = createGssCompilerSession({ ...config, ...(target && { compatibilityTargetStages: [{ chrome: '120' }] }) });
       const frame = (value: string) => `@keyframes pulse{to{${name}:${value};background-image:url(./dot.svg)}}`;
@@ -57,6 +57,18 @@ describe('custom property writes in Module-local keyframes', () => {
         expect(update(...values)).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1301' }] });
         expect(session.finalize({ resolveAssetUrl: () => '/dot.svg' })).toEqual(before);
       }
+    }
+  });
+
+  it('does not split an existing registration over an optional final hex terminator', () => {
+    for (const target of [false, true]) for (const bound of [false, true]) {
+      const session = createGssCompilerSession({ ...config, ...(target && { compatibilityTargetStages: [{ chrome: '120' }] }) });
+      const frame = (suffix: string) => `@keyframes pulse{to{--Line:slot\\20${suffix};background-image:url(dot.svg)}}`;
+      expect(session.replaceStylesheet({ id, source: frame('') + frame(' /**/'),
+        ...(bound && { assetReferences: [{ url: 'dot.svg', identity: 'dot.svg' }] }) }).committed).toBe(true);
+      const { manifest } = session.finalize({ resolveAssetUrl: () => '/dot.svg' });
+      expect(manifest.resources).toHaveLength(1);
+      expect(manifest.resources[0]?.origins).toHaveLength(2);
     }
   });
 

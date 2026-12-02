@@ -112,6 +112,21 @@ it.each([
     .toMatchObject({ source: 'content.gss', line: 1, column: source.indexOf('content:') });
 });
 
+it('maps complete keyframe property names when PostCSS splits the escape before the colon', () => {
+  const name = String.raw`--Tone\ `;
+  const source = `@keyframes pulse{to{\r\n--Tone:.2;\r\n${name}:.4;\r\nbackground-image:url(dot.svg)}}`;
+  for (const target of [false, true]) {
+    const session = createGssCompilerSession({ projectRoot: '/p', ...(target && { compatibilityTargetStages: [{ chrome: '120' }] }) });
+    expect(session.replaceStylesheet({ id: '/p/Card.gss', source, assetReferences: [{ url: 'dot.svg', identity: 'dot' }] }).committed).toBe(true);
+    const { css, sourceMap } = session.finalize({ resolveAssetUrl: () => '/image.svg' });
+    for (const [index, prefix] of ['--Tone: .2', `${name}: .4`, 'background-image:'].entries()) {
+      expect(originalPositionFor(new TraceMap(sourceMap), generatedPosition(css, prefix)))
+        .toMatchObject({ source: 'Card.gss', line: index + 2, column: 0 });
+    }
+    expect(sourceMap.sourcesContent).toEqual([source]);
+  }
+});
+
 it('orders distinct Unicode Module origins independent of registration order', () => {
   const ids = ['caf\u00e9.gss', 'cafe\u0301.gss'] as const;
   const origins = (order: readonly string[]) => {

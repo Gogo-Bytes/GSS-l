@@ -52,6 +52,24 @@ async function checkEscapedLeadingDash(page) {
   }
 }
 
+async function checkWholeCustomPropertyName(page) {
+  for (const [name, reference] of [[String.raw`--Tone\ `, '--Tone '], ['\\--T\u00a0one', '--T\u00a0one']]) {
+    const source = `.card{--Tone:.2;${name}:.4;opacity:var(${name},.8)}`;
+    for (const target of [false, true]) {
+      const session = createGssCompilerSession({ projectRoot: '/p', ...(target && { compatibilityTargetStages: [{ chrome: '120' }] }) });
+      const update = session.replaceStylesheet({ id: '/p/Card.gss', source });
+      assert.ok(update.committed);
+      await page.setContent(`<style>${source}${session.finalize().css}</style>` +
+        `<i class="card"></i><i class="${update.module.scopeSchema.exports.card.selfClassName}"></i><i></i>`);
+      const values = await page.locator('i').evaluateAll((nodes, key) => nodes.map(el => {
+        const s = getComputedStyle(el);
+        return [s.getPropertyValue(key).trim(), s.getPropertyValue('--Tone').trim(), s.opacity];
+      }), reference);
+      assert.deepEqual(values, [['.4', '.2', '0.4'], ['.4', '.2', '0.4'], ['', '', '1']], source);
+    }
+  }
+}
+
 async function checkKeyframeCustomPropertyNames(page) {
   const upper = String.raw`\--Tone:.4`, lower = '--tone:.2';
   const animation = '.card{animation:fade 1s -2s both paused;opacity:var(--Tone,.8)}';
@@ -176,6 +194,7 @@ export async function checkDeclarationFallback(browser) {
   ];
   const results = [];
   try {
+    await checkWholeCustomPropertyName(page);
     await checkKeyframeCustomPropertyNames(page);
     await checkEscapedLeadingDash(page);
     await checkCustomPropertyNames(page);

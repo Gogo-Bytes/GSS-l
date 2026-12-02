@@ -1,7 +1,8 @@
 import postcss, { type AnyNode } from 'postcss';
 import type { ParsedDeclaration } from '../domain/parsed-stylesheet.js';
-import { customIdentifierKey, propertySpelling } from '../domain/declaration-name.js';
-import { assetOccurrences } from './stylesheet-assets.js';
+import { propertySpelling } from '../domain/declaration-name.js';
+import { assetOccurrences, serializeString } from '../domain/css-syntax.js';
+import { readDeclaration } from '../infrastructure/postcss-declaration.js';
 
 export type AssetBindings = ReadonlyMap<string, string>;
 export type AssetUrlResolver = (identity: string) => string;
@@ -39,24 +40,22 @@ export function identifyDeclaration(declaration: ParsedDeclaration, bindings: As
 export function renderAssetValue(value: { value: string; assetValue?: true }, resolve: AssetUrlResolver): string {
   if (!value.assetValue) return value.value;
   const parts: ValuePart[] = JSON.parse(value.value);
-  return parts.map((part) => typeof part === 'string' ? part : `url("${escapeCssString(resolve(part.asset))}")`).join('');
+  return parts.map((part) => typeof part === 'string' ? part : `url(${serializeString(resolve(part.asset))})`).join('');
 }
 
-export function bindCssAssets(css: string, bindings: AssetBindings, exactCustomValues?: ReadonlySet<string>): {
+export function bindCssAssets(css: string, bindings: AssetBindings): {
   assetIdentity?: string;
   renderCss?: (resolve: AssetUrlResolver) => string;
 } {
   if (bindings.size === 0) return {};
   const root = postcss.parse(css);
-  // This CSS is already serialized. PostCSS .value alone can drop a comment protecting an escaped blank.
-  const valueOf = (d: postcss.Declaration) => d.raws.value && exactCustomValues?.has(customIdentifierKey(d.prop))
-    ? d.raws.value.raw : d.value;
   let bound = false;
   function describe(node: AnyNode): unknown {
     if (node.type === 'decl') {
-      const value = identifyAssetValue(valueOf(node), bindings);
+      const declaration = readDeclaration(node, 'physical');
+      const value = identifyAssetValue(declaration.value, bindings);
       bound ||= value.assetValue === true;
-      return ['declaration', node.prop, node.important ?? false, value];
+      return ['declaration', declaration.property, declaration.important, value];
     }
     if (node.type === 'comment') return ['comment', node.text];
     const children = node.nodes?.map(describe) ?? [];
@@ -71,18 +70,10 @@ export function bindCssAssets(css: string, bindings: AssetBindings, exactCustomV
     renderCss(resolve) {
       const rendered = root.clone();
       rendered.walkDecls((declaration) => {
-        const value = identifyAssetValue(valueOf(declaration), bindings);
+        const value = identifyAssetValue(readDeclaration(declaration, 'physical').value, bindings);
         if (value.assetValue) declaration.value = renderAssetValue(value, resolve);
       });
       return rendered.toString();
     }
   };
-}
-
-function escapeCssString(value: string): string {
-  return [...value].map((character) => {
-    if (character === '\\' || character === '"') return `\\${character}`;
-    const code = character.codePointAt(0)!;
-    return code <= 31 || code === 127 ? `\\${code.toString(16)} ` : character;
-  }).join('');
 }

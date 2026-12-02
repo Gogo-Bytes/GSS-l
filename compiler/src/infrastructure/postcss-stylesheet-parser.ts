@@ -1,6 +1,5 @@
 import { selectorSpecificity } from '@csstools/selector-specificity';
-import { ident } from 'css-tree/utils';
-import { tokenize, tokenTypes } from 'css-tree/tokenizer';
+import { asciiLowercase, cssToken, cssTokens, serializeIdentifier } from '../domain/css-syntax.js';
 import postcss, { CssSyntaxError } from 'postcss';
 import PreviousMap from 'postcss/lib/previous-map';
 import Parser from 'postcss/lib/parser';
@@ -23,8 +22,7 @@ import type {
   ParsedFontFaceResource, ParsedGlobalResource, SourceSpan
 } from '../domain/parsed-stylesheet.js';
 import type { ParsedStylesheet } from '../application/css-parser-port.js';
-import { asciiLowercase } from '../domain/declaration-name.js';
-import { readDeclaration, escapedSpaceAfter } from './postcss-declaration.js';
+import { readDeclaration, declarationSource } from './postcss-declaration.js';
 
 export function parseStylesheet(id: string, source: string): ParsedStylesheet {
   try {
@@ -140,7 +138,7 @@ function parseAndNormalizeStylesheet(id: string, source: string): ParsedStyleshe
     originalSpans.set(origin, {
       sourceId: id,
       start: origin.start.offset + inputOffset,
-      end: origin.end.offset + inputOffset + (node.type === 'decl' ? escapedSpaceAfter(origin).length : 0)
+      end: (node.type === 'decl' ? declarationSource(node).end : origin.end.offset) + inputOffset
     });
   });
   const spanOf: SourceSpanReader = (node) => {
@@ -318,13 +316,9 @@ function isKeyframeSelector(selector: string): boolean {
   return selector.split(',').every((part) => {
     const value = part.trim();
     if (value === 'from' || value === 'to') return true;
-    let percentage = NaN;
-    tokenize(value, (type, start, end) => {
-      if (type === tokenTypes.Percentage && start === 0 && end === value.length) {
-        percentage = Number(value.slice(0, -1));
-      }
-    });
-    return percentage >= 0 && percentage <= 100;
+    const tokens = cssTokens(value);
+    const percentage = Number(value.slice(0, -1));
+    return tokens.length === 1 && tokens[0]!.type === cssToken.Percentage && percentage >= 0 && percentage <= 100;
   });
 }
 
@@ -461,7 +455,7 @@ function parseClassPath(nodes: readonly Node[]): ParsedSelectorPath | undefined 
     }
     if (!expectClass && node.type === 'class' && !segments.at(-1)!.pseudoElement) {
       // A compound tests another marker on this element; only a combinator starts a new ownership segment.
-      segments.at(-1)!.states.push(`is(.${ident.encode(node.value)})`);
+      segments.at(-1)!.states.push(`is(.${serializeIdentifier(node.value)})`);
       continue;
     }
     if (!expectClass && node.type === 'pseudo' && node.nodes.length === 0) {
@@ -605,7 +599,7 @@ function parseHasSelector(nodes: readonly Node[]): ParsedHasCondition | undefine
       : undefined;
   }
   if (observed.type === 'tag' && observed.namespace === undefined) {
-    return { relation, observedResidual: ident.encode(observed.value) };
+    return { relation, observedResidual: serializeIdentifier(observed.value) };
   }
   if (observed.type === 'pseudo' && observed.nodes.length === 0) {
     const state = observed.value.slice(1);
@@ -629,11 +623,8 @@ function parseRuntimeRelation(
 function validLiteralArguments(pseudo: Pseudo): boolean {
   const language = pseudo.value === ':lang';
   return pseudo.nodes.length > 0 && (language || pseudo.nodes.length === 1) && pseudo.nodes.every(argument => {
-    const tokens: number[] = [];
-    tokenize(argument.toString(), type => {
-      if (type !== tokenTypes.WhiteSpace && type !== tokenTypes.Comment) tokens.push(type);
-    });
-    return tokens.length === 1 && (tokens[0] === tokenTypes.Ident || (language && tokens[0] === tokenTypes.String));
+    const tokens = cssTokens(argument.toString()).filter(t => t.type !== cssToken.WhiteSpace && t.type !== cssToken.Comment);
+    return tokens.length === 1 && (tokens[0]!.type === cssToken.Ident || (language && tokens[0]!.type === cssToken.String));
   });
 }
 

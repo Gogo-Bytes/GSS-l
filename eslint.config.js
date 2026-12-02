@@ -8,6 +8,12 @@ export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {
+    files: ['compiler/src/**/*.ts'],
+    ignores: ['compiler/src/domain/css-syntax.ts', '**/*.d.ts'],
+    rules: { 'no-restricted-imports': ['error', { paths: ['css-tree/utils', 'css-tree/tokenizer', 'css-tree', '@csstools/css-tokenizer',
+      'postcss-value-parser'].map(name => ({ name, message: 'Use the Compiler CSS syntax reader in domain/css-syntax.ts.' })) }] }
+  },
+  {
     files: ['**/*.ts'],
     rules: {
       '@typescript-eslint/consistent-type-imports': 'error'

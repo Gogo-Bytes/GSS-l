@@ -261,6 +261,14 @@ Chromium 145 中，页面始终没有 `.layout` 节点。同一目标在属性�
 
 此切片只将 scope 输出从 `module-contribution.ts` 提取为内部模块，尚未统一不同关系 planner 的证明，也不提供新的框架适配接口。后续 selector 节点迁移及验证见 [当前计划](NEXT-STAGE.md)。
 
+### CSS 转义、声明来源与静态 URL
+
+[CSS 词法入口](../compiler/src/domain/css-syntax.ts)区分标识符的原文、解码值和原文中的 UTF-16 半开区间。`--Tone\ ` 和 `--Tone\20` 写同一个带末尾空格的变量，都不等于 `--Tone`。即使 PostCSS 把转义空格放进冒号前的 `raws.between`，也要读完整 token；不能靠拼接 `.prop` 和 `.value` 猜。普通声明、关键帧、宿主转换产物和绑定资源通过[同一个适配器](../compiler/src/infrastructure/postcss-declaration.ts)读取。`--Line:slot\ /**/` 的注释会改变 `var(--Line)` 的结果，不能因同一帧还引用 SVG 就丢掉注释、错误合并两个注册。
+
+**只绑定合法的静态 CSS URL。** `u\72l(./a.svg)`、`url("./a b.svg")` 和 `im\61ge-set("./a.svg" 1x)` 都有可绑定的引用；`url(./a b.svg)` 是 bad-url，`content:"url(x)"` 和 `type("image/svg+xml")` 中的字符串也不是资产。不从函数名中间查找 `url`。发现、绑定和宿主转换前后的资产保全比较共用这些区间，仅替换被绑定的引用。没有匹配项却显式传入 `assetReferences` 时仍报 `GSS1501` 并保留上一版；没有绑定时不因 bad-url 新增诊断，也不把浏览器忽略的写法修成图片。宿主无法保留声明形态时的 `GSS1101` 是另一项检查。
+
+CSSTree 定位外层 token、读取标识符和字符串，并为新生成的 CSS 名字和字符串分别编码；仅在已定位的 URL 位置用 CSSTools 的 URL 词法规则。这样保留了浏览器接受的含不换行空格的名字，也能区分转义的 `url` 和 bad-url。选择器结构仍归 selector parser；词法识别不授权新增 atom、拆值、改变 strict 或回退。解码的资产引用不是部署 URL、文件路径或 JSON 身份键，这些层各自负责自己的编码。
+
 ### 全局资源规划的职责边界
 
 后续身份核对（2026-10-31）：通用 readable-name 编码和 opaque asset identity 都保留原 Unicode 序列，不进行 NFC 归一化；资源仍保留既有 ASCII 转义的 typed-parts 序列化格式。已修正 `asset-values.ts` 中声称通用编码器会归一化的过时注释，没有删除转义或改变 class／资源身份。`readable-name` 和 `stylesheet-assets` 的既有 Unicode 区分回归包含在 `9216360` 的完整 verify 中；本次仅注释／文档修正，无新运行行为。
@@ -287,7 +295,7 @@ Chromium 145 中，页面始终没有 `.layout` 节点。同一目标在属性�
 
 [selector-rendering.ts](../compiler/src/application/selector-rendering.ts) 根据已规划的关系渲染组合符、属性条件、状态后缀和原生 selector 片段，并在原生片段引用局部 class 时通过 scope 树登记对应 marker。调用者仍决定何时需要 source／target／subject／observed marker、关系语义和 specificity；该模块不作 DOM 匹配或规划排序。
 
-选择器中的名字和值在解析后保留各自的含义。把解码后的属性名或 `:has()` 标签名写回选择器时，统一用 CSS 标识符序列化（`css-tree/utils` 的 `ident.encode`）；属性值交给属性节点的字符串序列化。已有完整 selector 片段按语法树处理。属性条件的身份使用同一个标识符编码；等值条件随后追加分隔符 `=` 和原始值，存在条件不追加。因此 `[data\=x="y"]` 与 `[data="x=y"]` 可区分，而 `data\=x` 与 `data\3d x` 这两种写法能复用。普通属性名沿用既有编码。新增标识符场景应在从名字写回 CSS 的边界使用同一序列化规则。
+选择器中的名字和值在解析后保留各自的含义。把解码后的属性名或 `:has()` 标签名写回选择器时，统一用 CSS 词法入口的 `serializeIdentifier`；属性值交给属性节点的字符串序列化。已有完整 selector 片段按语法树处理。属性条件的身份使用同一个标识符编码；等值条件随后追加分隔符 `=` 和原始值，存在条件不追加。因此 `[data\=x="y"]` 与 `[data="x=y"]` 可区分，而 `data\=x` 与 `data\3d x` 这两种写法能复用。普通属性名沿用既有编码。新增标识符场景应在从名字写回 CSS 的边界使用同一序列化规则。
 
 例如 `:global(.outside)` 内的 class 保持全局语义，不能登记为局部 scope；嵌套的功能性 pseudo 内局部 class 则需要改写并登记，否则 selector 会引用不可触发的 marker。属性值继续通过 selector parser 序列化，转义和引号不能靠字符串拼接替代。`:has()` 的 native specificity 与分支 witness 仍由现有调用路径决定，组合符空白、state `self` 和原始顺序保持现状；整模块 preserved 的 selector 改写在一次语法树遍历中同时生成 marker 和登记 scope。顶层 class 沿 ownership 路径前进，函数伪类内部的 class 引用模块根 scope，包括 `:nth-child(… of .b)` 和 `:has(.b.c)`。例如后一条必须同时导出 b 和 c，调用者才能通过 scope 触发匹配。显式 `:global()` 仍遵循既有 fallback 准入。本次仅移动共用渲染逻辑，不更改语法准入、marker 身份、fallback 或 atom 顺序；各关系 planner 的统一模型仍未完成。验证见 [当前计划](NEXT-STAGE.md)。
 
