@@ -8,6 +8,16 @@ GSS 以 CSS 为输入，生成可组合的 scope 引用、原子 CSS 与必要�
 
 **2026-11-14 owner 决定：跨文件 GSS 样式组合不是目标作者用法。** 负责人认为 GSS 用户没有必要在同一个节点组合不同 `.gss` 文件的样式，因此不定义这种组合的覆盖优先级，不增加跨模块排序协议或配置。[#36](https://github.com/Gogo-Bytes/GSS-l/issues/36) 按不计划实施结束；该边界不是待修复缺陷或暂缓优化，不再主动提出、实验或列入待办，除非 owner 主动明确改变决定。保留当前可证明组合的非阻塞 `GSS2107` 警告，不移除 class、不新增拒绝。此决定不限制不同组件使用各自的 `.gss` 文件，也不改变同模块组合、跨模块 atom 复用及其正确性要求。
 
+<a id="authored-animation-names"></a>
+
+### 动画名保留原名，原子化的是 class 上的声明
+
+**负责人已决定，尚未实施。** `@keyframes fade { to { opacity: .4 } }` 是一份 CSS 资源，`to` 里的声明不拆成 class。若 `.card` 和 `.badge` 都写 `animation: fade 1s`，在满足既有复用条件时可以共享一个原子类。定义仍叫 `fade`，`animation` 和 `animation-name` 仍引用 `fade`；复用声明不需要给动画名加模块前缀或哈希。
+
+按此设计，两份定义都叫 `fade`，不会因为写在不同 `.gss` 文件里就成为两个名字。两个组件需要不同的动画时，作者应使用不同的名字，例如 `card-fade` 和 `badge-fade`。这条边界只涉及动画名，不改变 class 的生成与复用规则。
+
+当前 Compiler（`34b4174`）仍按[旧设计](https://github.com/Gogo-Bytes/GSS-l/blob/27105a7b7050d4480096473d2cb1f725b8bac6db/docs/adr/0024-support-module-local-keyframes.md)给模块内定义的关键帧改名，并重写静态引用。模块私有动画名不再作为功能扩展。在实现改为保留原名前，用户文档须区分这项决定与实际输出。
+
 ## 核心工作流：当前实现
 
 1. **宿主与 Adapter**：宿主集成调用 Adapter 判断源码、发现 `.gss` import；宿主解析路径、读取源码和资源并编译依赖，再提供 scope schema。React Adapter 对可证明的引用做有限 lowering，返回代码、map 和诊断；动态／未知路径、alias 与跨文件能力有既定边界。
@@ -277,7 +287,7 @@ CSSTree 定位外层 token、读取标识符和字符串，并为新生成的 CS
 
 规则、preserved 块和 keyframes 共用结构行渲染。嵌套条件与级联层的缩进只作用于生成的结构行，声明值中的续行及原始空白属于 CSS 内容，须原样保留。
 
-[resource-planning.ts](../compiler/src/application/resource-planning.ts) 负责 keyframes 引用歧义检查与名称重写，以及 `@property`、`@font-face`、`@keyframes` 的资源身份、CSS、兼容性转换、asset 绑定和来源位置规划。贡献准备仍决定处理顺序、诊断与 preserved 路径；[compiler-session.ts](../compiler/src/application/compiler-session.ts) 仍在提交前调用资源冲突检查，失败保留已有贡献。快照汇总只消费已提交的规划结果，不重新解释资源语义。
+[resource-planning.ts](../compiler/src/application/resource-planning.ts) 当前仍按旧设计检查 keyframes 引用歧义并重写名称（见[动画命名决定](#authored-animation-names)），同时负责 `@property`、`@font-face`、`@keyframes` 的资源身份、CSS、兼容性转换、asset 绑定和来源位置规划。贡献准备仍决定处理顺序、诊断与 preserved 路径；[compiler-session.ts](../compiler/src/application/compiler-session.ts) 仍在提交前调用资源冲突检查，失败保留已有贡献。快照汇总只消费已提交的规划结果，不重新解释资源语义。
 
 字体选择签名使用 `font-family`、`font-style`、`font-weight`、`font-stretch` 和 `unicode-range`。同一规则中重复书写有效描述符时，最后一次取值决定签名。例如先写字重 700、再写 400，该字体可以与独立的 700 字体共存。输出 CSS 和资源定义身份保留完整的描述符序列，同签名不同定义仍触发冲突诊断。此处理沿用现有值准入范围。
 
@@ -291,7 +301,7 @@ CSSTree 定位外层 token、读取标识符和字符串，并为新生成的 CS
 
 动画引用按 CSS token 的语法角色处理。`animation-name` 和 `animation` 顶层的标识符与字符串按各自规则解码，以解码后的名字查找本模块的 keyframes；仅替换命中的 token。普通写法、引号写法和十六进制转义能指向同一个注册。外部名字和函数参数保留原文。shorthand 中与组件关键字或 timeline 标识符冲突的裸名字继续报已有的歧义诊断；引号明确表达动画名。注册端沿用原有的名字范围。
 
-身份和来源不能只按输出 CSS 简化：相同 `@font-face` 签名或 `@property` 名字可能对应不同定义，必须保留冲突检查；asset 的身份与最终 URL 分离，兼容转换不能丢失原资源引用；keyframes 同名但不同模块需要各自生成名称。animation shorthand 的关键字／timeline 名称歧义继续沿用现有拒绝行为，frame／descriptor 只有唯一名称时保留对应位置。重构不改变上述决策、顺序、marker、排序或 fallback。资源冲突检查已与资源规划位于同一内部模块，会话仍在提交前调用；资源准入及剩余贡献流程没有整体统一，验证范围见 [当前计划](NEXT-STAGE.md)。
+身份和来源不能只按输出 CSS 简化：相同 `@font-face` 签名或 `@property` 名字可能对应不同定义，必须保留冲突检查；asset 的身份与最终 URL 分离，兼容转换不能丢失原资源引用。当时的资源规划重构保留了 animation shorthand 的关键字／timeline 名称歧义诊断，frame／descriptor 只有唯一名称时保留对应位置；顺序、marker、排序和 fallback 不变。资源冲突检查已与资源规划位于同一内部模块，会话仍在提交前调用；资源准入及剩余贡献流程没有整体统一，验证范围见 [当前计划](NEXT-STAGE.md)。
 
 ### 关系 selector 与局部 marker 渲染边界
 

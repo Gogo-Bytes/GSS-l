@@ -38,6 +38,8 @@ Owner 再授权的 [诊断与错误定位只读核查](DIAGNOSTIC-LOCATION-REVIE
 
 ## 明确不做的能力
 
+不把模块私有动画名作为功能或优化项。后续文档与维护遵循[保留动画原名的决定](ARCHITECTURE-DIRECTION.md#authored-animation-names)，不再以补齐旧的关键帧改名逻辑为目标。
+
 React 不支持传递 scope 节点或跨文件推断节点。立项前先核对[静态路径的字符串契约](ARCHITECTURE-DIRECTION.md#react-引用与-typescript-契约)：父组件传类名字符串是支持的；要求子组件从这个字符串继续取子路径，不是缺陷或待办。
 
 负责人已明确否决 [#39](https://github.com/Gogo-Bytes/GSS-l/issues/39) 的逐文件 scope 精确类型、补全和拼写诊断。未知 scope 保持普通 JavaScript 行为，不新增 warning/error；这不是暂缓事项，不再列入排序、优化建议或实验队列。只有负责人主动明确改变决定才能恢复，长期契约见 [React 引用与 TypeScript 契约](ARCHITECTURE-DIRECTION.md#react-引用与-typescript-契约)。

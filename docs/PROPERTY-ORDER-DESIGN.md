@@ -53,6 +53,8 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 ## 开发／生产命名（2026-11-14 owner 决定）
 
+下述短名策略继续用于 GSS 生成的 class。关键帧短名属于当前实现，不是动画的目标契约；见[保留动画原名的决定](ARCHITECTURE-DIRECTION.md#authored-animation-names)。
+
 负责人调整 [#40](https://github.com/Gogo-Bytes/GSS-l/issues/40) 的目标：生产环境默认采用 hash 短名称，以空间优化为目标，不在名称中保留可读语义或模块定位信息。开发环境采用负责人随后确认的“属性和值 + 短区分码”形式，例如 `g-color-red-k3p`（仅示意，不代表摘要长度）。可读部分表达声明，不承担身份唯一性或来源定位；复杂值的标签裁剪与编码由命名实现处理。这不引入 Tailwind 作者语法、预设样式体系或依赖。业务源码继续使用现有 scope 引用。
 
 名称不再承担样式来源定位。优先复用已有 CSS source map 和 manifest origins：前者表示一个稳定主来源，后者记录共享 atom 的全部来源；具体开发查询入口尚未决定，不预设 DevTools 插件或新增公开接口。生产 class 不为调试增加字符或要求随运行产物携带来源表；现有 source map 交付仍服从宿主设置，不因短名方向擅自改变。
