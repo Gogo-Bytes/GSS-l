@@ -70,7 +70,7 @@ export const compilerCases: readonly Case[] = [
     '@property --playground-tone { syntax: "<color>"; inherits: true; initial-value: red; } .demo { --playground-tone: blue; color: var(--playground-tone); }'),
   atomic('font-face', 'resources', 'Global font descriptor/source order (compile only, not font rendering)',
     '@font-face { font-family: "Playground"; src: local("Arial"), url(data:font/woff2;base64,AA==) format("woff2"); font-weight: 400; } .demo { font-family: "Playground"; }'),
-  atomic('keyframes', 'resources', 'Module-local definitions and static shorthand/longhand references',
+  atomic('keyframes', 'resources', 'Authored keyframe names in shorthand and longhand declarations',
     '@keyframes pulse { from { opacity: 0; } to { opacity: 1; } } .demo { animation: pulse 2s linear; } .other { animation-name: pulse; }'),
   {
     ...atomic('conditional-keyframes', 'Compiler configuration', 'Disjoint registered width keyframes — not a Vite registration API',
@@ -95,8 +95,8 @@ export const compilerCases: readonly Case[] = [
     source: '.demo { margin-left: 1px; margin-inline-start: 2px; }', expected: 'atomic' },
   { id: 'multiple-runtime-witnesses', family: 'runtime relations', title: 'Multiple native runtime relations pass through markers',
     source: '.a + .b .c > .d { color: red; }', expected: 'atomic' },
-  { id: 'keyword-shorthand', family: 'safety boundaries', title: 'Ambiguous keyword-like animation shorthand rejects',
-    source: '@keyframes ease { from { opacity: 0; } to { opacity: 1; } } .demo { animation: ease 2s; }', expected: 'rejected' }
+  atomic('keyword-shorthand', 'resources', 'A timing keyword is not a reference to the same-named keyframes',
+    '@keyframes ease { from { opacity: 0; } to { opacity: 1; } } .demo { animation: ease 2s; }')
 ];
 
 export function compilePlaygroundCases() {

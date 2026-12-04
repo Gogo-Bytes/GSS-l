@@ -3,19 +3,13 @@ import type { AnimationExpectation } from './keyframes-fixtures.js';
 
 type Fixture = CompiledReferenceFixture;
 
-/** Probe names are transport alignment only; all effect expectations are fixture literals. */
-export function animationProbeNames(doc: Document, fixture: Fixture): Map<string, string> {
-  const names = new Map<string, string>();
+export function checkAnimationProbeNames(doc: Document, fixture: Fixture): void {
   for (const { moduleId, symbol, probe } of fixture.animationSymbols ?? []) {
     const element = doc.getElementById(probe);
     if (!element) throw new Error(`Missing animation probe: ${probe}`);
     const name = doc.defaultView!.getComputedStyle(element).animationName;
-    if (!name || name === 'none' || name.includes(',') || [...names.values()].includes(name)) {
-      throw new Error(`Missing or non-distinct Module animation probe: ${moduleId}/${symbol}`);
-    }
-    names.set(`${moduleId}/${symbol}`, name);
+    if (name !== symbol) throw new Error(`${moduleId}/${probe}: expected animation-name ${symbol}, got ${name}`);
   }
-  return names;
 }
 
 export function removeKeyframeDefinition(style: HTMLStyleElement, name: string): void {
@@ -30,9 +24,8 @@ export function removeKeyframeDefinition(style: HTMLStyleElement, name: string):
 }
 
 export async function animationMetadata(
-  element: HTMLElement, expected: AnimationExpectation, probeName: string | undefined, label: string
+  element: HTMLElement, expected: AnimationExpectation, label: string
 ): Promise<readonly { property: string; value: string; expected: string }[]> {
-  if (!probeName) throw new Error(`Missing symbol probe for ${label}`);
   const win = element.ownerDocument.defaultView as Window & typeof globalThis;
   const computedName = win.getComputedStyle(element).animationName;
   const animations = element.getAnimations();
@@ -51,7 +44,7 @@ export async function animationMetadata(
     easing: frame.easing,
     properties: Object.fromEntries(Object.entries(frame).filter(([key]) => !['offset', 'computedOffset', 'easing', 'composite'].includes(key)).sort(([a], [b]) => a.localeCompare(b)))
   }));
-  const association = computedName === probeName && animation?.animationName === probeName && effect?.target === element;
+  const association = computedName === expected.symbol && animation?.animationName === expected.symbol && effect?.target === element;
   const reading = (property: string, value: unknown, literal: unknown) => ({
     property: `animation:${property}`, value: JSON.stringify(value ?? 'missing'), expected: JSON.stringify(literal)
   });

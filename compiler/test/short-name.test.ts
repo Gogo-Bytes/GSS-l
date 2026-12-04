@@ -47,12 +47,39 @@ it.each([false, true])('rejects known external class collisions in either insert
   expect(session.finalize()).toEqual(previous);
 });
 
-it('does not reserve names from rejected preparation and separates generated roles', () => {
+it.each(['development', 'production'] as const)('shares a class referring to the authored animation name in %s', namingMode => {
+  const session = createGssCompilerSession({ projectRoot: '/project', namingMode });
+  const a = session.replaceStylesheet({ id: '/project/a.gss', source: '@keyframes fade{to{opacity:.4}}.a{animation:fade 1s}' });
+  const b = session.replaceStylesheet({ id: '/project/b.gss', source: '.b{animation:fade 1s}' });
+  expect(a.module?.compilationMode).toBe('atomic');
+  expect(b.module?.compilationMode).toBe('atomic');
+  const { css, manifest } = session.finalize();
+  expect(manifest.resources).toMatchObject([{ kind: 'keyframes', name: 'fade', sources: ['a.gss'] }]);
+  expect(css).toContain('@keyframes fade {');
+  expect(css).toContain('animation: fade 1s;');
+  expect(b.module!.scopeSchema.exports.b!.selfClassName).toBe(a.module!.scopeSchema.exports.a!.selfClassName);
+  expect(manifest.rules).toMatchObject([{ property: 'animation', value: 'fade 1s', sources: ['a.gss', 'b.gss'] }]);
+});
+
+it.each([String.raw`animat\69on:fade 1s`, String.raw`animation-n\61me:fade`])('keeps the same resource name in preserved %s', declaration => {
+  const id = '/project/card.gss', source = `@keyframes fade{to{opacity:.4}}.card{${declaration}}`;
+  const session = createGssCompilerSession({ projectRoot: '/project' });
+  expect(session.replaceStylesheet({ id, source }).module?.compilationMode).toBe('preserved');
+  const { css } = session.finalize();
+  expect(css).toContain('@keyframes fade {');
+  expect(css).toContain(declaration.replace(':', ': ') + ';');
+  const strict = createGssCompilerSession({ projectRoot: '/project', atomizationFallback: 'error' });
+  expect(strict.replaceStylesheet({ id, source })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
+});
+
+it('does not put animation names in the generated class namespace', () => {
   const session = createCompilerSession({ projectRoot: '/project' }, { parseStylesheet },
     () => createDefaultNameAllocator('production', () => 'AAAAAAAA'));
   expect(session.replaceStylesheet({ id: '/project/a.gss',
-    source: '@keyframes spin { to { opacity: 0; } } .a { animation-name: spin; }' }).committed).toBe(false);
-  expect(session.replaceStylesheet({ id: '/project/b.gss', source: '.b { color: blue; }' }).committed).toBe(true);
+    source: '@keyframes gAAAAAAAA { to { opacity: 0; } } .a { animation-name: gAAAAAAAA; }' }).committed).toBe(true);
+  const { css } = session.finalize();
+  expect(css).toContain('@keyframes gAAAAAAAA {');
+  expect(css).toContain('.gAAAAAAAA {\n  animation-name: gAAAAAAAA;');
 });
 
 it('keeps dependent identities, rule order and names deterministic across modes, roots and module traversal', () => {
@@ -73,5 +100,5 @@ it('keeps dependent identities, rule order and names deterministic across modes,
     .toEqual(prod.manifest.rules.map(rule => rule.className.slice(1)));
   expect(dev.manifest.rules.map(({ property, important, origins }) => ({ property, important, origins })))
     .toEqual(prod.manifest.rules.map(({ property, important, origins }) => ({ property, important, origins })));
-  expect(prod.manifest.resources.every(({ name }) => /^g[\w-]{8}$/.test(name))).toBe(true);
+  expect(prod.manifest.resources.map(({ name }) => name)).toEqual(['spin']);
 });

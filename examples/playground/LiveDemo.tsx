@@ -31,7 +31,7 @@ const scenes = [
   { id: 'resources', label: '资源与懒加载', title: 'CSS 之外的资源，也有交付路径',
     description: '看一个真实 SVG、一段变量继承，再按需加载一个 React 组件。',
     expected: 'SVG 正常显示，继承文字为蓝色。加载后出现紫底卡片，仍共用中央 CSS。',
-    concept: '本地 Asset、@property、Module-local keyframes 与 production lazy census。动画固定暂停在起点，不展示播放进度。', file: 'Resources.gss', source: resourceSource },
+    concept: '本地 Asset、@property、保留原名的关键帧与 production lazy census。动画固定暂停在起点，不展示播放进度。', file: 'Resources.gss', source: resourceSource },
   { id: 'implicit', label: 'JSX 引用', title: '在 JSX 中使用静态 scope 引用',
     description: '切换分支，观察直接引用、局部 alias 和解构引用的效果。',
     expected: '主标题从红色变为绿色；解构引用继续保留自己的红色样式。',

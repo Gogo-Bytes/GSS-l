@@ -70,6 +70,26 @@ async function checkWholeCustomPropertyName(page) {
   }
 }
 
+async function checkAuthoredAnimationNames(page) {
+  for (const [declaration, name] of [
+    [String.raw`animat\69on:fade 1s -2s both paused`, 'fade'],
+    [String.raw`animation-n\61me:fade;animation-duration:1s;animation-delay:-2s;animation-fill-mode:both;animation-play-state:paused`, 'fade'],
+    ['animation:1s linear', 'linear']
+  ]) {
+    const source = `@keyframes ${name}{to{opacity:.4}}.card{${declaration}}`;
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const result = session.replaceStylesheet({ id: '/project/Card.gss', source });
+    assert.equal(result.committed, true);
+    await page.setContent(`<style>${session.finalize().css}</style><i></i>`);
+    const card = page.locator('i');
+    for (const on of [true, false, true]) {
+      await card.evaluate((el, cls) => { el.className = cls; }, on ? result.module.scopeSchema.exports.card.selfClassName : '');
+      const actual = await card.evaluate(el => [getComputedStyle(el).opacity, el.getAnimations().map(a => a.animationName)]);
+      assert.deepEqual(actual, on && name === 'fade' ? ['0.4', ['fade']] : ['1', []], source);
+    }
+  }
+}
+
 async function checkKeyframeCustomPropertyNames(page) {
   const upper = String.raw`\--Tone:.4`, lower = '--tone:.2';
   const animation = '.card{animation:fade 1s -2s both paused;opacity:var(--Tone,.8)}';
@@ -78,14 +98,15 @@ async function checkKeyframeCustomPropertyNames(page) {
     const session = createGssCompilerSession({ projectRoot: '/p', ...(target && { compatibilityTargetStages: [{ chrome: '120' }] }) });
     const result = session.replaceStylesheet({ id: '/p/Card.gss', source });
     assert.deepEqual(result.diagnostics, []);
-    await page.setContent(`<style>${source}${session.finalize().css}</style><i class="card"></i>` +
-      `<i class="${result.module.scopeSchema.exports.card.selfClassName}"></i><i></i>`);
-    const actual = await page.locator('i').evaluateAll(nodes => nodes.map(el => {
-      const s = getComputedStyle(el);
-      return [s.getPropertyValue('--Tone').trim(), s.getPropertyValue('--tone').trim(), s.opacity];
-    }));
-    const expected = ['.4', writes === upper ? '' : '.2', '0.4'];
-    assert.deepEqual(actual, [expected, expected, ['', '', '1']], source);
+    // Each stylesheet must supply its own fade definition, not borrow the other one's.
+    for (const [css, cls] of [[source, 'card'], [session.finalize().css, result.module.scopeSchema.exports.card.selfClassName]]) {
+      await page.setContent(`<style>${css}</style><i class="${cls}"></i><i></i>`);
+      const actual = await page.locator('i').evaluateAll(nodes => nodes.map(el => {
+        const s = getComputedStyle(el);
+        return [s.getPropertyValue('--Tone').trim(), s.getPropertyValue('--tone').trim(), s.opacity];
+      }));
+      assert.deepEqual(actual, [['.4', writes === upper ? '' : '.2', '0.4'], ['', '', '1']], source);
+    }
   }
 }
 
@@ -196,6 +217,7 @@ export async function checkDeclarationFallback(browser) {
   try {
     await checkWholeCustomPropertyName(page);
     await checkKeyframeCustomPropertyNames(page);
+    await checkAuthoredAnimationNames(page);
     await checkEscapedLeadingDash(page);
     await checkCustomPropertyNames(page);
     await checkMixedCustomPropertySlots(page);

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { assetOccurrences, indexDeclarationSource, rewriteCssWords, serializeIdentifier, serializeString, wholeIdentifier } from '../src/domain/css-syntax.js';
+import { assetOccurrences, indexDeclarationSource, serializeIdentifier, serializeString, wholeIdentifier } from '../src/domain/css-syntax.js';
 
 it('separates identifier spelling, CSS input scalars and UTF-16 coordinates', () => {
   const raw = '\ufeff😀\u00a0' + String.raw`\000041 b` + '\0\ud800';
@@ -7,9 +7,8 @@ it('separates identifier spelling, CSS input scalars and UTF-16 coordinates', ()
   expect(wholeIdentifier('two words')).toBeUndefined();
   const name = '23=👋 x';
   expect(wholeIdentifier(serializeIdentifier(name))?.value).toBe(name);
-  const text = String.raw`"a\000020 b" ["leave"] var(--x, "leave")`, value = 'a"\\\r\nb\u007f';
-  expect(rewriteCssWords(text, word => word.quoted && word.value === 'a b' ? value : 'wrong'))
-    .toBe(`${serializeString(value)} ["leave"] var(--x, "leave")`);
+  const url = 'a"\\\r\nb\u007f';
+  expect(assetOccurrences(`url(${serializeString(url)})`).map(asset => asset.url)).toEqual([url]);
 });
 
 it('returns original URL spans even when an escaped url path contains a comment opener', () => {

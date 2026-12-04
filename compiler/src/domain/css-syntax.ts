@@ -135,25 +135,6 @@ export function declarationValue(original: string | undefined, normalized: strin
   return parsed;
 }
 
-type CssWord = { value: string; quoted: boolean };
-/** Replace only top-level identifier/string tokens; keep other text and the original quote style. */
-export function rewriteCssWords(text: string, replace: (word: CssWord) => string | undefined) {
-  const { tokens, after } = componentList(text);
-  let output = '', offset = 0;
-  for (let i = 0; i < tokens.length;) {
-    const t = tokens[i]!;
-    i = after.get(i) ?? i + 1;
-    if (t.type !== T.String && t.type !== T.Ident) continue;
-    const raw = text.slice(t.start, t.end), quoted = t.type === T.String;
-    const value = (quoted ? string : ident).decode(scalars(raw));
-    const next = replace({ value, quoted });
-    if (next === undefined) continue;
-    output += text.slice(offset, t.start) + (quoted ? serializeString(next, raw[0] === "'") : serializeIdentifier(next));
-    offset = t.end;
-  }
-  return offset ? output + text.slice(offset) : text;
-}
-
 function staticUrl(text: string): string | undefined {
   let invalid = false;
   const tokens = tokenizeUrl({ css: text }, { onParseError() { invalid = true; } })

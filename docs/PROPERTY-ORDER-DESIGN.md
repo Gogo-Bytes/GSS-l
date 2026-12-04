@@ -53,7 +53,7 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 ## 开发／生产命名（2026-11-14 owner 决定）
 
-下述短名策略继续用于 GSS 生成的 class。关键帧短名属于当前实现，不是动画的目标契约；见[保留动画原名的决定](ARCHITECTURE-DIRECTION.md#authored-animation-names)。
+下述短名策略只用于 GSS 生成的 class；[`@keyframes` 及其引用保留作者名](ARCHITECTURE-DIRECTION.md#authored-animation-names)。
 
 负责人调整 [#40](https://github.com/Gogo-Bytes/GSS-l/issues/40) 的目标：生产环境默认采用 hash 短名称，以空间优化为目标，不在名称中保留可读语义或模块定位信息。开发环境采用负责人随后确认的“属性和值 + 短区分码”形式，例如 `g-color-red-k3p`（仅示意，不代表摘要长度）。可读部分表达声明，不承担身份唯一性或来源定位；复杂值的标签裁剪与编码由命名实现处理。这不引入 Tailwind 作者语法、预设样式体系或依赖。业务源码继续使用现有 scope 引用。
 
@@ -123,10 +123,10 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 ### 短名实现与验证
 
 - 独立 Compiler 使用 `namingMode: 'development' | 'production'`，默认 development。Vite 按 serve/build，webpack／Rspack 按 development／其他 mode 自动选择；Rsbuild 沿用 Rspack。SSR 与客户端必须使用相同命名模式，不能用开发 `ssrLoadModule` 生成的 HTML 搭配生产 CSS。
-- 生产名为 `g` 加 SHA-256 前六字节的 base64url，共九字符。开发 atom 为 `g-<property>-<value>-<digest>`；每段标签把非字母数字连字符替换为连字符并截到 32 字符。marker 使用 scope/subject/observed/target/context 标签，关键帧使用 keyframes 标签。标签不承担唯一性，source map／manifest origins 仍承担定位。
-- 既有无损长名编码保留为内部规范身份和稳定排序尾键，不再直接输出。引用的局部 marker／关键帧先还原完整身份再摘要，避免模式影响下游身份。scope class 列表和最终规则尾键按规范身份排序，绝不按 hash 排序；原排序、复用和 selector 强度不变。
+- 生产名为 `g` 加 SHA-256 前六字节的 base64url，共九字符。开发 atom 为 `g-<property>-<value>-<digest>`；每段标签把非字母数字连字符替换为连字符并截到 32 字符。marker 使用 scope/subject/observed/target/context 标签。标签不承担唯一性，source map／manifest origins 仍承担定位。
+- 既有无损长名编码保留为内部规范身份和稳定排序尾键，不再直接输出。引用的局部 marker 先还原完整身份再摘要，避免模式影响下游身份。scope class 列表和最终规则尾键按规范身份排序，绝不按 hash 排序；原排序、复用和 selector 强度不变。
 - 每次候选贡献使用独立名称登记表。session 用完整身份及 owner 集合核对所有已提交模块，包含待替换旧版本，防止开发更新时新旧身份占用同名。同身份共享允许；不同身份报 `GSS1402`，失败不更新 generation、schema 或 CSS，也不保留候选占用。成功替换／invalidate 释放不再使用的名字。
-- 检测包括各生成角色、GSS 源码中已知 `:global()` class 及非局部动画引用。不声称扫描其他普通 CSS、运行时 class 或独立构建的产物；这些不在同一会话的完整集合中。不会为了避碰撞自动延长或重编号。
+- 检测包括各类生成的 class 和 GSS 源码中已知的 `:global()` class；动画名不占用 class 名称。不声称扫描其他普通 CSS、运行时 class 或独立构建的产物；这些不在同一会话的完整集合中。不会为了避碰撞自动延长或重编号。
 - 新回归直接检查九字符名称、SHA-256 向量、完整身份碰撞注入、跨模块共享和回收、失败回滚、不同模式依赖身份、模块遍历和机器路径一致性。旧语义断言通过测试专用身份视图读取真实短名对应的规范身份，未修改历史排序 oracle；source map 位置测试仍直接使用公共短名输出。
 
 本次 `corepack pnpm verify`（lint/build/2671 tests/typecheck）通过；默认 Chromium 浏览器脚本通过 128 fixtures、1289 comparisons、38 controls，以及 Vite host、生产 SSG hydration、多页 lazy/hydration/state 控制。保留早期失败和超时记录，最终证据在 `artifacts/issue-40-naming/browser-fourth.json`、`verify-final.log`。另外 `corepack pnpm vite-template:check` 的外部 tarball 消费、开发更新／失败恢复／scope 形状及生产检查通过，证据 `artifacts/vite-template/2026-11-16T03-24-38.432Z/`；复用该 consumer 运行 `handoff-retirement.mjs`，真实 React HMR 的改名交接／回收及迟到请求验证通过，证据 `artifacts/issue-33-handoff/2026-11-16T03-25-15.933Z/`。未运行 Firefox Article、其他浏览器、独立评审或耗时 profiling。
@@ -149,7 +149,7 @@ Node 22.22.3、zlib 1.3.1-e00f703、Brotli 1.1.0；gzip level 9、Brotli quality
 - `ParsedDeclaration` 保留末条声明，`fallbacks` 保留此前候选的属性拼写、值及来源。同拼写的候选在准入前分组；自定义属性的不同等价拼写只在普通 atomic 发射时合并，且必须在作者的同一规则内相邻、importance 相同。即使中间的声明在优化时被丢弃，也不因此变成相邻。组内复用已检查的物理声明及各自来源，不用末条拼写替代前面的候选。
 - 原子身份、连续桶复用、跨模块汇总及 hash 包含有序完整候选、各候选的 typed Asset 身份和既有 layer／condition／state／rank／orderSlot 等条件。`block → flex`、`inline → flex`、`flex → block` 和单条 `flex` 不得误合并；来源位置不参与身份。
 - 整组参与既有 effect／排序规则，不比较候选值的浏览器支持度。含回退组的 shorthand 及其重叠族不进入安全展开，以免只展开末条或改变组与 longhand 的相对效果。已批准的静态负 px padding 过滤逐候选执行，保留有效候选并更新其来源；不扩大无效值判断范围。一般无效 CSS、跨规则竞争及其他既定边界仍沿用原契约。
-- compatibility 分别处理每条候选，再按原序连接物理声明；既有属性变化／无法安全转换的 fallback 与拒绝边界不变。未知属性触发的整模块保留路径也输出完整候选。资源绑定、局部关键帧改名覆盖全部候选，不只处理末条。
+- compatibility 分别处理每条候选，再按原序连接物理声明；既有属性变化／无法安全转换的 fallback 与拒绝边界不变。未知属性触发的整模块保留路径也输出完整候选。资源绑定覆盖全部候选，不只处理末条。
 - CSS source map 为每条输出声明使用各自原始偏移；共享组仍选确定的主来源，manifest origins 的范围覆盖整组。manifest `value` 为末条，新增可选 `fallbackValues` 表达此前候选，顺序与源码一致。Vite 的有界纯 atom 改名交接不把回退组当作单值 atom；一般更新链路不变。
 
 首版仅支持相邻重复、不新增 CSS 值合法性／支持度求值器、不扩展资源 descriptor 的语法，也不改变选择器准入、ownership 或逻辑／物理优先级。`color: red; color: var(--missing)` 的计算时失效不等于解析时回退，必须仍交给浏览器处理。

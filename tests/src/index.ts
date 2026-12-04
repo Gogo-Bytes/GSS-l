@@ -52,7 +52,7 @@ export function compileGssReference(
     const images = new Map<postcss.Declaration, string>();
     const selectors = new Map<postcss.Rule, selectorParser.Root>();
     const rules: postcss.Rule[] = [];
-    const keyframes = new Map<string, postcss.AtRule>();
+    const keyframes = new Set<string>();
     const validate = (container: postcss.Root | postcss.AtRule, inLayer = false, inCondition = false): boolean => {
       for (const node of container.nodes ?? []) {
         if (node.type === 'comment') continue;
@@ -60,7 +60,7 @@ export function compileGssReference(
         if (node.type !== 'atrule' || !node.nodes) return false;
         if (node.name === 'keyframes') {
           if (inLayer || inCondition || keyframes.has(node.params) || !referenceKeyframes(node)) return false;
-          keyframes.set(node.params, node);
+          keyframes.add(node.params);
         } else if (node.name === 'layer') {
           if (inLayer || inCondition || !ordering.layers.includes(node.params) || !validate(node, true, false)) return false;
         } else {
@@ -90,10 +90,6 @@ export function compileGssReference(
           const value = referenceDeclarationValue(child);
           if (value === undefined || !referenceAnimationValue(child.prop, value)) {
             return failure(module.id, 'unsupported-reference-syntax', 'Reference animation longhands require one bounded static value.');
-          }
-          if (child.prop === 'animation-name' && keyframes.has(value)) {
-            child.value = `gss_ref_keyframes_${encode(logicalId)}__${encode(value)}`;
-            delete child.raws.value;
           }
         } else if (child.prop === 'background-image') {
           // PostCSS stores leading value comments after the colon in `between`.
@@ -125,7 +121,6 @@ export function compileGssReference(
       if (identity !== undefined) bound.push({ id: module.id, declaration, identity });
     }
     const exports: Record<string, ScopeNodeSchema> = Object.create(null);
-    for (const [name, definition] of keyframes) definition.params = `gss_ref_keyframes_${encode(logicalId)}__${encode(name)}`;
     for (const rule of rules) {
       const selector = selectors.get(rule)!;
       const mapNestedClasses = (nodes: readonly selectorParser.Node[], global = false): void => {

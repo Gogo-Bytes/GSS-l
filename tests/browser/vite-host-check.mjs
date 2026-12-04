@@ -66,7 +66,7 @@ export async function checkViteHostCompatibility(browser) {
       manifest.compiler.preservedRules?.[0]?.moduleId !== 'Fallback.gss' ||
       !manifest.compiler.resources?.[0]?.origins?.length ||
       !css.includes('display: -webkit-box;') || !css.includes('@property --tone') ||
-      !css.includes('@-webkit-keyframes') || !css.includes('@keyframes') ||
+      !css.includes('@-webkit-keyframes pulse {') || !css.includes('@keyframes pulse {') ||
       manifest.compiler.resources.filter((resource) => resource.kind === 'keyframes' &&
         resource.sources?.includes('Motion.gss')).length !== 1 ||
       !css.includes('flex-direction: column;') ||
@@ -141,7 +141,7 @@ export async function checkViteHostCompatibility(browser) {
     if (!baseline.readings.linked || !expected(baseline.readings.gss) || !expected(baseline.readings.native) ||
       !expected(baseline.readings.motion) || !expected(baseline.readings.nativeMotion) ||
       !expectedAnimation(baseline.readings.motion) || !expectedAnimation(baseline.readings.nativeMotion) ||
-      baseline.readings.motion.animationName === baseline.readings.nativeMotion.animationName ||
+      baseline.readings.motion.animationName !== 'pulse' || baseline.readings.nativeMotion.animationName !== 'native-pulse' ||
       !expectedFallback(baseline.readings.fallback) || !expectedFallback(baseline.readings.nativeFallback) ||
       baseline.pageErrors.length || !baseline.readings.gss.imageUrl.includes('/assets/') ||
       !baseline.readings.motion.imageUrl.includes('/assets/') ||

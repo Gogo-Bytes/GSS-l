@@ -38,7 +38,7 @@ Owner 再授权的 [诊断与错误定位只读核查](DIAGNOSTIC-LOCATION-REVIE
 
 ## 明确不做的能力
 
-不把模块私有动画名作为功能或优化项。后续文档与维护遵循[保留动画原名的决定](ARCHITECTURE-DIRECTION.md#authored-animation-names)，不再以补齐旧的关键帧改名逻辑为目标。
+[`@keyframes` 保留作者名](ARCHITECTURE-DIRECTION.md#authored-animation-names)。不提供模块私有动画名，也不为跨文件同名定义指定赢家。
 
 React 不支持传递 scope 节点或跨文件推断节点。立项前先核对[静态路径的字符串契约](ARCHITECTURE-DIRECTION.md#react-引用与-typescript-契约)：父组件传类名字符串是支持的；要求子组件从这个字符串继续取子路径，不是缺陷或待办。
 

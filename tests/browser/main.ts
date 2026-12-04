@@ -110,7 +110,7 @@ async function run() {
     assetDifferences.length === 2 && assetDifferences.every((difference) => difference.node === 'asset-a');
   const assetDetected = assetControlsUnchanged && assetDifferences.some((difference) =>
     difference.property === 'background-image:decoded-dimensions' && difference.reference === '3x2' && difference.atomic === '11x7');
-  const keyframesFixture = fixtures.find((fixture) => fixture.name === 'keyframes-module-isolation-forward')!;
+  const keyframesFixture = fixtures.find((fixture) => fixture.name === 'keyframes-distinct-names-forward')!;
   const keyframesReference = await readDocument(keyframesFixture, 'reference');
   const keyframesAtomic = await readDocument(keyframesFixture, 'atomic');
   const keyframesCorrupted = await readDocument(keyframesFixture, 'atomic', 'keyframes');

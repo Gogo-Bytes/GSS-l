@@ -50,14 +50,6 @@ export function createReadableScopeMarker(moduleId: string, path: readonly strin
   ].join('--');
 }
 
-export function createReadableKeyframesName(moduleId: string, authoredName: string): string {
-  return [
-    'gss-k',
-    `module_${encodeNamePart(moduleId)}`,
-    `name_${encodeNamePart(authoredName)}`
-  ].join('--');
-}
-
 export function createReadableAtomicName(identity: PureDeclarationIdentity): string {
   return [
     'gss-a',
@@ -268,16 +260,6 @@ export function decodeReadableScopeSourceMarker(name: string): ReadableScopeSour
     ...(layer !== undefined ? { layer } : {}),
     ...(condition !== undefined ? { condition } : {}) };
   return createReadableSourceMarker(moduleId, path, condition, layer) === name ? identity : undefined;
-}
-
-export function decodeReadableKeyframesName(name: string): { moduleId: string; authoredName: string } | undefined {
-  const parts = name.split('--');
-  if (parts.length !== 3 || parts[0] !== 'gss-k' || !parts[1]?.startsWith('module_') ||
-    !parts[2]?.startsWith('name_')) return undefined;
-  const moduleId = decodeReadableNamePart(parts[1].slice('module_'.length));
-  const authoredName = decodeReadableNamePart(parts[2].slice('name_'.length));
-  if (moduleId === undefined || authoredName === undefined) return undefined;
-  return createReadableKeyframesName(moduleId, authoredName) === name ? { moduleId, authoredName } : undefined;
 }
 
 const relationKinds = new Set<ContextualRelationIdentity['relations'][number]>(

@@ -1,10 +1,8 @@
 import { createHash } from 'node:crypto';
-import { rewriteCssWords } from '../domain/css-syntax.js';
 import {
   createReadableAtomicName,
   createReadableContextMarker,
   createReadableHasSubjectMarker,
-  createReadableKeyframesName,
   createReadableObservedMarker,
   createReadableScopeMarker,
   createReadableSourceMarker,
@@ -19,7 +17,6 @@ export type NameAllocatorPort = {
   readonly identities?: ReadonlyMap<string, string>;
   reserveExternalName(name: string): void;
   createScopeMarker(moduleId: string, path: readonly string[]): string;
-  createKeyframesName(moduleId: string, authoredName: string): string;
   createAtomicName(identity: PureDeclarationIdentity): string;
   createHasSubjectMarker(identity: ObservedRelationIdentity): string;
   createObservedMarker(identity: ObservedRelationIdentity): string;
@@ -49,7 +46,6 @@ export function createDefaultNameAllocator(
   if (mode !== 'development' && mode !== 'production') throw new TypeError('Invalid GSS namingMode.');
   const identities = new Map<string, string>();
   const allocated = new Map<string, string>();
-  const keyframes = new Map<string, string>();
   const allocate = (identity: string, readable: string) => {
     const existing = allocated.get(identity);
     if (existing !== undefined) return existing;
@@ -73,23 +69,10 @@ export function createDefaultNameAllocator(
     createScopeMarker: (moduleId, path) => allocate(createReadableScopeMarker(moduleId, path), 'scope'),
     createSourceMarker: (moduleId, path, condition, layer) =>
       allocate(createReadableSourceMarker(moduleId, path, condition, layer), 'scope'),
-    createKeyframesName(moduleId, authoredName) {
-      const identity = createReadableKeyframesName(moduleId, authoredName);
-      const name = allocate(identity, `keyframes-${label(authoredName)}`);
-      keyframes.set(name, identity);
-      return name;
-    },
     createAtomicName(identity) {
-      // Referenced names are presentation; identity and ordering use their full canonical keys.
-      const canonicalValue = (value: { value: string; assetValue?: true }) => {
-        if (value.assetValue || !/^(?:-webkit-)?animation(?:-name)?$/.test(identity.property) || !keyframes.size) return value;
-        return { value: rewriteCssWords(value.value, word => keyframes.get(word.value)) };
-      };
-      const value = canonicalValue(identity).value;
-      const canonical = createReadableAtomicName({ ...identity, value,
-        ...(identity.fallbackValues ? { fallbackValues: identity.fallbackValues.map(canonicalValue) } : {}),
+      const canonical = createReadableAtomicName({ ...identity,
         ...(identity.stateMarkers ? { stateMarkers: identity.stateMarkers.map(name => identities.get(name) ?? name) } : {}) });
-      return allocate(canonical, `${label(identity.property)}-${label(value)}`);
+      return allocate(canonical, `${label(identity.property)}-${label(identity.value)}`);
     },
     createHasSubjectMarker: identity => allocate(createReadableHasSubjectMarker(identity), 'subject'),
     createObservedMarker: identity => allocate(createReadableObservedMarker(identity), 'observed'),

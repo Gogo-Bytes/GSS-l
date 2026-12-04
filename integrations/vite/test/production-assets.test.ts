@@ -331,7 +331,7 @@ it('converges shared registration owners across watched replacement and clean bu
   expect(restored.css).toBe(shared.css);
 }, 30000);
 
-it('converges shared font owners and Module-local keyframes through watch resource removal and restoration', async () => {
+it('converges shared font and authored keyframe references through watch resource removal and restoration', async () => {
   const font = '@font-face { font-family: "Demo"; src: url(./demo.woff2) format("woff2"); }';
   const motion = (scope: string, frames: string, ownsFont: boolean) => `${ownsFont ? font : ''}
     @keyframes pulse { from { opacity: ${frames[0]}; } to { opacity: ${frames[1]}; } }
@@ -380,14 +380,11 @@ it('converges shared font owners and Module-local keyframes through watch resour
       resource.kind === 'keyframes') as { name: string; sources: string[] }[];
     expect(keyframes.map((resource) => resource.sources).sort())
       .toEqual(keyframeOwners.map((owner) => [owner]).sort());
-    expect(new Set(keyframes.map((resource) => resource.name)).size).toBe(keyframeOwners.length);
+    expect(keyframes.map(resource => resource.name)).toEqual(keyframeOwners.map(() => 'pulse'));
     const animations = manifest.compiler.rules.filter((rule: { property: string }) =>
       rule.property === 'animation-name') as { value: string; sources: string[] }[];
-    for (const resource of keyframes) {
-      expect(css).toContain(`@keyframes ${resource.name} {`);
-      expect(css).toContain(`animation-name: ${resource.name};`);
-      expect(animations.find((rule) => rule.sources.includes(resource.sources[0]!))?.value).toBe(resource.name);
-    }
+    expect(animations).toMatchObject(keyframeOwners.length ? [{ value: 'pulse', sources: keyframeOwners }] : []);
+    if (keyframeOwners.length) expect(css).toContain('animation-name: pulse;');
     return { css, manifest };
   }
 

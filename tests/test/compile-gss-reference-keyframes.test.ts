@@ -5,8 +5,8 @@ import { compileGssReference } from '../src/index.js';
 const config = { projectRoot: '/project' };
 const frames = '@keyframes pulse { from { width: 10px; } to { width: 30px; } }';
 
-describe('compileGssReference module-local keyframes', () => {
-  it('independently namespaces forward references without mapping frame selectors', () => {
+describe('compileGssReference authored keyframes', () => {
+  it('preserves forward references in both Modules without mapping frame selectors', () => {
     const modules = ['A.gss', 'B.gss'].map((id) => ({ id, source: `.parent .target { animation-name: pulse; } ${frames}` }));
     const result = compileGssReference({ config, modules });
     expect(result.success).toBe(true);
@@ -16,10 +16,8 @@ describe('compileGssReference module-local keyframes', () => {
     const root = postcss.parse(result.css);
     root.walkAtRules('keyframes', (rule) => { names.push(rule.params); });
     root.walkDecls('animation-name', (decl) => { references.push(decl.value); });
-    expect(names).toHaveLength(2);
-    expect(new Set(names).size).toBe(2);
-    expect(references).toEqual(names);
-    expect(names[0]).toBe('gss_ref_keyframes_41_2e_67_73_73__70_75_6c_73_65');
+    expect(names).toEqual(['pulse', 'pulse']);
+    expect(references).toEqual(['pulse', 'pulse']);
     expect(Object.keys(result.scopeSchemas['A.gss']!.exports)).toEqual(['parent']);
     expect(Object.keys(result.scopeSchemas['A.gss']!.exports.parent!.targets)).toEqual(['target']);
     expect(compileGssReference({ config, modules: [...modules].reverse() })).toEqual(result);
@@ -34,7 +32,7 @@ it.each([
   const result = compileGssReference({ config, modules: [{ id: 'A.gss', source }] });
   expect(result.success).toBe(true);
   if (!result.success) throw new Error('Expected resource');
-  expect(result.css).toContain('@keyframes gss_ref_keyframes_');
+  expect(result.css).toContain(source);
   expect(result.scopeSchemas['A.gss']!.exports).toEqual({});
 });
 
@@ -66,14 +64,14 @@ it.each([
   expect(result.success).toBe(true);
 });
 
-it('keeps root resources base-ranked and rewrites references in registered layers/conditions', () => {
+it('keeps root resources base-ranked and authored references in registered layers/conditions', () => {
   const result = compileGssReference({ config: { ...config, layers: ['early'], conditions: { media: ['(min-width: 200px)'] } },
     modules: [{ id: 'A.gss', source: `@layer early { @media (min-width: 200px) { .a { animation-name: pulse; } } } ${frames} .empty {}` }] });
   expect(result.success).toBe(true);
   if (!result.success) throw new Error('Expected wrapped reference');
   expect(result.css.indexOf('@keyframes')).toBeLessThan(result.css.indexOf('@media'));
   expect(result.scopeSchemas['A.gss']!.exports.a).toBeDefined();
-  expect(result.css).not.toContain('animation-name: pulse');
+  expect(result.css).toContain('animation-name: pulse');
 });
 
 it.each([
@@ -192,6 +190,6 @@ it.each([' ', '\t', '\n', '\r', '\f'])(
     postcss.parse(result.css).walkDecls('animation-name', (declaration) => { declarations.push(declaration); });
     expect(declarations).toHaveLength(1);
     expect(declarations[0]!.important).toBe(true);
-    expect(declarations[0]!.value).toBe('gss_ref_keyframes_41_2e_67_73_73__70_75_6c_73_65');
+    expect(declarations[0]!.value).toBe('pulse');
   }
 );

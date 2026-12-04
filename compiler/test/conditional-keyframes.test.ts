@@ -9,7 +9,7 @@ const media = ['(max-width: 400px)', '(min-width: 401px)', '(min-width: 400px)',
   'screen and (max-width: 400px)'];
 const config = { projectRoot: '/project', layers: ['base'],
   conditions: { media, supports: ['(display: grid)'] } };
-const name = 'gss-k--module_Motion_2e_gss--name_pulse';
+const name = 'pulse';
 const source = (first: string, second: string, firstWidth = 10, secondWidth = 30) => `
   @media ${first} { @keyframes pulse { from { width: ${firstWidth}px; } to { width: 20px; } } }
   @media ${second} { @keyframes pulse { from { width: ${secondWidth}px; } to { width: 40px; } } }
@@ -17,7 +17,7 @@ const source = (first: string, second: string, firstWidth = 10, secondWidth = 30
 `;
 const accepted = source('(max-width: 400px)', '(min-width: 401px)');
 
-describe('custom property writes in Module-local keyframes', () => {
+describe('custom property writes in keyframes', () => {
   const upper = String.raw`\--Tone`, lower = String.raw`\--tone`;
   const animation = '.card{animation:pulse 1s -2s both paused;opacity:var(--Tone,.8)}';
   it('keeps both case-distinct variants when the registered widths are disjoint', () => {
@@ -111,7 +111,7 @@ describe('custom property writes in Module-local keyframes', () => {
   }
 });
 
-describe('disjoint Module-local keyframe definitions', () => {
+describe('disjoint keyframe definitions within one Module', () => {
   it('keeps both registered width wrappers and one static reference without an authored-order winner', () => {
     const session = createGssCompilerSession(config);
     const result = session.replaceStylesheet({ id, source: accepted });

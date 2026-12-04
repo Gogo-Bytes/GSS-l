@@ -1,4 +1,4 @@
-import { animationMetadata, animationProbeNames, removeKeyframeDefinition } from './animation-metadata.js';
+import { animationMetadata, checkAnimationProbeNames, removeKeyframeDefinition } from './animation-metadata.js';
 import type { ScopeNodeSchema } from '@gss-l/compiler';
 import type { CompiledReferenceFixture } from './fixtures.js';
 
@@ -275,11 +275,9 @@ export async function readDocument(fixture: Fixture, side: 'reference' | 'atomic
     }
     nested.classList.add(sourceMarker);
   }
-  const probeNames = animationProbeNames(doc, fixture);
+  checkAnimationProbeNames(doc, fixture);
   if (corrupt === 'keyframes' || corrupt === 'keyword-keyframe') {
-    const name = probeNames.get(corrupt === 'keyframes' ? 'MotionA.gss/pulse' : 'KeywordMotion.gss/ease');
-    if (!name) throw new Error('Missing intended keyframe control probe');
-    removeKeyframeDefinition(style, name);
+    removeKeyframeDefinition(style, corrupt === 'keyframes' ? 'card-fade' : 'ease');
   }
   const readings: Reading[] = [];
   const phases: NonNullable<Fixture['phases']> = [
@@ -351,7 +349,7 @@ export async function readDocument(fixture: Fixture, side: 'reference' | 'atomic
       const expectedAnimation = phase.animationExpected?.[node.id] ?? node.animationExpected;
       if (expectedAnimation) {
         const label = `${node.moduleId}/${expectedAnimation.symbol}`;
-        for (const reading of await animationMetadata(doc.getElementById(node.id)!, expectedAnimation, probeNames.get(label), label)) {
+        for (const reading of await animationMetadata(doc.getElementById(node.id)!, expectedAnimation, label)) {
           readings.push({ phase: phase.name, state, node: node.id, moduleId: node.moduleId,
             path: node.path, subject: 'element', ...reading });
         }

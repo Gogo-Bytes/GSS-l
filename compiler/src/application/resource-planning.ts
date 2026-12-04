@@ -1,12 +1,11 @@
 import { renderWrappedCss } from './render-wrapped-css.js';
 import { parseCss } from '../infrastructure/parse-css.js';
-import { asciiLowercase, assetOccurrences, rewriteCssWords } from '../domain/css-syntax.js';
+import { assetOccurrences } from '../domain/css-syntax.js';
 import { readDeclaration } from '../infrastructure/postcss-declaration.js';
 import type { CompatibilityTransformer } from './compatibility-transformer.js';
-import type { ParsedDeclaration, ParsedFontFaceResource, ParsedGlobalResource, ParsedKeyframesRegistration, ParsedPropertyRegistration, ParsedStyleRule, SourceSpan } from '../domain/parsed-stylesheet.js';
+import type { ParsedDeclaration, ParsedFontFaceResource, ParsedGlobalResource, ParsedKeyframesRegistration, ParsedPropertyRegistration, SourceSpan } from '../domain/parsed-stylesheet.js';
 import { customIdentifierKey, propertySpelling } from '../domain/declaration-name.js';
 import { bindCssAssets, type AssetBindings, type AssetUrlResolver } from './asset-values.js';
-import type { NameAllocatorPort } from './name-allocator.js';
 
 // Resource planning preserves authored origins and asset identity; the session
 // still checks conflicts before committing a contribution.
@@ -22,58 +21,14 @@ export type PlannedResource = {
   frameOffsets?: ReadonlyMap<string, { offset: number; descriptorOffsets: ReadonlyMap<string, number> }>;
 };
 
-// CSS animation shorthand consumes component keywords before a possible animation-name;
-// Level 2 also admits dashed timeline identifiers. We do not parse that grammar for
-// the MVP: reject local-name collisions rather than changing a native component
-// token into a generated keyframe name.
-const animationComponentKeywords = new Set([
-  'ease', 'linear', 'ease-in', 'ease-out', 'ease-in-out', 'step-start', 'step-end',
-  'auto', 'infinite', 'normal', 'reverse', 'alternate', 'alternate-reverse',
-  'none', 'forwards', 'backwards', 'both', 'running', 'paused'
-]);
-
-function rewriteAnimationValue(
-  declaration: ParsedDeclaration, keyframeNames: ReadonlyMap<string, string>, reserveExternalName?: (name: string) => void
-): ParsedDeclaration | undefined {
-  const { property, value } = declaration;
-  if (property !== 'animation-name' && property !== 'animation') return declaration;
-  let ambiguous = false;
-  const output = rewriteCssWords(value, ({ value: name, quoted }) => {
-    const generated = keyframeNames.get(name);
-    if (!generated) { reserveExternalName?.(name); return undefined; }
-    if (!quoted && property === 'animation' && (animationComponentKeywords.has(asciiLowercase(name)) || name.startsWith('--'))) ambiguous = true;
-    return generated;
-  });
-  if (ambiguous) return undefined;
-  return output === value ? declaration : { ...declaration, value: output };
-}
-
-export function rewriteKeyframeReferences(
-  rules: readonly ParsedStyleRule[], keyframeNames: ReadonlyMap<string, string>, reserveExternalName?: (name: string) => void
-): { rules: readonly ParsedStyleRule[] } | { ambiguous: ParsedDeclaration } {
-  if (!keyframeNames.size && !reserveExternalName) return { rules };
-  const rewritten: ParsedStyleRule[] = [];
-  for (const rule of rules) {
-    const declarations: ParsedDeclaration[] = [];
-    for (const declaration of rule.declarations) {
-      const result = rewriteAnimationValue(declaration, keyframeNames, reserveExternalName);
-      if (!result) return { ambiguous: declaration };
-      declarations.push(result);
-    }
-    rewritten.push({ ...rule, declarations });
-  }
-  return { rules: rewritten };
-}
-
 export function planResource(
   resource: ParsedGlobalResource,
   moduleId: string,
   bindings: AssetBindings,
-  nameAllocator: NameAllocatorPort,
   compatibility?: CompatibilityTransformer
 ): PlannedResource | undefined {
   const planned = resource.kind === 'keyframes'
-    ? planKeyframes(resource, moduleId, nameAllocator.createKeyframesName(moduleId, resource.name), bindings, compatibility)
+    ? planKeyframes(resource, moduleId, bindings, compatibility)
     : physicalResource(resource.kind === 'property' ? planPropertyRegistration(resource) : planFontFaceResource(resource), bindings, compatibility);
   if (!planned) return undefined;
   const descriptorOffsets = resource.kind === 'keyframes' ? undefined : new Map(
@@ -88,7 +43,9 @@ export function planResource(
       descriptorOffsets: uniqueFrameOffsets(frame.declarations, !!compatibility)
     }] as const)
   );
-  return { ...planned, source: resource.source, ...(descriptorOffsets ? { descriptorOffsets } : {}),
+  // Binding replaces the authored identity with physical CSS; a public animation name no longer identifies its Module.
+  const identity = resource.kind === 'keyframes' && planned.renderCss ? `${planned.identity}\0${JSON.stringify(moduleId)}` : planned.identity;
+  return { ...planned, identity, source: resource.source, ...(descriptorOffsets ? { descriptorOffsets } : {}),
     ...(frameOffsets ? { frameOffsets } : {}) };
 }
 
@@ -162,9 +119,9 @@ function planFontFaceResource(resource: ParsedFontFaceResource): Omit<PlannedRes
   };
 }
 
-function planKeyframes(resource: ParsedKeyframesRegistration, moduleId: string, generatedName: string,
+function planKeyframes(resource: ParsedKeyframesRegistration, moduleId: string,
   bindings: AssetBindings, compatibility?: CompatibilityTransformer): ResourceContent | undefined {
-  const view = (name: (d: ParsedDeclaration) => string) => keyframesContent(resource, moduleId, generatedName, name);
+  const view = (name: (d: ParsedDeclaration) => string) => keyframesContent(resource, moduleId, name);
   const output = physicalResource(view(propertySpelling), bindings, compatibility);
   if (!output || !resource.frames.some(frame => frame.declarations.some(d => d.authoredProperty !== undefined))) return output;
 
@@ -178,10 +135,10 @@ function planKeyframes(resource: ParsedKeyframesRegistration, moduleId: string, 
   return { ...output, identity: admission === writes ? admission : `${admission}\0${writes}` };
 }
 
-function keyframesContent(resource: ParsedKeyframesRegistration, moduleId: string, generatedName: string,
+function keyframesContent(resource: ParsedKeyframesRegistration, moduleId: string,
   nameFor: (d: ParsedDeclaration) => string): ResourceContent {
   const css = renderWrappedCss([
-    `@keyframes ${generatedName} {`,
+    `@keyframes ${resource.name} {`,
     ...resource.frames.flatMap(frame => [
       `  ${frame.selector} {`,
       ...frame.declarations.map(d => `    ${nameFor(d)}: ${d.value};`),
@@ -191,7 +148,7 @@ function keyframesContent(resource: ParsedKeyframesRegistration, moduleId: strin
   ], resource.conditions, resource.layer);
   return {
     kind: resource.kind,
-    name: generatedName,
+    name: resource.name,
     identity: JSON.stringify([
       resource.kind,
       moduleId,

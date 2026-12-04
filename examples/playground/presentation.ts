@@ -86,7 +86,7 @@ export function fixtureTitle(fixture: { name: string; family: string }) {
     return `${category} · 源码${/(?:reverse|reversed)-source/.test(name) ? '逆序' : '正序'} / 配置${/(?:reverse|reversed)-config/.test(name) ? '逆序' : '正序'}`;
   }
   if (name.startsWith('layer-registered-media-')) return `层叠层中的已注册 media 条件 · ${order}`;
-  if (name.startsWith('keyframes-module-isolation-')) return `同名关键帧的模块隔离 · ${order}`;
+  if (name.startsWith('keyframes-distinct-names-')) return `不同动画名分别引用各自的关键帧 · ${order}`;
   if (name.startsWith('pseudo-authored-priority-')) return `伪元素声明优先级 · ${order} / ${name.endsWith('important') ? 'important' : '普通声明'}`;
   if (name.startsWith('descendant-cascade-')) return `后代样式的层叠 · ${order}`;
   if (name.startsWith('observed-boundary-')) return `${name.includes('-checked-') ? ':has(:checked)' : ':has() 类名观察'} 边界 · ${name.includes('-without-') ? '无附加条件' : '带无关条件'}`;
@@ -115,13 +115,13 @@ const compilerNames: Record<string, string> = {
   'session-lifecycle': '替换、回滚、共享与清理', 'identity-paths': 'Unicode 与转义路径的隔离',
   'unregistered-warning': '未注册条件的警告', 'importance-effects': '简写、长写与 important',
   'custom-property-resource': '自定义属性与全局注册', 'font-face': '字体资源的编译结构',
-  keyframes: 'Module-local 动画名称与引用', 'conditional-keyframes': '互斥宽度条件下的关键帧',
+  keyframes: '动画定义和引用保留原名', 'conditional-keyframes': '互斥宽度条件下的关键帧',
   compatibility: '目标驱动的兼容声明序列', 'property-fallback': '整 Module 保留回退',
   'strict-property': '严格模式拒绝未知属性效果', 'duplicate-property': '重复属性跨未登记重置：拒绝并保留旧快照',
   'declaration-fallback': '相邻声明组成有序回退原子',
   'local-compound': '同节点的两个本地 marker 同时命中', 'external-existence': '带锚点的外部属性存在目标',
   'logical-physical-overlap': '同一规则的逻辑与物理长属性按固定顺序输出',
-  'multiple-runtime-witnesses': '多个 native runtime relation 与 marker', 'keyword-shorthand': '拒绝有歧义的动画简写'
+  'multiple-runtime-witnesses': '多个 native runtime relation 与 marker', 'keyword-shorthand': '简写中的 ease 表示缓动而非动画名'
 };
 export function compilerTitle(entry: { id: string; title: string }) {
   if (entry.id.startsWith('effect-')) return `属性效果分类 · ${entry.id.slice(7)}`;

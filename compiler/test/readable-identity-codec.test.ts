@@ -2,9 +2,9 @@ import { expect, it } from 'vitest';
 import { createIdentityViewSession as createGssCompilerSession } from './identity-view-session.js';
 import {
   createReadableAtomicName, createReadableContextMarker, createReadableHasSubjectMarker,
-  createReadableKeyframesName, createReadableObservedMarker, createReadableScopeMarker,
+  createReadableObservedMarker, createReadableScopeMarker,
   createReadableSourceMarker, createReadableTargetMarker, decodeReadableAtomicName,
-  decodeReadableContextMarker, decodeReadableKeyframesName, decodeReadableObservedMarker,
+  decodeReadableContextMarker, decodeReadableObservedMarker,
   decodeReadableScopeSourceMarker, decodeReadableTargetMarker,
   type ContextualRelationIdentity, type ObservedRelationIdentity,
   type PureDeclarationIdentity
@@ -219,12 +219,6 @@ it('rejects malformed or alternate observed marker identities', () => {
   ]) expect(decodeReadableObservedMarker(invalid)).toBeUndefined();
 });
 
-it('round-trips a Module-local keyframe name and rejects aliases', () => {
-  const name = createReadableKeyframesName('cafe\u0301.gss', 'ease-in');
-  expect(decodeReadableKeyframesName(name)).toEqual({ moduleId: 'cafe\u0301.gss', authoredName: 'ease-in' });
-  expect(decodeReadableKeyframesName(name.replace('name_ease', 'name__65_ase'))).toBeUndefined();
-  expect(decodeReadableKeyframesName(name.replace('--module_', '--name_extra--module_'))).toBeUndefined();
-});
 
 it('round-trips emitted intermediate context markers with a derived source path', () => {
   const identity: ContextualRelationIdentity = {

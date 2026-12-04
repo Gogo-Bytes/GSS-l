@@ -276,10 +276,10 @@ describe('host-resolved compatibility targets', () => {
       '@keyframes move { to { opacity: 1; } } .card { animation-name: move; }' });
     expect(result).toMatchObject({ committed: true });
     const css = session.finalize().css;
-    expect(css).toContain('@-webkit-keyframes');
-    expect(css).toContain('@keyframes');
-    expect(css).toContain('-webkit-animation-name:');
-    expect(css).not.toContain('animation-name: move;');
+    expect(css).toContain('@-webkit-keyframes move {');
+    expect(css).toContain('@keyframes move {');
+    expect(css).toContain('-webkit-animation-name: move;');
+    expect(css).toContain('\n  animation-name: move;');
     expect(session.finalize().manifest.resources).toHaveLength(1);
   });
 
@@ -294,7 +294,7 @@ describe('host-resolved compatibility targets', () => {
     expect(css).toContain('@keyframes');
   });
 
-  it('keeps target-expanded keyframe Assets isolated across Modules and cleans them up', () => {
+  it('retains the separate origins and Assets of same-named keyframes and cleans them up', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: oldSafari });
     const source = (url: string) =>
       `@keyframes move { to { background-image: url("${url}"); } } .card { animation-name: move; }`;
@@ -308,7 +308,8 @@ describe('host-resolved compatibility targets', () => {
     expect(snapshot.css).toContain('url("/assets/asset-a.svg")');
     expect(snapshot.css).toContain('url("/assets/asset-b.svg")');
     expect(snapshot.css).toContain('-webkit-animation-name:');
-    expect(snapshot.manifest.resources.map(({ sources }) => sources)).toEqual([['a.gss'], ['b.gss']]);
+    expect(snapshot.manifest.resources.map(resource => resource.name)).toEqual(['move', 'move']);
+    expect(snapshot.manifest.resources.map(({ sources }) => sources).sort()).toEqual([['a.gss'], ['b.gss']]);
 
     expect(session.invalidate('/project/a.gss')).toMatchObject({ changed: true });
     snapshot = session.finalize({ resolveAssetUrl: (identity) => `/assets/${identity}.svg` });
@@ -316,6 +317,16 @@ describe('host-resolved compatibility targets', () => {
     expect(snapshot.manifest.resources[0]?.sources).toEqual(['b.gss']);
     expect(snapshot.css).not.toContain('asset-a.svg');
     expect(snapshot.css).toContain('asset-b.svg');
+  });
+
+  it('keeps each Module’s keyframe registration when both bind the same Asset', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: oldSafari });
+    const source = '@keyframes move { to { background-image: url(dot.svg); } }';
+    for (const id of ['/project/a.gss', '/project/b.gss']) {
+      expect(session.replaceStylesheet({ id, source, assetReferences: [{ url: 'dot.svg', identity: 'shared' }] }).committed).toBe(true);
+    }
+    const { manifest } = session.finalize({ resolveAssetUrl: () => '/dot.svg' });
+    expect(manifest.resources.map(({ sources }) => sources).sort()).toEqual([['a.gss'], ['b.gss']]);
   });
 
   it('preserves registered condition wrappers around target-expanded keyframe Assets', () => {

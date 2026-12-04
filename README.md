@@ -64,7 +64,7 @@ export function Card() {
 | 想了解什么 | 从这里读起 |
 | --- | --- |
 | 样式如何变成 CSS？ | [Compiler 设计入口](compiler/src/domain/README.md)：框架无关的核心绑定路径、处理声明；[排序与复用](docs/PROPERTY-ORDER-DESIGN.md)解释哪些声明可以共享 atom，哪些必须保留顺序。 |
-| 动画也会原子化吗？ | class 上的 `animation`、`animation-name` 声明可以生成原子类，`@keyframes` 里的帧不拆成类。[设计已决定保留动画原名](docs/ARCHITECTURE-DIRECTION.md#authored-animation-names)，不保证跨文件同名时哪份定义生效。需要不同效果请用不同名字。当前编译器仍会重命名模块内定义的动画。 |
+| 动画也会原子化吗？ | class 上相同的 `animation` 或 `animation-name` 声明可以共享原子类；`@keyframes fade` 仍叫 `fade`，帧内声明不拆成类。[跨文件同名时不保证哪份定义生效](docs/ARCHITECTURE-DIRECTION.md#authored-animation-names)。需要不同效果请用不同名字。 |
 | 哪些 CSS 能写？ | [CSS 能力边界](docs/CSS-CAPABILITY-AUDIT.md)和[回退策略](docs/ARCHITECTURE-DIRECTION.md#preserved-fallback-贡献边界)：区分已支持的转换、保留原声明和无法保证语义时的拒绝。 |
 | JSX 为什么能直接传字符串？ | [React 引用契约](docs/ARCHITECTURE-DIRECTION.md#react-引用与-typescript-契约)：适配器在引用所在文件转换静态路径，不跨组件追踪样式节点，也不支持用 `styles[variant]` 动态选路径。 |
 | 生成的 CSS 如何加载？ | [宿主支持清单](docs/HOST-SUPPORT.md)：开发更新、生产提取和资源加载由宿主集成处理。开发与生产类名不同，SSR 与客户端应使用一致的命名模式。 |

@@ -95,12 +95,12 @@
           "moduleId": "card.gss",
           "exports": {
             "card": {
-              "selfClassName": "gss-a--layer_unlayered--condition_base--state_self--property_animation--value_gss_2d_k_2d__2d_module_5f_card_5f_2e_5f_gss_2d__2d_name_5f_pulse_20_1s--importance_normal",
+              "selfClassName": "gss-a--layer_unlayered--condition_base--state_self--property_animation--value_pulse_20_1s--importance_normal",
               "targets": {}
             }
           }
         },
-        "moduleCode": "const card = { $class: \"gss-a--layer_unlayered--condition_base--state_self--property_animation--value_gss_2d_k_2d__2d_module_5f_card_5f_2e_5f_gss_2d__2d_name_5f_pulse_20_1s--importance_normal\" };\nexport default { card };\n",
+        "moduleCode": "const card = { $class: \"gss-a--layer_unlayered--condition_base--state_self--property_animation--value_pulse_20_1s--importance_normal\" };\nexport default { card };\n",
         "declarationCode": "import type { GssScope } from '@gss-l/types';\ndeclare const styles: {\n  readonly \"card\": GssScope<{}>;\n};\nexport default styles;\n",
         "dependencies": [],
         "compilationMode": "atomic",
@@ -110,7 +110,7 @@
     },
     "snapshot": {
       "generation": 1,
-      "css": "@keyframes gss-k--module_card_2e_gss--name_pulse {\n  from, 50% {\n    width: 1px;\n  }\n  to {\n    width: 2px;\n  }\n}\n\n.gss-a--layer_unlayered--condition_base--state_self--property_animation--value_gss_2d_k_2d__2d_module_5f_card_5f_2e_5f_gss_2d__2d_name_5f_pulse_20_1s--importance_normal {\n  animation: gss-k--module_card_2e_gss--name_pulse 1s;\n}",
+      "css": "@keyframes pulse {\n  from, 50% {\n    width: 1px;\n  }\n  to {\n    width: 2px;\n  }\n}\n\n.gss-a--layer_unlayered--condition_base--state_self--property_animation--value_pulse_20_1s--importance_normal {\n  animation: pulse 1s;\n}",
       "manifest": {
         "modules": [
           "card.gss"
@@ -125,7 +125,7 @@
         "resources": [
           {
             "kind": "keyframes",
-            "name": "gss-k--module_card_2e_gss--name_pulse",
+            "name": "pulse",
             "sources": [
               "card.gss"
             ]
@@ -134,10 +134,10 @@
         "rules": [
           {
             "kind": "pure-atom",
-            "className": "gss-a--layer_unlayered--condition_base--state_self--property_animation--value_gss_2d_k_2d__2d_module_5f_card_5f_2e_5f_gss_2d__2d_name_5f_pulse_20_1s--importance_normal",
-            "selector": ".gss-a--layer_unlayered--condition_base--state_self--property_animation--value_gss_2d_k_2d__2d_module_5f_card_5f_2e_5f_gss_2d__2d_name_5f_pulse_20_1s--importance_normal",
+            "className": "gss-a--layer_unlayered--condition_base--state_self--property_animation--value_pulse_20_1s--importance_normal",
+            "selector": ".gss-a--layer_unlayered--condition_base--state_self--property_animation--value_pulse_20_1s--importance_normal",
             "property": "animation",
-            "value": "gss-k--module_card_2e_gss--name_pulse 1s",
+            "value": "pulse 1s",
             "important": false,
             "sources": [
               "card.gss"

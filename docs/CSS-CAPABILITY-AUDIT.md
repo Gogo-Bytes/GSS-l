@@ -19,7 +19,7 @@
 | State／attributes／pseudo-elements | 注册状态及伪元素、有限 presence／equality attribute 条件 | 准确清单查 registry/parser；参数化 pseudo-elements、更广 attributes 与组合仍有边界 |
 | Conditions／layers | 注册 media/supports/container、named layers 与有界 nesting | 未注册条件／layer 的 precedence 不保证；不承诺完整 CSS 条件推理 |
 | Property effects | 显式 family/longhand/independent registry，包含近期 logical sizing/border、text-wrap、timeline、anchor、mask-border 扩展 | 登记不等于完整 value grammar；unknown effect 继续整 Module preserved 或按配置 error |
-| Resources／assets | 有界 `@property`、local keyframes、font-face、URL binding、Vite asset delivery | 不是任意 at-rule/URL/function/resource 的通用实现 |
+| Resources／assets | 有界 `@property`、`@keyframes`、font-face、URL binding、Vite asset delivery | 不是任意 at-rule/URL/function/resource 的通用实现 |
 | React／宿主 | 编译期字符串语法糖、有限 alias、Vite 7/8；公开 aggregate stylesheet URL | 动态/未知路径保持 JS undefined；非 React 分析不进入 compiler |
 | SSR／路由 | 已有 Declarative 和 React Router Framework 请求时渲染证据 | 仅报告中的版本／场景／Chromium；不推导其它框架、streaming 或任意 client/server graph |
 
@@ -70,7 +70,7 @@
 
 ### Conditions、layers 与 at-rules
 
-已准入的 at-rule 名称在嵌套处理前统一 ASCII 大小写，关键帧的 `from`、`to` 也按关键字匹配。解析 `@KeYfRaMeS Spin` 得到的作者名是 `Spin`，不是 `spin`。当前输出仍为生成名，见[保留动画原名的设计及实现差异](ARCHITECTURE-DIRECTION.md#authored-animation-names)。层名、容器名和自定义属性名同样保留作者拼写，源码位置始终指向原文。[CSS 语法大小写规则](https://www.w3.org/TR/CSS2/syndata.html#characters) · [关键帧语法](https://www.w3.org/TR/css-animations-1/#keyframes)
+已准入的 at-rule 名称在嵌套处理前统一 ASCII 大小写，关键帧的 `from`、`to` 也按关键字匹配。`@KeYfRaMeS Spin` 输出 `@keyframes Spin`，不会改成 `spin` 或生成名。见[动画名与跨文件引用](ARCHITECTURE-DIRECTION.md#authored-animation-names)。层名、容器名和自定义属性名同样保留作者拼写，源码位置始终指向原文。[CSS 语法大小写规则](https://www.w3.org/TR/CSS2/syndata.html#characters) · [关键帧语法](https://www.w3.org/TR/css-animations-1/#keyframes)
 
 关键帧选择器列表的每一项可以是 `from`、`to` 或数值介于 0% 与 100%（含端点）的单个 CSS 百分比 token。`.5%` 与 `0.5%` 指向同一时刻，`+50%` 与 `5e1%` 也都表示 50%。缺少百分号、超出范围或含有多余 token 的项仍会触发已有的资源诊断。[CSS Animations 关键帧选择器](https://www.w3.org/TR/css-animations-1/#keyframes) · [CSS 数值分词](https://www.w3.org/TR/css-syntax-3/#consume-a-numeric-token)
 
@@ -80,7 +80,7 @@
 
 ### Resources 与 assets
 
-- local keyframe 的静态引用、条件／layer 组合、font descriptors 和 resource conflicts 均有范围。
+- 动画名不按模块隔离。关键帧注册名、条件／layer 组合、font descriptors 和资源冲突检查仍各有准入范围。
 - `image-set("./icon.svg" 1x)` 和 `image-set(url("./icon.svg") 1x)` 引用同一图片。编译器按候选项的源码顺序收集 URL，两种写法共用转义解码、资源身份绑定和输出地址解析；`-webkit-image-set()` 的候选项也走同一流程。相对路径以声明所在样式表为基准，宿主在输出时给出部署地址。`url("./icon.svg"/**/)` 的尾注释不属于路径；`url("./ic/*note*/on.svg")` 中的 `/*note*/` 则是路径字符。`type("image/svg+xml")` 中的字符串是 MIME 类型，原样保留。[CSS Images §2.4](https://drafts.csswg.org/css-images-4/#image-set-notation)
 - 复杂 cursor/mask/filter URL、worklet 等没有完整公共支持；URL escape／function nesting 不是通用重写器。
 

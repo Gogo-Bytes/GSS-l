@@ -39,14 +39,13 @@ it('keeps distinct authored ownership paths separate for opaque declarations', (
   expect(compiler.finalize().css).toContain(`.${second}`);
 });
 
-it('routes resource, preserved, and contextual marker names through the allocator', () => {
+it('routes preserved and contextual marker names through the allocator, not animation names', () => {
   const defaults = createDefaultNameAllocator();
   const compiler = createCompilerSession(
     { projectRoot: '/project' },
     { parseStylesheet },
     () => ({
       ...defaults,
-      createKeyframesName: () => 'test-keyframes',
       createScopeMarker: () => 'test-scope',
       createSourceMarker: () => 'test-source',
       createTargetMarker: () => 'test-target',
@@ -59,7 +58,7 @@ it('routes resource, preserved, and contextual marker names through the allocato
     id: '/project/src/animation.gss',
     source: '@keyframes spin { to { opacity: 0; } } .box { animation-name: spin; }'
   }).committed).toBe(true);
-  expect(compiler.finalize().css).toContain('@keyframes test-keyframes');
+  expect(compiler.finalize().css).toContain('@keyframes spin');
 
   expect(compiler.replaceStylesheet({
     id: '/project/src/fallback.gss',

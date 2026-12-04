@@ -375,7 +375,7 @@ describe('GssCompilerSession', () => {
     );
   });
 
-  it('resolves quoted and escaped local names across animation lists while preserving external names and functions', () => {
+  it('leaves quoted and escaped animation names, external names and function arguments intact', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const result = session.replaceStylesheet({ id: '/project/motion.gss', source: String.raw`
       @keyframes ease { to { opacity: 1 } }
@@ -385,13 +385,11 @@ describe('GssCompilerSession', () => {
     ` });
     expect(result).toMatchObject({ committed: true, diagnostics: [] });
     const css = session.finalize().css;
-    const ease = 'gss-k--module_motion_2e_gss--name_ease';
-    const pulse = 'gss-k--module_motion_2e_gss--name_pulse';
-    expect(css).toContain(`animation-name: "${ease}", ${pulse}, "external", var(--names, "pulse");`);
-    expect(css).toContain(`animation: 1s '${ease}', 2s ${pulse}, var(--motion, 1s pulse);`);
+    expect(css).toContain(String.raw`animation-name: "\65 ase", \70 ulse, "external", var(--names, "pulse");`);
+    expect(css).toContain(String.raw`animation: 1s 'ease', 2s \70 ulse, var(--motion, 1s pulse);`);
   });
 
-  it('rewrites static local names in animation shorthand without touching var()', () => {
+  it('preserves static names in a shorthand list alongside var()', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
 
     const replacement = compiler.replaceStylesheet({
@@ -405,11 +403,9 @@ describe('GssCompilerSession', () => {
       `
     });
 
-    const fade = 'gss-k--module_src_2f_motion_2e_gss--name_fade';
-    const spin = 'gss-k--module_src_2f_motion_2e_gss--name_spin';
     expect(replacement).toMatchObject({ committed: true, diagnostics: [] });
     expect(compiler.finalize().css).toContain(
-      `animation: 1s ease ${fade}, 2s linear ${spin}, 3s external, var(--animation);`
+      'animation: 1s ease fade, 2s linear spin, 3s external, var(--animation);'
     );
   });
 
@@ -425,22 +421,17 @@ describe('GssCompilerSession', () => {
     ['alternate', '1s alternate'],
     ['both', '1s both'],
     ['paused', '1s paused']
-  ])('rejects ambiguous local keyframe %s in animation shorthand without losing the prior Module', (name, shorthand) => {
+  ])('leaves the role of %s in animation shorthand to CSS', (name, shorthand) => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
-    const id = '/project/src/motion.gss';
-    expect(compiler.replaceStylesheet({ id, source: '.motion { color: blue; }' }).committed).toBe(true);
-    const before = compiler.finalize();
     const source = `@keyframes ${name} { to { opacity: 1; } } .motion { animation: ${shorthand}; }`;
-    const replacement = compiler.replaceStylesheet({ id, source });
-    expect(replacement).toMatchObject({ committed: false, generation: 1, diagnostics: [
-      { code: 'GSS1101', reason: 'capability-not-registered', severity: 'error', id }
-    ] });
-    expect(replacement.diagnostics[0]?.range).toEqual({ start: source.indexOf('animation:'), end: source.lastIndexOf(';') + 1 });
-    expect(compiler.finalize()).toEqual(before);
+    expect(compiler.replaceStylesheet({ id: '/project/motion.gss', source })).toMatchObject({ committed: true, diagnostics: [] });
+    const { css } = compiler.finalize();
+    expect(css).toContain(`@keyframes ${name} {`);
+    expect(css).toContain(`animation: ${shorthand};`);
   });
 
   it.each(['none', 'default', 'initial', 'inherit', 'unset', 'revert', 'revert-layer'])(
-    'rejects a CSS-reserved bare keyframe name %s rather than making it valid through renaming', (name) => {
+    'rejects a CSS-reserved bare keyframe name %s without losing the prior Module', (name) => {
       const compiler = createGssCompilerSession({ projectRoot: '/project' });
       const id = '/project/src/motion.gss';
       expect(compiler.replaceStylesheet({ id, source: '.motion { color: blue; }' }).committed).toBe(true);
@@ -452,7 +443,7 @@ describe('GssCompilerSession', () => {
       expect(compiler.finalize()).toEqual(before);
     });
 
-  it('rewrites a keyword-like keyframe name in animation-name while leaving other Modules and var() shorthand alone', () => {
+  it('preserves a keyword-like name in animation-name alongside shorthand and var()', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
     const id = '/project/src/motion.gss';
     expect(compiler.replaceStylesheet({ id, source: '@keyframes ease { to { opacity: 1; } } .motion { animation-name: ease; } .dynamic { animation: var(--animation); }' }))
@@ -460,12 +451,12 @@ describe('GssCompilerSession', () => {
     expect(compiler.replaceStylesheet({ id: '/project/src/other.gss', source: '.other { animation: ease 2s; }' }))
       .toMatchObject({ committed: true, diagnostics: [] });
     const css = compiler.finalize().css;
-    expect(css).toContain('animation-name: gss-k--module_src_2f_motion_2e_gss--name_ease;');
+    expect(css).toContain('animation-name: ease;');
     expect(css).toContain('animation: var(--animation);');
     expect(css).toContain('animation: ease 2s;');
   });
 
-  it('renames module-local keyframes and rewrites a static animation-name reference', () => {
+  it('emits keyframe steps as one resource and only the referencing declaration as an atom', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
 
     const replacement = compiler.replaceStylesheet({
@@ -479,15 +470,13 @@ describe('GssCompilerSession', () => {
       `
     });
 
-    const generatedName = 'gss-k--module_src_2f_spinner_2e_gss--name_fade';
     expect(replacement).toMatchObject({ committed: true, diagnostics: [] });
     const className = replacement.module?.scopeSchema.exports.spinner?.selfClassName;
-    expect(className).toContain('--property_animation_2d_name--value_gss_2d_k');
     expect(compiler.finalize().css).toBe(
-      `@keyframes ${generatedName} {\n` +
+      `@keyframes fade {\n` +
       `  from {\n    opacity: 0;\n  }\n` +
       `  to {\n    opacity: 1;\n  }\n` +
-      `}\n\n.${className} {\n  animation-name: ${generatedName};\n}`
+      `}\n\n.${className} {\n  animation-name: fade;\n}`
     );
   });
 
