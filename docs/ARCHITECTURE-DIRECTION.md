@@ -14,7 +14,7 @@ GSS 以 CSS 为输入，生成可组合的 scope 引用、原子 CSS 与必要�
 
 **负责人已决定，尚未实施。** `@keyframes fade { to { opacity: .4 } }` 是一份 CSS 资源，`to` 里的声明不拆成 class。若 `.card` 和 `.badge` 都写 `animation: fade 1s`，在满足既有复用条件时可以共享一个原子类。定义仍叫 `fade`，`animation` 和 `animation-name` 仍引用 `fade`；复用声明不需要给动画名加模块前缀或哈希。
 
-按此设计，两份定义都叫 `fade`，不会因为写在不同 `.gss` 文件里就成为两个名字。两个组件需要不同的动画时，作者应使用不同的名字，例如 `card-fade` 和 `badge-fade`。这条边界只涉及动画名，不改变 class 的生成与复用规则。
+按此设计，不同 `.gss` 文件定义的 `@keyframes fade` 保留同一个名字。GSS 不保证哪份同名定义生效；不能依赖模块路径或 `import` 顺序决定赢家，也不为此引入专门排序。两个组件需要不同的动画时，作者应使用不同的名字，例如 `card-fade` 和 `badge-fade`。这条边界只涉及动画名，不改变 class 的生成与复用规则。
 
 当前 Compiler（`34b4174`）仍按[旧设计](https://github.com/Gogo-Bytes/GSS-l/blob/27105a7b7050d4480096473d2cb1f725b8bac6db/docs/adr/0024-support-module-local-keyframes.md)给模块内定义的关键帧改名，并重写静态引用。模块私有动画名不再作为功能扩展。在实现改为保留原名前，用户文档须区分这项决定与实际输出。
 
