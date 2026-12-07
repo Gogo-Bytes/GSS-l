@@ -72,7 +72,7 @@
 
 已准入的 at-rule 名称在嵌套处理前统一 ASCII 大小写，关键帧的 `from`、`to` 也按关键字匹配。`@KeYfRaMeS Spin` 输出 `@keyframes Spin`，不会改成 `spin` 或生成名。见[动画名与跨文件引用](ARCHITECTURE-DIRECTION.md#authored-animation-names)。层名、容器名和自定义属性名同样保留作者拼写，源码位置始终指向原文。[CSS 语法大小写规则](https://www.w3.org/TR/CSS2/syndata.html#characters) · [关键帧语法](https://www.w3.org/TR/css-animations-1/#keyframes)
 
-关键帧选择器列表的每一项可以是 `from`、`to` 或数值介于 0% 与 100%（含端点）的单个 CSS 百分比 token。`.5%` 与 `0.5%` 指向同一时刻，`+50%` 与 `5e1%` 也都表示 50%。缺少百分号、超出范围或含有多余 token 的项仍会触发已有的资源诊断。[CSS Animations 关键帧选择器](https://www.w3.org/TR/css-animations-1/#keyframes) · [CSS 数值分词](https://www.w3.org/TR/css-syntax-3/#consume-a-numeric-token)
+关键帧选择器列表的每一项可以是 `from`、`to` 或数值介于 0% 与 100%（含端点）的单个 CSS 百分比 token。`.5%` 与 `0.5%` 指向同一时刻，`+50%` 与 `5e1%` 也都表示 50%。列表项两侧仅忽略 CSS 空白。`to` 后跟 U+00A0（不换行空格）不是终点关键字；与缺少百分号、超出范围或含有多余 token 的项一样，报 `GSS1101`，不把无效帧改成有效帧。[CSS Animations 关键帧选择器](https://www.w3.org/TR/css-animations-1/#keyframes) · [CSS 数值分词](https://www.w3.org/TR/css-syntax-3/#consume-a-numeric-token)
 
 - condition precedence 依赖现有注册／配置，不是通用 implication 系统。
 - anonymous／复杂 layer prelude、更多条件与 layer 交叉组合并非完整公共保证。

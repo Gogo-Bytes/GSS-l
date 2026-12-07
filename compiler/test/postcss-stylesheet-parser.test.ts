@@ -83,6 +83,12 @@ describe('PostCSS adapter original-source provenance', () => {
     expect(source.slice(start, end)).toBe(frame);
   });
 
+  it.each(['to\u00a0', '\u00a0to', 'from,\u00a0to', '50%\ufeff, to'])('does not turn %j into a valid frame selector', selector => {
+    const parsed = parseStylesheet(id, `@keyframes pulse{from{opacity:1}${selector}{opacity:.4}}`);
+    expect(parsed.resources).toEqual([]);
+    expect(parsed.diagnostics).toMatchObject([{ code: 'GSS1101' }]);
+  });
+
   it.each(['-1%', '1.01e2%', '0', '5e%', '1.%', '0x10%', '10% 20%', 'entry 50%'])(
     'rejects %s in a keyframe selector list', (invalid) => {
       const parsed = parseStylesheet(id, `@keyframes pulse { from, ${invalid} { opacity: 0 } }`);

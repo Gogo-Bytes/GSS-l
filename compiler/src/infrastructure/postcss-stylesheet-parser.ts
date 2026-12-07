@@ -300,7 +300,7 @@ function parseKeyframesRegistration(
   const frames: ParsedKeyframesRegistration['frames'][number][] = [];
   for (const child of node.nodes) {
     if (child.type !== 'rule') return undefined;
-    const selector = asciiLowercase(child.selector.trim());
+    const selector = asciiLowercase(trimFrameWhitespace(child.selector));
     if (!isKeyframeSelector(selector)) return undefined;
     const declarations = resourceDeclarations(child.nodes, spanOf, 'style');
     if (!declarations) return undefined;
@@ -309,9 +309,13 @@ function parseKeyframesRegistration(
   return { kind: 'keyframes', name, conditions, layer, frames, source: spanOf(node) };
 }
 
+function trimFrameWhitespace(text: string): string {
+  return text.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
+}
+
 function isKeyframeSelector(selector: string): boolean {
   return selector.split(',').every((part) => {
-    const value = part.trim();
+    const value = trimFrameWhitespace(part);
     if (value === 'from' || value === 'to') return true;
     const tokens = cssTokens(value);
     const percentage = Number(value.slice(0, -1));
