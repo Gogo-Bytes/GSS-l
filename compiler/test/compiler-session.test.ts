@@ -430,7 +430,17 @@ describe('GssCompilerSession', () => {
     expect(css).toContain(`animation: ${shorthand};`);
   });
 
-  it.each(['none', 'default', 'initial', 'inherit', 'unset', 'revert', 'revert-layer'])(
+  it.each(['fade\u00a0', '\u00a0fade', 'fa\u00a0de', '淡入', '🎞', 'e\u0301', 'fade\ufeff'])('keeps literal non-ASCII keyframe name %j distinct from fade', name => {
+    const compiler = createGssCompilerSession({ projectRoot: '/project' });
+    const source = `@keyframes fade{to{opacity:1}}@keyframes ${name}{to{opacity:.4}}.card{animation-name:${name}}`;
+    expect(compiler.replaceStylesheet({ id: '/project/Card.gss', source }).committed).toBe(true);
+    const { css, manifest } = compiler.finalize();
+    expect(manifest.resources.map(r => r.name).sort()).toEqual(['fade', name].sort());
+    expect(css).toContain(`@keyframes ${name} {`);
+    expect(css).toContain(`animation-name: ${name};`);
+  });
+
+  it.each(['none', 'default', 'initial', 'inherit', 'unset', 'revert', 'revert-layer', '"淡入"', '淡 入', String.raw`淡\5165`])(
     'rejects a CSS-reserved bare keyframe name %s without losing the prior Module', (name) => {
       const compiler = createGssCompilerSession({ projectRoot: '/project' });
       const id = '/project/src/motion.gss';

@@ -1,5 +1,5 @@
 import { selectorSpecificity } from '@csstools/selector-specificity';
-import { asciiLowercase, cssToken, cssTokens, serializeIdentifier } from '../domain/css-syntax.js';
+import { asciiLowercase, cssToken, cssTokens, serializeIdentifier, wholeIdentifier } from '../domain/css-syntax.js';
 import postcss, { CssSyntaxError } from 'postcss';
 import PreviousMap from 'postcss/lib/previous-map';
 import { parseCss } from './parse-css.js';
@@ -291,11 +291,11 @@ function parseKeyframesRegistration(
   layer: string | null,
   spanOf: SourceSpanReader
 ): ParsedKeyframesRegistration | undefined {
-  const name = node.params.trim();
-  // <keyframes-name> excludes CSS-wide keywords, `default`, and bare `none`.
-  // Quoted names are outside this parser's supported registration grammar.
-  if (!/^[-_A-Za-z][-_A-Za-z0-9]*$/.test(name) || !node.nodes ||
-    ['none', 'default', 'initial', 'inherit', 'unset', 'revert', 'revert-layer'].includes(name.toLowerCase())) return undefined;
+  // PostCSS separates CSS whitespace; JS trim would also remove identifier characters such as NBSP.
+  const name = node.params;
+  const literalName = /^[-_A-Za-z][-_A-Za-z0-9]*$/.test(name) || wholeIdentifier(name)?.value === name;
+  if (!literalName || !node.nodes ||
+    ['none', 'default', 'initial', 'inherit', 'unset', 'revert', 'revert-layer'].includes(asciiLowercase(name))) return undefined;
 
   const frames: ParsedKeyframesRegistration['frames'][number][] = [];
   for (const child of node.nodes) {

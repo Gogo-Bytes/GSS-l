@@ -18,6 +18,8 @@ GSS 以 CSS 为输入，生成可组合的 scope 引用、原子 CSS 与必要�
 
 开发和生产模式均不再按[旧设计](https://github.com/Gogo-Bytes/GSS-l/blob/27105a7b7050d4480096473d2cb1f725b8bac6db/docs/adr/0024-support-module-local-keyframes.md)改写动画引用。样式表加载后，普通 CSS、其他 `.gss` 文件或 `element.style.animationName = 'fade'` 都可以引用 `fade`。同一文件内仍按[原有注册规则](#keyframe-custom-property-writes)检查同名定义。
 
+注册名支持直接书写的非 ASCII 标识符，例如 `@keyframes 淡入`。U+00A0（不换行空格）是标识符字符：`fade` 和末尾多一个 U+00A0 的名字可以分别定义，引用须与定义一致。不裁剪这类字符，也不做 Unicode 归一化；带引号或转义的注册名不在此范围。
+
 ## 核心工作流：当前实现
 
 1. **宿主与 Adapter**：宿主集成调用 Adapter 判断源码、发现 `.gss` import；宿主解析路径、读取源码和资源并编译依赖，再提供 scope schema。React Adapter 对可证明的引用做有限 lowering，返回代码、map 和诊断；动态／未知路径、alias 与跨文件能力有既定边界。
