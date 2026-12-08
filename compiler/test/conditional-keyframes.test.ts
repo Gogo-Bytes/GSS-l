@@ -112,6 +112,15 @@ describe('custom property writes in keyframes', () => {
 });
 
 describe('disjoint keyframe definitions within one Module', () => {
+  it('does not use NBSP as whitespace to prove two registered queries disjoint', () => {
+    const narrow = '(max-width:\u00a0400px)', wide = '(min-width: 401px)';
+    const session = createGssCompilerSession({ projectRoot: '/project', conditions: { media: [narrow, wide] } });
+    expect(session.replaceStylesheet({ id, source: '.motion{color:red}' }).committed).toBe(true);
+    const previous = session.finalize();
+    expect(session.replaceStylesheet({ id, source: source(narrow, wide) }))
+      .toMatchObject({ committed: false, generation: previous.generation, diagnostics: [{ code: 'GSS1301' }] });
+    expect(session.finalize()).toEqual(previous);
+  });
   it('keeps both registered width wrappers and one static reference without an authored-order winner', () => {
     const session = createGssCompilerSession(config);
     const result = session.replaceStylesheet({ id, source: accepted });

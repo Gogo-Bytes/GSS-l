@@ -10,6 +10,24 @@ function withoutSourceIds(parsed: ParsedStylesheet): string {
   return JSON.stringify(parsed, (key, value: unknown) => key === 'sourceId' ? undefined : value);
 }
 
+describe('CSS whitespace boundaries', () => {
+  const descriptors = 'syntax:"<number>";inherits:false;initial-value:.4';
+  it.each(['--tone\u00a0', '--\ufeff色', '--É', '--e\u0301'])('keeps the literal registration %j distinct from --tone', name => {
+    const parsed = parseStylesheet(id, `@property --tone{${descriptors}}@property ${name}\t{${descriptors}}`);
+    expect(parsed.diagnostics).toEqual([]);
+    expect(parsed.resources).toMatchObject([{ name: '--tone' }, { name }]);
+  });
+  it.each(['--', '--two words', '"--色"', String.raw`--\8272`, '\u00a0--tone'])('rejects unsupported registration %j', name => {
+    expect(parseStylesheet(id, `@property ${name}{${descriptors}}`).diagnostics).toMatchObject([{ code: 'GSS1101' }]);
+  });
+  it.each(['\u00a0', '\ufeff'])('does not strip %j from at-rule preludes', suffix => {
+    expect(parseStylesheet(id, `@layer theme${suffix}{.a{color:red}}`).diagnostics).toMatchObject([{ code: 'GSS1101' }]);
+    expect(parseStylesheet(id, `@font-face ${suffix}{font-family:F;src:url(x)}`).diagnostics).toMatchObject([{ code: 'GSS1101' }]);
+    const query = `screen${suffix}`;
+    expect(parseStylesheet(id, `@media ${query}{.a{color:red}}`).rules[0]?.conditions).toEqual([{ kind: 'media', query }]);
+  });
+});
+
 describe('PostCSS adapter original-source provenance', () => {
   it('records explicit global syntax per selector-list branch, including nested pseudos', () => {
     const parsed = parseStylesheet(id, '.a:is([data-s=":global("]), .b:where(:not(:global(.tag))) { color:red }');

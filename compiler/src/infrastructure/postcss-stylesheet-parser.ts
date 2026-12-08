@@ -1,5 +1,5 @@
 import { selectorSpecificity } from '@csstools/selector-specificity';
-import { asciiLowercase, cssToken, cssTokens, serializeIdentifier, wholeIdentifier } from '../domain/css-syntax.js';
+import { asciiLowercase, cssToken, cssTokens, serializeIdentifier, trimCssWhitespace, wholeIdentifier } from '../domain/css-syntax.js';
 import postcss, { CssSyntaxError } from 'postcss';
 import PreviousMap from 'postcss/lib/previous-map';
 import { parseCss } from './parse-css.js';
@@ -202,8 +202,8 @@ function parseAndNormalizeStylesheet(id: string, source: string): ParsedStyleshe
           }
           continue;
         }
-        if (node.name === 'layer' && node.nodes && isNamedLayer(node.params.trim())) {
-          const name = node.params.trim();
+        if (node.name === 'layer' && node.nodes && isNamedLayer(node.params)) {
+          const name = node.params;
           visitNodes(node.nodes, conditions, layer === null ? name : `${layer}.${name}`);
           continue;
         }
@@ -213,7 +213,7 @@ function parseAndNormalizeStylesheet(id: string, source: string): ParsedStyleshe
         }
         visitNodes(
           node.nodes,
-          [...conditions, { kind: node.name, query: node.params.trim() }],
+          [...conditions, { kind: node.name, query: node.params }],
           layer
         );
         continue;
@@ -275,7 +275,7 @@ function parseFontFaceResource(
   layer: string | null,
   spanOf: SourceSpanReader
 ): ParsedFontFaceResource | undefined {
-  if (conditions.length > 0 || layer !== null || node.params.trim() || !node.nodes) {
+  if (conditions.length > 0 || layer !== null || node.params || !node.nodes) {
     return undefined;
   }
   const declarations = resourceDeclarations(node.nodes, spanOf, 'descriptor');
@@ -300,7 +300,7 @@ function parseKeyframesRegistration(
   const frames: ParsedKeyframesRegistration['frames'][number][] = [];
   for (const child of node.nodes) {
     if (child.type !== 'rule') return undefined;
-    const selector = asciiLowercase(trimFrameWhitespace(child.selector));
+    const selector = asciiLowercase(trimCssWhitespace(child.selector));
     if (!isKeyframeSelector(selector)) return undefined;
     const declarations = resourceDeclarations(child.nodes, spanOf, 'style');
     if (!declarations) return undefined;
@@ -309,13 +309,9 @@ function parseKeyframesRegistration(
   return { kind: 'keyframes', name, conditions, layer, frames, source: spanOf(node) };
 }
 
-function trimFrameWhitespace(text: string): string {
-  return text.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
-}
-
 function isKeyframeSelector(selector: string): boolean {
   return selector.split(',').every((part) => {
-    const value = trimFrameWhitespace(part);
+    const value = trimCssWhitespace(part);
     if (value === 'from' || value === 'to') return true;
     const tokens = cssTokens(value);
     const percentage = Number(value.slice(0, -1));
@@ -329,11 +325,11 @@ function parsePropertyRegistration(
   layer: string | null,
   spanOf: SourceSpanReader
 ): ParsedPropertyRegistration | undefined {
-  const name = node.params.trim();
+  const name = node.params;
   if (
     conditions.length > 0 ||
     layer !== null ||
-    !/^--[-_A-Za-z0-9]+$/.test(name) ||
+    !name.startsWith('--') || name.length === 2 || wholeIdentifier(name)?.value !== name ||
     !node.nodes
   ) return undefined;
 
@@ -491,7 +487,7 @@ function parseClassPath(nodes: readonly Node[]): ParsedSelectorPath | undefined 
       continue;
     }
     if (!expectClass && node.type === 'combinator') {
-      const combinator = (node as Combinator).value.trim();
+      const combinator = trimCssWhitespace((node as Combinator).value);
       if (!['', '>', '+', '~'].includes(combinator)) return undefined;
       relations.push(
         combinator === '>'
@@ -545,7 +541,7 @@ function parseHasSelector(nodes: readonly Node[]): ParsedHasCondition | undefine
   let index = 0;
   let relation: ParsedHasCondition['relation'] = 'descendant';
   if (nodes[index]?.type === 'combinator') {
-    const runtimeRelation = parseRuntimeRelation((nodes[index] as Combinator).value.trim());
+    const runtimeRelation = parseRuntimeRelation(trimCssWhitespace((nodes[index] as Combinator).value));
     if (!runtimeRelation) return undefined;
     relation = runtimeRelation;
     index += 1;

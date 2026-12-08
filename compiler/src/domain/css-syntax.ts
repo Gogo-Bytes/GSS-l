@@ -50,6 +50,10 @@ function nameOf(text: string, t: Token) {
   return { raw, value: ident.decode(scalars(raw)), start: t.start, end: t.end };
 }
 
+export function trimCssWhitespace(text: string): string {
+  return text.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
+}
+
 export function wholeIdentifier(text: string) {
   const tokens = cssTokens(text);
   return tokens.length === 1 && tokens[0]!.type === T.Ident ? nameOf(text, tokens[0]!) : undefined;

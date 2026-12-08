@@ -10,7 +10,7 @@ function registeredWidthBound(
   if (resource.layer !== null || resource.conditions.length !== 1) return undefined;
   const condition = resource.conditions[0]!;
   if (condition.kind !== 'media' || !registeredMedia.includes(condition.query)) return undefined;
-  const match = /^\(\s*(min|max)-width\s*:\s*(0|[1-9][0-9]*)px\s*\)$/.exec(condition.query);
+  const match = /^\([\t\n\f\r ]*(min|max)-width[\t\n\f\r ]*:[\t\n\f\r ]*(0|[1-9][0-9]*)px[\t\n\f\r ]*\)$/.exec(condition.query);
   if (!match) return undefined;
   const pixels = Number(match[2]);
   if (!Number.isSafeInteger(pixels) || pixels > 100000) return undefined;

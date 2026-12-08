@@ -38,7 +38,7 @@ export function renderCssWithSourceMap(
         // Comments or escaped property syntax make that boundary ambiguous here.
         if (declaration.raws.between !== ': ') return;
         const authored = source.slice(offset);
-        const prefix = /^[-_a-zA-Z0-9]+\s*:\s*/.exec(authored)?.[0];
+        const prefix = /^[-_a-zA-Z0-9]+[\t\n\f\r ]*:[\t\n\f\r ]*/.exec(authored)?.[0];
         if (!prefix || authored[prefix.length] === ';' || authored.slice(prefix.length).startsWith('/*')) return;
         addOrigin(generatedLine, generatedColumn + declaration.prop.length + 2, offset + prefix.length);
       };

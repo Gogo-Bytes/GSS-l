@@ -261,7 +261,7 @@ function parseReferenceSelector(source: string): selectorParser.Root | undefined
     if (expectClass && node.type === 'class' && !('namespace' in node) && !node.toString().includes('\\')) {
       expectClass = false;
       position++;
-    } else if (!expectClass && node.type === 'combinator' && [' ', '>', '+', '~'].includes(node.value.trim() || ' ')) {
+    } else if (!expectClass && node.type === 'combinator' && [' ', '>', '+', '~'].includes(node.value)) {
       expectClass = true;
     } else if (!expectClass && node.type === 'pseudo' && /^::(before|after)$/.test(node.value) && node.nodes.length === 0) {
       if (hasAttribute || (statePosition !== undefined && statePosition !== position)) return undefined;
@@ -279,7 +279,7 @@ function parseReferenceSelector(source: string): selectorParser.Root | undefined
           (nested.type === 'pseudo' && nested.value === ':global'))) ) {
       if (hasAttribute || (statePosition !== undefined && statePosition !== position)) return undefined;
       statePosition = position;
-    } else if (!expectClass && node.type === 'attribute' && attributeEquality.test(node.toString().trim())) {
+    } else if (!expectClass && node.type === 'attribute' && attributeEquality.test(node.toString().replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, ''))) {
       if (hasAttribute || statePosition !== undefined) return undefined;
       hasAttribute = true;
     } else {

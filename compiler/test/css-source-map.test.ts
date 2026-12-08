@@ -2,6 +2,15 @@ import { expect, it } from 'vitest';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { createGssCompilerSession } from '../src/index.js';
 
+it('maps a value starting with NBSP to the character itself', () => {
+  const session = createGssCompilerSession({ projectRoot: '/project' });
+  const source = '.card{--name: \u00a0tone}';
+  expect(session.replaceStylesheet({ id: '/project/card.gss', source }).committed).toBe(true);
+  const { css, sourceMap } = session.finalize();
+  expect(originalPositionFor(new TraceMap(sourceMap), generatedPosition(css, '\u00a0tone;')))
+    .toMatchObject({ source: 'card.gss', line: 1, column: source.indexOf('\u00a0') });
+});
+
 function generatedPosition(css: string, token: string, occurrence = 0) {
   let index = -1;
   for (let i = 0; i <= occurrence; i++) index = css.indexOf(token, index + 1);

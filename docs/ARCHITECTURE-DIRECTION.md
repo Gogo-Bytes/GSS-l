@@ -275,6 +275,10 @@ Chromium 145 中，页面始终没有 `.layout` 节点。同一目标在属性�
 
 ### CSS 转义、声明来源与静态 URL
 
+CSS 空白只有空格、制表、换行、换页和回车。已由 PostCSS 分离前后空白的 at-rule 参数直接使用；需要剥离 CSS 空白的片段使用 `trimCssWhitespace`，不使用 JavaScript `trim()`。U+00A0 和片段内 U+FEFF 不是分隔符。注册 `@property` 支持直接书写的非 ASCII 自定义属性标识符，保留大小写和完整字符序列，不接受引号、转义或裸 `--`。例如 `--tone` 与末尾多一个 U+00A0 的名字不能共享注册或初始值。
+
+这条词法规则不扩大其他语法：层名仍按原有范围校验，`@font-face` 前导必须为空，条件查询不能因裁剪而改变匹配；互斥宽度证明和 source map 的值起点也只跳过 CSS 空白。HTML、模块路径、JS 字符串和资产 URL 不套用这条规则。
+
 [CSS 词法入口](../compiler/src/domain/css-syntax.ts)区分标识符的原文、解码值和原文中的 UTF-16 半开区间。`--Tone\ ` 和 `--Tone\20` 写同一个带末尾空格的变量，都不等于 `--Tone`。即使 PostCSS 把转义空格放进冒号前的 `raws.between`，也要读完整 token；不能靠拼接 `.prop` 和 `.value` 猜。普通声明、关键帧、宿主转换产物和绑定资源通过[同一个适配器](../compiler/src/infrastructure/postcss-declaration.ts)读取。`--Line:slot\ /**/` 的注释会改变 `var(--Line)` 的结果，不能因同一帧还引用 SVG 就丢掉注释、错误合并两个注册。
 
 **只绑定合法的静态 CSS URL。** `u\72l(./a.svg)`、`url("./a b.svg")` 和 `im\61ge-set("./a.svg" 1x)` 都有可绑定的引用；`url(./a b.svg)` 是 bad-url，`content:"url(x)"` 和 `type("image/svg+xml")` 中的字符串也不是资产。不从函数名中间查找 `url`。发现、绑定和宿主转换前后的资产保全比较共用这些区间，仅替换被绑定的引用。没有匹配项却显式传入 `assetReferences` 时仍报 `GSS1501` 并保留上一版；没有绑定时不因 bad-url 新增诊断，也不把浏览器忽略的写法修成图片。宿主无法保留声明形态时的 `GSS1101` 是另一项检查。

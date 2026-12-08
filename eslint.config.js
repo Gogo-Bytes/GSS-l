@@ -14,6 +14,14 @@ export default tseslint.config(
       'postcss-value-parser'].map(name => ({ name, message: 'Use the Compiler CSS syntax reader in domain/css-syntax.ts.' })) }] }
   },
   {
+    files: ['compiler/src/{application,domain,infrastructure}/**/*.ts', 'tests/src/{index,keyframes}.ts'],
+    ignores: ['**/module-identity.ts', '**/*.d.ts'],
+    rules: { 'no-restricted-syntax': ['error', {
+      selector: 'CallExpression[callee.type="MemberExpression"][callee.property.name=/^trim(Start|End)?$/]',
+      message: 'Use parsed CSS boundaries or CSS whitespace, not JavaScript trim.'
+    }] }
+  },
+  {
     files: ['**/*.ts'],
     rules: {
       '@typescript-eslint/consistent-type-imports': 'error'
