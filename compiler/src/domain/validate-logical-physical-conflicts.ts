@@ -1,3 +1,4 @@
+import type { ParsedStyleRule } from './parsed-stylesheet.js';
 import type { GssDiagnostic } from '../public-types.js';
 import { classifyPropertyEffect } from './property-effects.js';
 import { isPureOwnershipRule } from './rule-classification.js';
@@ -19,7 +20,7 @@ const conflictingPhysicalProperties: Readonly<Record<string, readonly string[]>>
 type RuleCandidate = {
   nodes: readonly { name: string; states: readonly unknown[]; attributes: readonly unknown[];
     hasConditions: readonly unknown[]; pseudoElement: string | null }[];
-  externalTarget?: string;
+  externalTarget?: ParsedStyleRule['externalTarget'];
   externalCondition?: string;
   layer: string | null;
   conditions: readonly unknown[];

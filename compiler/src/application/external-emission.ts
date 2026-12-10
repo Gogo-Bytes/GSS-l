@@ -5,6 +5,7 @@ import type { PureDeclarationIdentity } from '../domain/readable-name.js';
 import type { GssDiagnostic } from '../public-types.js';
 import { knownPropertyWrites } from '../domain/property-effects.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
+import { renderRelationCombinator } from './selector-rendering.js';
 import { ensureScopePath } from './scope-exports.js';
 
 /** Render admitted external selectors. External nodes do not become exported
@@ -56,11 +57,14 @@ export function emitExternalRules(input: AtomicEmissionContext & {
     }
   }
 
-  // External descendants receive CSS but no exported scope or generated DOM class.
+  // External targets receive CSS but no exported scope or generated DOM class.
   // Keep overlapping effect families fail-closed until the contextual cascade
   // planner can prove a winner across external selector branches.
   const externalEffects = new Set<string>();
   for (const { rule, targetPath } of externalAnchors) {
+    const { selector, relation } = rule.externalTarget!;
+    const edge = renderRelationCombinator(relation);
+    const suffix = edge ? `${edge} ${selector}` : selector;
     const scope = ensureScopePath(roots, targetPath);
     const ancestorMarkers = targetPath.slice(0, -1).map((_, index) => {
       const path = targetPath.slice(0, index + 1);
@@ -82,7 +86,7 @@ export function emitExternalRules(input: AtomicEmissionContext & {
       if (!write) continue;
       const identity: PureDeclarationIdentity = {
         layer: rule.layer, condition: ruleCondition(rule),
-        state: `external:${rule.externalTarget!}`,
+        state: `external:${suffix}`,
         ...(moduleOrder.get(declaration, { rule, targetPath }) ?? {}),
         ownership: { moduleId, path: targetPath, specificity: rule.nodes.length },
         ...write
@@ -91,7 +95,7 @@ export function emitExternalRules(input: AtomicEmissionContext & {
       scope.classNames.add(className);
       rules.push({
         kind: 'contextual-atom', identity, className,
-        selector: selectorListBranch(rule, `${[...ancestorMarkers, className].map((marker) => `.${marker}`).join(' ')} ${rule.externalTarget}`),
+        selector: selectorListBranch(rule, `${[...ancestorMarkers, className].map((marker) => `.${marker}`).join(' ')} ${suffix}`),
         wrappers: rule.conditions, layer: rule.layer, source: declaration.source
       });
     }

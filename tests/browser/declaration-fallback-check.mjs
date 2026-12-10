@@ -3,6 +3,25 @@ import assert from 'node:assert/strict';
 import { createGssCompilerSession } from '@gss-l/compiler';
 import { PNG } from 'pngjs';
 
+async function checkExternalEdges(page) {
+  for (const reverse of [false, true]) {
+    const rules = [[' ', 1], [' > ', 2], [' ~ ', 3], [' + ', 4]];
+    if (reverse) rules.reverse();
+    const sheet = target => rules.map(([edge, value]) => `.row${edge}${target}{margin-left:${value}px}`).join('');
+    const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+    const result = session.replaceStylesheet({ id: '/p/Row.gss', source: sheet(':global(button)') });
+    assert.deepEqual(result.diagnostics, []);
+    const { row } = result.module.scopeSchema.exports;
+    assert.deepEqual(Object.keys(row.targets), []);
+    for (const [css, cls] of [[sheet('button'), 'row'], [session.finalize().css, row.selfClassName]]) {
+      await page.setContent(`<style>button{margin:0}${css}</style><button></button><div class="${cls}">` +
+        '<button></button><div><button></button></div></div><button></button><button></button>');
+      const margins = await page.locator('button').evaluateAll(nodes => nodes.map(el => getComputedStyle(el).marginLeft));
+      assert.deepEqual(margins, ['0px', reverse ? '1px' : '2px', '1px', reverse ? '3px' : '4px', '3px']);
+    }
+  }
+}
+
 async function checkCustomPropertyNames(page) {
   const escaped = String.raw`--t\6fne`;
   for (const [body, expected] of [
@@ -218,6 +237,7 @@ export async function checkDeclarationFallback(browser) {
     await checkWholeCustomPropertyName(page);
     await checkKeyframeCustomPropertyNames(page);
     await checkAuthoredAnimationNames(page);
+    await checkExternalEdges(page);
     await checkEscapedLeadingDash(page);
     await checkCustomPropertyNames(page);
     await checkMixedCustomPropertySlots(page);

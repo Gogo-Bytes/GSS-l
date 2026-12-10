@@ -428,11 +428,11 @@ function parseClassPath(nodes: readonly Node[]): ParsedSelectorPath | undefined 
   });
   let expectClass = true;
   for (const [index, node] of nodes.entries()) {
-    if (expectClass && segments.length > 0 && index === nodes.length - 1 &&
-      relations.at(-1) === 'descendant' && node.type === 'pseudo' && node.value === ':global') {
-      const externalTarget = parseExternalDeclarationTarget(node as Pseudo);
-      if (externalTarget !== undefined) return {
-        ...result(false), relations: relations.slice(0, -1), externalTarget
+    if (expectClass && segments.length > 0 && index === nodes.length - 1 && node.type === 'pseudo' && node.value === ':global') {
+      const relation = relations.at(-1);
+      const selector = parseExternalDeclarationTarget(node as Pseudo);
+      if (relation && selector !== undefined) return {
+        ...result(false), relations: relations.slice(0, -1), externalTarget: { relation, selector }
       };
     }
     if (!expectClass && index === nodes.length - 1 && node.type === 'pseudo' && node.value === ':global' &&

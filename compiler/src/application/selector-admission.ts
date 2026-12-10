@@ -27,7 +27,7 @@ export function prepareSelectorContexts(id: string, semanticRules: readonly Pars
   const localRules = semanticRules.filter((rule) =>
     rule.externalTarget === undefined && rule.externalCondition === undefined
   );
-  // External descendants require a pure owned path of descendant relations;
+  // External targets require a pure owned path of descendant relations;
   // other placements/compositions remain fail-closed.
   if (externalRules.some((rule) => rule.relations.some((relation) => relation !== 'descendant') ||
     rule.nodes.some((node) => node.states.length > 0) ||
@@ -37,7 +37,7 @@ export function prepareSelectorContexts(id: string, semanticRules: readonly Pars
     return { diagnostics: [{
       code: 'GSS1101', severity: 'error', phase: 'validate', id,
       reason: 'capability-not-registered',
-      message: 'External targets currently require a pure owned descendant path and an external class descendant.'
+      message: 'External targets currently require a pure owned descendant path before the external DOM edge.'
     }] };
   }
   // A same-node external class is a condition on the owned target, not a

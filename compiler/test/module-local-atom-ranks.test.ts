@@ -138,7 +138,7 @@ describe.each(['error', 'preserve-module'] as const)('bounded rank rejection und
     expect(result.committed).toBe(false);
     expect(result.diagnostics).toEqual([{
       code: 'GSS1101', severity: 'error', phase: 'validate', id: '/project/A.gss', reason: 'capability-not-registered',
-      message: 'External targets currently require a pure owned descendant path and an external class descendant.'
+      message: 'External targets currently require a pure owned descendant path before the external DOM edge.'
     }]);
     expect(session.finalize()).toEqual(before);
   });

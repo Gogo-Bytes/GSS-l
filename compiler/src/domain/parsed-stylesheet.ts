@@ -75,8 +75,8 @@ export type ParsedSelector = {
   readonly hasExplicitGlobal?: true;
   /** Native specificity key for a local functional selector whose binding preserves strength, not an admission proof. */
   readonly functionalStrength?: string;
-  /** A browser-matched external descendant; nodes remain the GSS-owned anchor. */
-  externalTarget?: string;
+  /** Final DOM edge from the owned anchor; the external element is not a scope. */
+  externalTarget?: { readonly relation: SelectorRelation; readonly selector: string };
   /** An externally supplied class condition on the owned declaration target. */
   externalCondition?: string;
   readonly nodes: readonly ParsedSelectorNode[];
