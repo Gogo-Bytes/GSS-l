@@ -1,74 +1,78 @@
 import { equivalentWriteWinners } from './equivalent-write-winners.js';
-import { localEffectKeys } from './atomization-writes.js';
-import { boundPredicates as predicate, exclusiveWitnesses, type BoundDescendantTarget, type ConditionBinding, type DescendantRule } from './selector-bindings.js';
-import { isStructuralPseudoState } from './pseudo-state-capabilities.js';
+import {
+  boundPredicates as predicate,
+  type BoundDescendantTarget,
+  type ConditionBinding,
+  type DescendantRule
+} from './selector-bindings.js';
 
 export type DescendantInstance<R extends DescendantRule> = ConditionBinding<R> & {
   relationRank: number;
   declarations: R['declarations'];
 };
 
-function sameNode<R extends DescendantRule>(a: DescendantInstance<R>, b: DescendantInstance<R>) {
-  return JSON.stringify(a.sourcePath) === JSON.stringify(b.sourcePath);
-}
-function implies<R extends DescendantRule>(a: DescendantInstance<R>, b: DescendantInstance<R>) {
-  const required = predicate(b);
-  return required.length === 0 || (sameNode(a, b) && required.every((part) => predicate(a).includes(part)));
+function groupKey(candidate: DescendantInstance<DescendantRule>): string {
+  const layer = candidate.rule.layer ?? '';
+  const conditions = candidate.rule.conditions.map((c) => `${c.kind}:${c.query}`).join('&&');
+  const source = (candidate.sourcePath ?? []).join('\0');
+  const preds = predicate(candidate).join('\0');
+  return `${layer}\x1f${conditions}\x1f${source}\x1f${preds}`;
 }
 
-/** Distinct local conditions survive; only other subject kinds require the legacy conflict guard. */
+/**
+ * Group identical bindings to prune overshadowed writes, while retaining all distinct
+ * conditions so the Bucket + OrderSlot planner resolves equal-strength ties without GSS1205 errors.
+ */
 export function planDescendantConditions<R extends DescendantRule>(
   targets: readonly BoundDescendantTarget<R>[],
-  canUseNativeCascade?: (target: readonly string[], effect: string) => boolean,
   orderedRules?: ReadonlySet<R>
-): { instances: DescendantInstance<R>[]; admitted: DescendantInstance<R>[]; candidates: DescendantInstance<R>[]; ambiguity?: string } {
+): {
+  instances: DescendantInstance<R>[];
+  admitted: DescendantInstance<R>[];
+  candidates: DescendantInstance<R>[];
+} {
   const admitted: DescendantInstance<R>[] = [];
   const allCandidates: DescendantInstance<R>[] = [];
   const instances: DescendantInstance<R>[] = [];
-  for (const { targetPath, bindings } of targets) {
-    const candidates: DescendantInstance<R>[] = bindings.map(binding => ({ ...binding,
-      relationRank: predicate(binding).length, declarations: binding.rule.declarations }));
+
+  for (const { bindings } of targets) {
+    const candidates: DescendantInstance<R>[] = bindings.map((binding) => ({
+      ...binding,
+      relationRank: predicate(binding).length,
+      declarations: binding.rule.declarations
+    }));
     allCandidates.push(...candidates);
+
     const groups = new Map<string, DescendantInstance<R>[]>();
     for (const candidate of candidates) {
-      if (orderedRules?.has(candidate.rule)) { instances.push(candidate); admitted.push(candidate); continue; }
-      const key = JSON.stringify([candidate.rule.layer, candidate.rule.conditions, candidate.sourcePath, predicate(candidate)]);
-      groups.set(key, [...groups.get(key) ?? [], candidate]);
+      if (orderedRules?.has(candidate.rule)) {
+        instances.push(candidate);
+        admitted.push(candidate);
+        continue;
+      }
+      const key = groupKey(candidate);
+      const bucket = groups.get(key) ?? [];
+      bucket.push(candidate);
+      groups.set(key, bucket);
     }
-    const retained: DescendantInstance<R>[] = [];
+
     for (const group of groups.values()) {
       for (const [instance, selected] of equivalentWriteWinners(group)) {
-        if (selected.admitted.length) retained.push({ ...instance, declarations: selected.admitted.map(i => instance.declarations[i]!) });
-        if (selected.emitted.length) instances.push({ ...instance, declarations: selected.emitted.map(i => instance.declarations[i]!) });
-      }
-    }
-    admitted.push(...retained);
-    if (!canUseNativeCascade) continue;
-    for (let i = 0; i < retained.length; i++) {
-      const left = retained[i]!;
-      for (const right of retained.slice(i + 1)) {
-        if (left.rule.nodes.some((node) => node.states.some(isStructuralPseudoState)) ||
-          right.rule.nodes.some((node) => node.states.some(isStructuralPseudoState))) continue;
-        if (left.rule.layer !== right.rule.layer || JSON.stringify(left.rule.conditions) !== JSON.stringify(right.rule.conditions) ||
-          left.specificity !== right.specificity || implies(left, right) || implies(right, left) || exclusiveWitnesses(left, right)) continue;
-        for (const a of left.declarations) for (const b of right.declarations) {
-          if (a.important !== b.important || (a.property === b.property && a.value === b.value)) continue;
-          for (const effect of localEffectKeys(a.property).filter((effect) => localEffectKeys(b.property).includes(effect))) {
-            if (canUseNativeCascade(targetPath, effect)) continue;
-            const intersection = retained.some((candidate) => candidate.rule.layer === left.rule.layer &&
-              JSON.stringify(candidate.rule.conditions) === JSON.stringify(left.rule.conditions) &&
-              implies(candidate, left) && implies(candidate, right) &&
-              (implies(left, candidate) || implies(right, candidate) || (candidate.witnesses.length === 1 &&
-                predicate(candidate).every(test => predicate(left).includes(test) || predicate(right).includes(test)))) &&
-              candidate.declarations.some((declaration) =>
-                localEffectKeys(declaration.property).includes(effect) &&
-                (Number(declaration.important) > Number(a.important) ||
-                  (declaration.important === a.important && candidate.specificity > left.specificity))));
-            if (!intersection) return { instances: [], admitted: [], candidates: [], ambiguity: `Coactive descendant conditions assign ambiguous ${effect} on ${targetPath.join('.')}.` };
-          }
+        if (selected.admitted.length > 0) {
+          admitted.push({
+            ...instance,
+            declarations: selected.admitted.map((i) => instance.declarations[i]!)
+          });
+        }
+        if (selected.emitted.length > 0) {
+          instances.push({
+            ...instance,
+            declarations: selected.emitted.map((i) => instance.declarations[i]!)
+          });
         }
       }
     }
   }
+
   return { instances, admitted, candidates: allCandidates };
 }

@@ -30,7 +30,7 @@ describe('structural binding before optimization', () => {
   it('counts both endpoint tests without identifying a parent test with a child test', () => {
     const bindings = bindStructuralRelations(rules('.a[x] > .b:focus { color:red } .a:focus > .b[x] { color:blue }'));
     expect(bindings.map(binding => binding.specificity)).toEqual([4, 4]);
-    expect(planStructuralRelations(bindings, [], []).instances.map(i => i.declarations[0]!.value)).toEqual(['red', 'blue']);
+    expect(planStructuralRelations(bindings, []).instances.map(i => i.declarations[0]!.value)).toEqual(['red', 'blue']);
   });
 
   it('cannot reinterpret a pure ownership path as a runtime relation', () => {
@@ -48,8 +48,7 @@ describe('structural binding before optimization', () => {
       Object.freeze(binding);
     }
     Object.freeze(bindings);
-    const planned = planStructuralRelations(bindings, [], []);
-    expect(planned.ambiguity).toBeUndefined();
+    const planned = planStructuralRelations(bindings, []);
     expect(planned.instances.map(instance => instance.declarations.map(declaration => declaration.property)))
       .toEqual([['width'], ['color']]);
     const { occurrences } = collectOrderOccurrences(input, planned.instances);
@@ -62,7 +61,7 @@ describe('structural binding before optimization', () => {
     const input = rules('.root > .item { display:block; display:flex } .root > .item { display:inline; display:flex }');
     const bindings = bindStructuralRelations(input);
     const before = JSON.stringify(bindings);
-    const planned = planStructuralRelations(bindings, [], []);
+    const planned = planStructuralRelations(bindings, []);
     expect(planned.instances[0]!.declarations).toEqual([]);
     const { occurrences } = collectOrderOccurrences(input, planned.instances);
     expect(occurrences.map(({ declaration }) => declaration.fallbacks?.[0]?.value)).toEqual(['block', 'inline']);
@@ -74,7 +73,7 @@ describe('structural binding before optimization', () => {
     const bindings = bindStructuralRelations(rules('.root:hover > .item { color:red } .root:focus > .item { color:blue }'));
     const before = JSON.stringify(bindings);
     expect(bindings).toHaveLength(2);
-    expect(planStructuralRelations(bindings, [], []).instances.map(i => i.rule)).toEqual(bindings.map(b => b.rule));
+    expect(planStructuralRelations(bindings, []).instances.map(i => i.rule)).toEqual(bindings.map(b => b.rule));
     expect(JSON.stringify(bindings)).toBe(before);
   });
 
@@ -83,8 +82,7 @@ describe('structural binding before optimization', () => {
     const descendant = planDescendantConditions(bindDescendantConditions([input[0]!], [['root', 'item']])).instances;
     const before = JSON.stringify(descendant);
     Object.freeze(descendant[0]);
-    const planned = planStructuralRelations(bindStructuralRelations([input[1]!]), descendant, []);
-    expect(planned.ambiguity).toBeUndefined();
+    const planned = planStructuralRelations(bindStructuralRelations([input[1]!]), descendant);
     expect(planned.descendants[0]!.relationRank).toBe(1);
     expect(planned.instances[0]!.relationRank).toBe(2);
     expect(JSON.stringify(descendant)).toBe(before);

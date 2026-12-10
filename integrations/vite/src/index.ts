@@ -21,7 +21,6 @@ import { resolveViteCssTargets } from './css-targets.js';
 
 export type GssOptions = { adapter: GssSourceAdapter };
 
-const HANDOFF_URL = '/@gss-l/atom-handoff.js';
 const STYLESHEET_META = 'gss-l:stylesheet';
 
 export function gss({ adapter }: GssOptions): Plugin[] {
@@ -42,6 +41,7 @@ export function gss({ adapter }: GssOptions): Plugin[] {
   let cssOwner: ReturnType<typeof createDevCssOwner> | undefined;
   let assetOwner: ReturnType<typeof createDevAssetOwner> | undefined;
   const trackedStylesheets = new Set<string>();
+  const compiledInSession = new Set<string>();
   const sourceDependencies = new Map<string, Set<string>>();
   const retiredImportLists = new WeakSet<EnvironmentModuleNode['importedModules']>();
   const cachedStylesheets = new Set<string>();
@@ -59,6 +59,7 @@ export function gss({ adapter }: GssOptions): Plugin[] {
   function discardStylesheet(id: string) {
     latest.set(id, { result: Promise.resolve(undefined) });
     session.invalidate(id);
+    compiledInSession.delete(id);
     devAssets.delete(id);
     assetDependencies.delete(id);
     failedReplacements.delete(id);
@@ -139,6 +140,7 @@ export function gss({ adapter }: GssOptions): Plugin[] {
       }
       if (latest.get(physicalId) !== task) return undefined;
       const result = session.replaceStylesheet({ id: physicalId, source, assetReferences: assets.map(({ url, identity }) => ({ url, identity })) });
+      if (result.committed) compiledInSession.add(physicalId);
       if (!result.committed && development) failedReplacements.add(physicalId);
       if (result.committed && development) {
         // Latest successful contribution wins shared URL versions; failed attempts retain prior URLs.
@@ -176,27 +178,35 @@ export function gss({ adapter }: GssOptions): Plugin[] {
   }
 
   function emitSnapshot(context: Rollup.PluginContext, bundle: Rollup.OutputBundle, deferMetadata = false) {
-    // Replay only the final graph's source snapshots, including Rollup-cached Modules.
-    // Do not read files here: CSS must match the JavaScript generated for this build.
-    session = newSession();
-    let count = 0;
-    if (compatibilityError && reachableModuleIds(context).some((id) => fromVirtualGssId(id))) {
+    const reachableIds = reachableModuleIds(context);
+    if (compatibilityError && reachableIds.some((id) => fromVirtualGssId(id))) {
       context.error(`GSS cannot follow Vite CSS targets: ${compatibilityError}`);
     }
+    const reachablePhysical = new Set<string>();
     const assets: StylesheetAsset[] = [];
-    for (const id of reachableModuleIds(context)) {
+    for (const id of reachableIds) {
       const physicalId = fromVirtualGssId(id);
       const info = context.getModuleInfo(id);
       if (!physicalId || info?.isExternal) continue;
       const metadata: unknown = info?.meta[STYLESHEET_META];
       if (!isProductionStylesheet(metadata)) context.error(`Missing GSS source snapshot for ${physicalId}.`);
+      reachablePhysical.add(physicalId);
       assets.push(...metadata.assets);
-      const result = session.replaceStylesheet({ id: physicalId, source: metadata.source, assetReferences: metadata.assets });
-      reportDiagnostics(context, result.diagnostics, { id: physicalId, source: metadata.source });
-      if (!result.committed) context.error('GSS census compilation failed.');
-      count += 1;
+      // Reuse already-committed module compilation; only replay Rollup-cached modules that bypassed load/transform.
+      if (!compiledInSession.has(physicalId)) {
+        const result = session.replaceStylesheet({ id: physicalId, source: metadata.source, assetReferences: metadata.assets });
+        reportDiagnostics(context, result.diagnostics, { id: physicalId, source: metadata.source });
+        if (!result.committed) context.error('GSS census compilation failed.');
+        compiledInSession.add(physicalId);
+      }
     }
-    if (count === 0 && !stylesheetReference) return;
+    for (const compiledId of [...compiledInSession]) {
+      if (!reachablePhysical.has(compiledId)) {
+        session.invalidate(compiledId);
+        compiledInSession.delete(compiledId);
+      }
+    }
+    if (reachablePhysical.size === 0 && !stylesheetReference) return;
     const resolveAssetUrl = emitProductionAssets(context, assets, base);
     return emitProductionSnapshot(context, bundle, (cssFileName) =>
       session.finalize({ resolveAssetUrl: resolveAssetUrl(cssFileName) }), base, deferMetadata);
@@ -216,6 +226,7 @@ export function gss({ adapter }: GssOptions): Plugin[] {
       compatibilityError = compatibility.error;
       session = newSession();
       trackedStylesheets.clear();
+      compiledInSession.clear();
       sourceDependencies.clear();
       latest.clear();
       cachedStylesheets.clear();
@@ -235,6 +246,7 @@ export function gss({ adapter }: GssOptions): Plugin[] {
       explicitSnapshot = undefined;
       latest.clear();
       trackedStylesheets.clear();
+      compiledInSession.clear();
       sourceDependencies.clear();
       cachedStylesheets.clear();
     },
@@ -280,6 +292,7 @@ export function gss({ adapter }: GssOptions): Plugin[] {
       assetOwner?.dispose();
       latest.clear();
       trackedStylesheets.clear();
+      compiledInSession.clear();
       sourceDependencies.clear();
       cachedStylesheets.clear();
       devAssets.clear();
@@ -356,13 +369,10 @@ export function gss({ adapter }: GssOptions): Plugin[] {
           attrs: { rel: 'stylesheet', href: centralCssHref, 'data-gss-dev': '' },
           injectTo: 'head'
         }];
-        if (devServer?.config.server.hmr !== false) tags.push({ tag: 'script',
-          attrs: { type: 'module', src: base + HANDOFF_URL.slice(1) }, injectTo: 'head' });
         return tags;
       }
     },
     async resolveId(source, importer) {
-      if (development && source === HANDOFF_URL) return HANDOFF_URL;
       if (source === STYLESHEET_URL_IMPORT || source === STYLESHEET_URL_ID) return STYLESHEET_URL_ID;
       if (development && resolveCentralCssId(source)) return resolveCentralCssId(source);
       if (fromVirtualGssId(source)) return source;
@@ -373,14 +383,14 @@ export function gss({ adapter }: GssOptions): Plugin[] {
     },
     async load(id) {
       if (id === STYLESHEET_URL_ID) return stylesheetUrlModule(this);
-      if (development && id === HANDOFF_URL) return readFile(new URL('./dev-handoff-client.js', import.meta.url), 'utf8');
       if (development && resolveCentralCssId(id)) return readDevSnapshot().css;
       const physicalId = fromVirtualGssId(id);
       if (!physicalId) return null;
       this.addWatchFile(physicalId);
       const { artifact, source, assets } = await compile(this, physicalId);
       return development ? artifact.moduleCode : {
-        code: artifact.moduleCode,
+        code: 'export default {};\n',
+        moduleSideEffects: false,
         meta: { [STYLESHEET_META]: { source, assets } }
       };
     },
@@ -391,7 +401,8 @@ export function gss({ adapter }: GssOptions): Plugin[] {
         this.addWatchFile(physicalId);
         const compiled = await compile(this, physicalId);
         return {
-          code: compiled.artifact.moduleCode,
+          code: 'export default {};\n',
+          moduleSideEffects: false,
           meta: { [STYLESHEET_META]: { source: compiled.source, assets: compiled.assets } }
         };
       }

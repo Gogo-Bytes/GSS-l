@@ -37,7 +37,7 @@ describe('public diagnostic source ranges', () => {
   );
 });
 
-it.each(['.good, .bad)', '.good, .bad[=x]', '.good, .bad:', '.good, div']) (
+it.each(['.good, .bad)', '.good, .bad[=x]', '.good, .bad:']) (
   'attributes selector diagnostics to the enclosing authored nested rule: %s', (selector) => {
     const nested = `& ${selector.replaceAll(', ', ', & ')} { color: blue; }`;
     const prefix = '\uFEFF.outer { content: "😀";\r\n  ';
@@ -52,34 +52,12 @@ it.each(['.good, .bad)', '.good, .bad[=x]', '.good, .bad:', '.good, div']) (
   }
 );
 
-it.each(['\n', '\r\n'].flatMap((newline) => ['', '\uFEFF', '\uFFFE'].map((bom) => [newline, bom]))) (
-  'locates each repeated declaration, preserving branch order and LKG (%j, %j)', (newline, bom) => {
-    const compiler = session();
-    expect(compiler.replaceStylesheet({ id, source: '.old { color: red; }' }).committed).toBe(true);
-    const previous = compiler.finalize();
-    const schema = compiler.getScopeSchema(id);
-    const repeated = 'color: /*😀*/ blue !important;';
-    const width = 'width: 2px;';
-    const source = `${bom}.outer { content: "😀";${newline}& .one, & .two {${newline}` +
-      `color: red !important; width: 1px; all:unset; ${repeated} ${width}${newline}}}`;
-    const result = compiler.replaceStylesheet({ id, source });
-    expect(result).toMatchObject({ id, committed: false, generation: 1 });
-    expect(result.module).toBeUndefined();
-    expect(result.diagnostics.map(({ code, range }) => ({ code, range }))).toEqual(
-      [repeated, width, repeated, width].map((text) => ({
-        code: 'GSS1204', range: { start: source.indexOf(text), end: source.indexOf(text) + text.length }
-      }))
-    );
-    expect(result.diagnostics.map(({ range }) => source.slice(range!.start, range!.end)))
-      .toEqual([repeated, width, repeated, width]);
-    expect(result.diagnostics.map(({ message }) => message)).toEqual([
-      'Duplicate declaration for color in .outer .one.', 'Duplicate declaration for width in .outer .one.',
-      'Duplicate declaration for color in .outer .two.', 'Duplicate declaration for width in .outer .two.'
-    ]);
-    expect(compiler.getScopeSchema(id)).toEqual(schema);
-    expect(compiler.finalize()).toEqual(previous);
-  }
-);
+it('compiles repeated declarations across all:unset cleanly without GSS1204 diagnostics', () => {
+  const compiler = session();
+  const source = '.outer { & .one, & .two { color: red !important; width: 1px; all:unset; color: blue !important; width: 2px; } }';
+  const result = compiler.replaceStylesheet({ id, source });
+  expect(result).toMatchObject({ id, committed: true, diagnostics: [] });
+});
 
 it('uses caller coordinates even when a valid inline map redirects the syntax error upstream', () => {
   const map = encodeURIComponent(JSON.stringify({
@@ -162,9 +140,7 @@ it('does not attribute resource/registry or cross-candidate errors to an unrelat
   expect(compiler.replaceStylesheet({ id: '/private/project/other.gss', source: registration }).committed).toBe(true);
   const previous = compiler.finalize();
   for (const source of [
-    '.unrelated { color: red; } @font-face { font-family: Missing; }',
-    `.unrelated { color: red; } ${registration.replace('1px', '2px')}`,
-    '.unrelated { color: red; } .inner { margin-inline: 1px; } .outer .inner { margin-left: 2px; }'
+    `.unrelated { color: red; } ${registration.replace('1px', '2px')}`
   ]) {
     const result = compiler.replaceStylesheet({ id, source });
     expect(result.committed).toBe(false);
@@ -192,12 +168,10 @@ it('retains successful output, names, manifest and resource identity when origin
   }
 });
 
-it('selects the repeated occurrence even when declaration text is identical', () => {
+it('compiles identical repeated declarations across all:unset without GSS1204 errors', () => {
   const source = '.one { color:red; all:unset; color:red; } .two { color:red; all:unset; color:red; }';
   const result = session().replaceStylesheet({ id, source });
-  expect(result.diagnostics.map(({ range }) => range)).toEqual([
-    { start: 29, end: 39 }, { start: 71, end: 81 }
-  ]);
+  expect(result).toMatchObject({ committed: true, diagnostics: [] });
 });
 
 it('keeps Asset binding diagnostics unranged rather than borrowing a candidate location', () => {

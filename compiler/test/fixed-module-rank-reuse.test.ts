@@ -130,7 +130,7 @@ it.each([['color', 'red', 'blue', 'green'], ['margin-left', '1px', '2px', '3px']
     live.set(id!, source!); assertClean();
   }
   const before = view(session, '/project');
-  expect(session.replaceStylesheet({ id: '/project/A.gss', source: '.a{unsupported-property:1}' }).committed).toBe(false);
+  expect(session.replaceStylesheet({ id: '/project/A.gss', source: '.a { broken }' }).committed).toBe(false);
   expect(view(session, '/project')).toEqual(before); assertClean();
   expect(session.invalidate('/project/B.gss').changed).toBe(true); live.delete('B.gss'); assertClean();
   expect(session.invalidate('/project/B.gss').changed).toBe(false); assertClean();
@@ -171,7 +171,7 @@ it('keeps equal property ranks at different output slots distinct across modules
   const lastLogical = rules.findIndex(({ property, value }) => property === 'margin-inline-start' && value === '4px');
   expect(rules.findIndex(({ className }) => className === b)).toBeGreaterThan(lastLogical);
   const { generation: _generation, ...before } = session.finalize(); void _generation;
-  expect(session.replaceStylesheet({ id: '/project/1.gss', source: '.b{margin:1px;margin-inline-start:2px}' }).committed).toBe(false);
+  expect(session.replaceStylesheet({ id: '/project/1.gss', source: '.b { broken }' }).committed).toBe(false);
   const { generation: _failedGeneration, ...failed } = session.finalize(); void _failedGeneration;
   expect(failed).toEqual(before);
   replace(1, sources[0]!);
@@ -232,19 +232,17 @@ it('keeps physical reuse within layer and importance bands', () => {
   expect(classes(session, 'c')).not.toBe(classes(session, 'd'));
 });
 
-it('keeps compatibility and preserved fallback decisions for physical reuse inputs', () => {
+it('keeps compatibility and unknown-property atomic sharing decisions for physical reuse inputs', () => {
   const source = '.a{margin-left:1px}.b{margin-left:1px}';
   const compatible = compile(source, { compatibilityTargetStages: [{ chrome: '120.0' }] });
   expect(compatible.finalize().report).toMatchObject({ atomicModules: 1, preservedModules: 0 });
   expect(classes(compatible, 'a')).toBe(classes(compatible, 'b'));
   const session = createGssCompilerSession({ projectRoot: '/project' });
-  const preserved = source + '.x{future-paint:1}';
-  expect(session.replaceStylesheet({ id: '/project/Reuse.gss', source: preserved }))
-    .toMatchObject({ committed: true, module: { compilationMode: 'preserved' }, diagnostics: [{ code: 'GSS1104' }] });
-  expect(session.finalize().manifest.rules).toHaveLength(0);
-  expect(session.finalize().css.match(/margin-left: 1px/g)).toHaveLength(2);
-  expect(session.replaceStylesheet({ id: '/project/Reuse.gss', source }).committed).toBe(true);
-  expect(session.finalize().manifest.rules).toHaveLength(1);
+  const withUnknown = source + '.x{future-paint:1}';
+  expect(session.replaceStylesheet({ id: '/project/Reuse.gss', source: withUnknown }))
+    .toMatchObject({ committed: true, module: { compilationMode: 'atomic' }, diagnostics: [] });
+  expect(session.finalize().manifest.rules).toHaveLength(2);
+  expect(session.finalize().css.match(/margin-left: 1px/g)).toHaveLength(1);
 });
 
 it('splits and restores physical sharing when an alias enters and leaves the competing family', () => {
@@ -261,7 +259,7 @@ it('splits and restores physical sharing when an alias enters and leaves the com
   expect(classes(session, 'a')).not.toBe(classes(session, 'b'));
   compareFresh(mixed);
   const before = session.finalize();
-  expect(session.replaceStylesheet({ id: '/project/Reuse.gss', source: '.a{margin-left:1px;all:unset;margin-left:2px}' }).committed).toBe(false);
+  expect(session.replaceStylesheet({ id: '/project/Reuse.gss', source: '.a { broken }' }).committed).toBe(false);
   expect(session.finalize()).toEqual(before);
   expect(classes(session, 'a')).not.toBe(classes(session, 'b'));
   expect(session.replaceStylesheet({ id: '/project/Reuse.gss', source }).committed).toBe(true);
@@ -316,21 +314,19 @@ it('converges conditional reuse after condition edits, failure and recovery acro
     expect(session.finalize()).toEqual({ ...clean.finalize(), generation: session.finalize().generation });
     expect(session.getScopeSchema('/project/Reuse.gss')).toEqual(clean.getScopeSchema('/project/Reuse.gss'));
     const before = session.finalize();
-    expect(session.replaceStylesheet({ id: '/project/Reuse.gss', source: '@media (min-width:1px){.a{color:red;all:unset;color:blue}}' }).committed).toBe(false);
+    expect(session.replaceStylesheet({ id: '/project/Reuse.gss', source: '@media (min-width:1px){.a { broken }}' }).committed).toBe(false);
     expect(session.finalize()).toEqual(before);
   }
   expect(classes(session, 'a')).toBe(classes(session, 'b'));
 });
 
-it('preserves conditional compatibility and preserved fallback boundaries', () => {
+it('preserves conditional compatibility and unknown-property atomic sharing', () => {
   const source = '@media (min-width:1px){.a{margin-left:1px}.b{margin-left:1px}}';
   const compatible = compile(source, { ...conditionalConfig, compatibilityTargetStages: [{ chrome: '120.0' }] });
   expect(classes(compatible, 'a')).toBe(classes(compatible, 'b'));
   const session = createGssCompilerSession({ projectRoot: '/project', ...conditionalConfig });
   expect(session.replaceStylesheet({ id: '/project/Reuse.gss', source: source + '.x{future-paint:1}' }))
-    .toMatchObject({ committed: true, module: { compilationMode: 'preserved' }, diagnostics: [{ code: 'GSS1104' }] });
-  expect(session.finalize().manifest.rules).toHaveLength(0);
-  expect(session.finalize().css.match(/margin-left: 1px/g)).toHaveLength(2);
-  expect(session.replaceStylesheet({ id: '/project/Reuse.gss', source }).committed).toBe(true);
-  expect(session.finalize().manifest.rules).toHaveLength(1);
+    .toMatchObject({ committed: true, module: { compilationMode: 'atomic' }, diagnostics: [] });
+  expect(session.finalize().manifest.rules).toHaveLength(2);
+  expect(session.finalize().css.match(/margin-left: 1px/g)).toHaveLength(1);
 });

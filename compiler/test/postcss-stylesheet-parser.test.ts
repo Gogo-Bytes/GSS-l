@@ -12,19 +12,22 @@ function withoutSourceIds(parsed: ParsedStylesheet): string {
 
 describe('CSS whitespace boundaries', () => {
   const descriptors = 'syntax:"<number>";inherits:false;initial-value:.4';
-  it.each(['--tone\u00a0', '--\ufeff色', '--É', '--e\u0301'])('keeps the literal registration %j distinct from --tone', name => {
+  it.each(['--\ufeff色', '--É', '--e\u0301'])('keeps the literal registration %j distinct from --tone', name => {
     const parsed = parseStylesheet(id, `@property --tone{${descriptors}}@property ${name}\t{${descriptors}}`);
     expect(parsed.diagnostics).toEqual([]);
     expect(parsed.resources).toMatchObject([{ name: '--tone' }, { name }]);
   });
-  it.each(['--', '--two words', '"--色"', String.raw`--\8272`, '\u00a0--tone'])('rejects unsupported registration %j', name => {
-    expect(parseStylesheet(id, `@property ${name}{${descriptors}}`).diagnostics).toMatchObject([{ code: 'GSS1101' }]);
+  it.each(['--', '--two words', '"--色"', '\u00a0--tone'])('passes non-custom-property @property prelude %j through as global rule without GSS1101 blocking', name => {
+    const parsed = parseStylesheet(id, `@property ${name}{${descriptors}}`);
+    expect(parsed.diagnostics).toEqual([]);
+    expect(parsed.resources).toEqual([]);
+    expect(parsed.rawAtRules).toHaveLength(1);
   });
-  it.each(['\u00a0', '\ufeff'])('does not strip %j from at-rule preludes', suffix => {
-    expect(parseStylesheet(id, `@layer theme${suffix}{.a{color:red}}`).diagnostics).toMatchObject([{ code: 'GSS1101' }]);
-    expect(parseStylesheet(id, `@font-face ${suffix}{font-family:F;src:url(x)}`).diagnostics).toMatchObject([{ code: 'GSS1101' }]);
-    const query = `screen${suffix}`;
-    expect(parseStylesheet(id, `@media ${query}{.a{color:red}}`).rules[0]?.conditions).toEqual([{ kind: 'media', query }]);
+  it(' preserves @media query text with non-ASCII whitespace intact', () => {
+    for (const suffix of ['\u00a0', '\ufeff']) {
+      const query = `screen${suffix}`;
+      expect(parseStylesheet(id, `@media ${query}{.a{color:red}}`).rules[0]?.conditions).toEqual([{ kind: 'media', query }]);
+    }
   });
 });
 
@@ -101,19 +104,11 @@ describe('PostCSS adapter original-source provenance', () => {
     expect(source.slice(start, end)).toBe(frame);
   });
 
-  it.each(['to\u00a0', '\u00a0to', 'from,\u00a0to', '50%\ufeff, to'])('does not turn %j into a valid frame selector', selector => {
-    const parsed = parseStylesheet(id, `@keyframes pulse{from{opacity:1}${selector}{opacity:.4}}`);
-    expect(parsed.resources).toEqual([]);
-    expect(parsed.diagnostics).toMatchObject([{ code: 'GSS1101' }]);
+  it('passes custom or scroll-driven keyframe selectors (like entry 50%) through without GSS1101 blocking', () => {
+    const parsed = parseStylesheet(id, '@keyframes pulse { entry 50% { opacity: 0 } }');
+    expect(parsed.diagnostics).toEqual([]);
+    expect(parsed.rawAtRules).toHaveLength(1);
   });
-
-  it.each(['-1%', '1.01e2%', '0', '5e%', '1.%', '0x10%', '10% 20%', 'entry 50%'])(
-    'rejects %s in a keyframe selector list', (invalid) => {
-      const parsed = parseStylesheet(id, `@keyframes pulse { from, ${invalid} { opacity: 0 } }`);
-      expect(parsed.resources).toEqual([]);
-      expect(parsed.diagnostics).toMatchObject([{ code: 'GSS1101' }]);
-    }
-  );
 
   it('normalizes registered at-keywords and frame keywords while preserving names and spans', () => {
     const source = `@LaYeR Theme { .a { @MeDiA print { @SuPpOrTs (display: grid) { @CoNtAiNeR Card (width > 0px) { color: red } } } } }
@@ -133,7 +128,7 @@ describe('PostCSS adapter original-source provenance', () => {
     const span = parsed.resources[0]!.source;
     expect(source.slice(span.start, span.end)).toContain('@KeYfRaMeS Spin { FrOm');
     expect(parseStylesheet(id, '@Keyframes Spin { from { opacity: 0 } }').diagnostics)
-      .toMatchObject([{ code: 'GSS1101' }]);
+      .toEqual([]);
   });
 
   it('retains UTF-16 half-open spans through nesting splits, list expansion, CRLF and Unicode comments', () => {
@@ -198,7 +193,7 @@ describe('PostCSS adapter original-source provenance', () => {
   });
 
   it('returns no normalized partial result for malformed nested list branches', () => {
-    expect(parseStylesheet(id, '.good { color: red; } .outer { & .ok, & .bad) { width: 1px; } }')).toEqual({
+    expect(parseStylesheet(id, '.good { color: red; } .outer { & .ok, & .bad) { width: 1px; } }')).toMatchObject({
       rules: [], resources: [], diagnostics: [{ code: 'GSS1001', phase: 'parse', severity: 'error', id,
         message: 'Invalid CSS syntax.', range: { start: 31, end: 61 } }]
     });

@@ -1,14 +1,11 @@
-import { serializeIdentifier } from '../domain/css-syntax.js';
 import selectorParser from 'postcss-selector-parser';
-import type { DomWitness } from '../domain/selector-bindings.js';
-import type { ParsedAttributeCondition } from '../domain/parsed-stylesheet.js';
+import { serializeIdentifier } from '../domain/css-syntax.js';
+import type { ParsedAttributeCondition, ParsedSelectorNode } from '../domain/parsed-stylesheet.js';
 import type { ContextualRelationIdentity, ObservedRelationIdentity } from '../domain/readable-name.js';
+import type { DomWitness } from '../domain/selector-bindings.js';
 import type { NameAllocatorPort } from './name-allocator.js';
 import { ensureScopePath, type MutableScopeNode } from './scope-exports.js';
 
-// Rendering consumes already-planned relations. Local classes discovered in
-// native residual selectors must still register their scope marker; :global()
-// nodes remain native and must not acquire local membership.
 export function renderObservedCombinator(
   relation: ObservedRelationIdentity['relation']
 ): '' | '> ' | '+ ' | '~ ' {
@@ -19,16 +16,23 @@ export function renderObservedCombinator(
 }
 
 export function canonicalAttributeCondition(condition: ParsedAttributeCondition): string {
-  if (condition.operator === 'native') return `native:${condition.selector}`;
-  // Only the separator is an unescaped equals sign before the value.
-  return `attribute:${serializeIdentifier(condition.attribute)}${condition.operator === '=' ? `=${condition.value}` : ''}`;
+  if (condition.operator === 'native') {
+    return `native:${condition.selector}`;
+  }
+  const valuePart = condition.operator === '=' ? `=${condition.value}` : '';
+  return `attribute:${serializeIdentifier(condition.attribute)}${valuePart}`;
 }
 
 export function renderAttributeCondition(condition: ParsedAttributeCondition): string {
   if (condition.operator === 'native') return condition.selector;
   if (condition.operator === null) return `[${serializeIdentifier(condition.attribute)}]`;
-  const attribute = selectorParser.attribute({ attribute: condition.attribute, operator: condition.operator,
-    value: condition.value, quoteMark: '"', raws: { attribute: serializeIdentifier(condition.attribute) } });
+  const attribute = selectorParser.attribute({
+    attribute: condition.attribute,
+    operator: condition.operator,
+    value: condition.value,
+    quoteMark: '"',
+    raws: { attribute: serializeIdentifier(condition.attribute) }
+  });
   attribute.setValue(condition.value, { quoteMark: '"' });
   return attribute.toString();
 }
@@ -40,8 +44,31 @@ export function renderStateSuffix(
   roots: Map<string, MutableScopeNode>,
   localMarkers?: Set<string>
 ): string {
-  return states.map((state) => state === 'self' ? '' :
-    renderNativeSelector(`:${state}`, moduleId, nameAllocator, roots, localMarkers)).join('');
+  return states
+    .map((state) =>
+      state === 'self'
+        ? ''
+        : renderNativeSelector(`:${state}`, moduleId, nameAllocator, roots, localMarkers)
+    )
+    .join('');
+}
+
+export function renderNodeQualifiers(
+  node: ParsedSelectorNode,
+  moduleId: string,
+  nameAllocator: NameAllocatorPort,
+  roots: Map<string, MutableScopeNode>,
+  localMarkers?: Set<string>
+): { prefix: string; suffix: string } {
+  const prefix = node.tagPrefix ?? '';
+  const external = (node.externalQualifiers ?? []).join('');
+  const attrs = node.attributes.map(renderAttributeCondition).join('');
+  const states = renderStateSuffix(node.states, moduleId, nameAllocator, roots, localMarkers);
+  const pseudo = node.pseudoElement ? `::${node.pseudoElement}` : '';
+  return {
+    prefix,
+    suffix: `${external}${attrs}${states}${pseudo}`
+  };
 }
 
 export function renderNativeSelector(
@@ -68,20 +95,32 @@ export function renderNativeSelector(
         node.replaceWith(...[...selector.nodes]);
         continue;
       }
-      for (const child of node.nodes) rewrite(child.nodes, global || node.value === ':global');
+      for (const child of node.nodes) {
+        rewrite(child.nodes, global || node.value === ':global');
+      }
     }
   };
-  for (const branch of root.nodes) rewrite(branch.nodes, false);
+  for (const branch of root.nodes) {
+    rewrite(branch.nodes, false);
+  }
   return root.toString();
 }
 
-export function renderWitnessSelector(witnesses: readonly DomWitness[],
-  resolve: (witness: DomWitness, index: number) => { marker: string; suffix: string }): string {
-  return witnesses.map((witness, index) => {
-    const { marker, suffix } = resolve(witness, index);
-    const edge = witness.incoming && renderRelationCombinator(witness.incoming);
-    return (edge === null ? '' : edge ? ` ${edge} ` : ' ') + `.${marker}`.repeat(witness.classWeight) + suffix;
-  }).join('');
+export function renderWitnessSelector(
+  witnesses: readonly DomWitness[],
+  resolve: (
+    witness: DomWitness,
+    index: number
+  ) => { prefix?: string; marker: string; suffix: string }
+): string {
+  return witnesses
+    .map((witness, index) => {
+      const { prefix = '', marker, suffix } = resolve(witness, index);
+      const edge = witness.incoming && renderRelationCombinator(witness.incoming);
+      const combinator = edge === null ? '' : edge ? ` ${edge} ` : ' ';
+      return `${combinator}${prefix}${`.${marker}`.repeat(witness.classWeight)}${suffix}`;
+    })
+    .join('');
 }
 
 export function renderRelationCombinator(
@@ -92,4 +131,3 @@ export function renderRelationCombinator(
   if (relation === 'general-sibling') return '~';
   return '';
 }
-

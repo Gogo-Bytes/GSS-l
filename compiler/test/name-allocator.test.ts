@@ -62,7 +62,7 @@ it('routes preserved and contextual marker names through the allocator, not anim
 
   expect(compiler.replaceStylesheet({
     id: '/project/src/fallback.gss',
-    source: '.fallback { future-paint: red; }'
+    source: '.fallback.active { future-paint: red; }'
   }).committed).toBe(true);
   expect(compiler.finalize().css).toContain('.test-scope');
 

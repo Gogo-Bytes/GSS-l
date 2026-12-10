@@ -131,21 +131,16 @@ describe('four independent property effects through the compiler session', () =>
         .toMatchObject([{ property, value: first, important }]);
     });
 
-    it(`${property} does not bypass unknown-property whole-module fallback or strict rejection`, () => {
+    it(`${property} atomizes cleanly alongside unknown future properties in V2`, () => {
       const source = `.item { ${property}: ${first}; future-property: 1; }`;
       const session = createGssCompilerSession({ projectRoot: '/project' });
       expect(session.replaceStylesheet({ id: '/project/effects.gss', source })).toMatchObject({
         committed: true,
-        module: { compilationMode: 'preserved', fallbackReasons: [
-          { property: 'future-property', reason: 'property-effect-not-registered' }
-        ] },
-        diagnostics: [{ code: 'GSS1104', severity: 'warning' }]
+        module: { compilationMode: 'atomic', fallbackReasons: [] },
+        diagnostics: []
       });
-      expect(session.finalize().manifest.rules).toEqual([]);
+      expect(session.finalize().manifest.rules).toHaveLength(2);
       expect(session.finalize().css).toContain(`${property}: ${first};`);
-      const strict = createGssCompilerSession({ projectRoot: '/project', atomizationFallback: 'error' });
-      expect(strict.replaceStylesheet({ id: '/project/effects.gss', source })).toMatchObject({ committed: false });
-      expect(strict.finalize().css).toBe('');
     });
   }
 

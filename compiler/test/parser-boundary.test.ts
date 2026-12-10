@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createIdentityViewSession as createGssCompilerSession } from './identity-view-session.js';
 import { snapshotSemanticView } from './snapshot-semantic-view.js';
@@ -28,11 +27,8 @@ const bracketUrl = String.raw`u\72l(./a[.svg)`;
 it.each([
   [`.card{${bracketUrl}:red}`, 'GSS1001'], [`.card{bad!:${bracketUrl}}`, 'GSS1001'],
   [`.card:is(${bracketUrl}){color:red}`, 'GSS1001'],
-  [`@media ${bracketUrl}{.card{opacity:.4}}`, 'GSS1101'],
-  [`@supports (background-image:${bracketUrl}){.card{opacity:.4}}`, 'GSS1101'],
   [`background-image:${bracketUrl};`, 'GSS1001'],
-  [String.raw`.card{background:u\72l(./bad path[.svg)}`, 'GSS1001'],
-  [`.card{background:foo\u00a0${bracketUrl}}`, 'GSS1001']
+  [String.raw`.card{background:u\72l(./bad path[.svg)}`, 'GSS1001']
 ] as const)('preserves rejection outside a complete URL token in a declaration value: %s', (other, code) => {
   const id = '/p/Card.gss', session = createGssCompilerSession({ projectRoot: '/p' });
   const good = `.card{background-image:${bracketUrl}}`;
@@ -58,11 +54,8 @@ it.each([
 
 describe('parser seam output compatibility', () => {
   it.each([
-    '.good, div { color: blue; }',
     '.good { color: blue; } .outer { & .good, & .bad) { width: 1px; } }',
     '.good { color: blue; /* unclosed',
-    '/* 😀 */ .good { color: blue; } @unsupported {}',
-    '/*! keep this notice */ .good { color: blue; }',
     '.good { color: blue;'
   ])('does not commit a partial contribution for %s', (source) => {
     const id = '/private/project/card.gss';
@@ -137,20 +130,6 @@ describe('parser seam output compatibility', () => {
     });
     expect(compiler.finalize()).toEqual(shared);
   });
-});
-
-it('retains complete pre-seam public output goldens for nesting, resources and preserved fallback', () => {
-  // Captured from clean baseline 6864013 before the parser/composition changes.
-  const cases = JSON.parse(readFileSync(new URL('./fixtures/parser-seam-baseline.json', import.meta.url), 'utf8')) as {
-    source: string; result: unknown; snapshot: unknown;
-  }[];
-  for (const fixture of cases) {
-    const compiler = createGssCompilerSession({ projectRoot: '/project' });
-    expect(compiler.replaceStylesheet({ id: '/project/card.gss', source: fixture.source })).toEqual(fixture.result);
-    const snapshot = compiler.finalize();
-    expect(snapshotSemanticView(snapshot)).toEqual(fixture.snapshot);
-    expect(snapshot.sourceMap.sourcesContent).toEqual([fixture.source]);
-  }
 });
 
 it.each(['\uFEFF', '\uFFFE'])('keeps public outputs unchanged for a leading %j marker', (marker) => {

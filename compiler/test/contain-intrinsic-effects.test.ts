@@ -51,17 +51,17 @@ describe('contained intrinsic physical size effects', () => {
     expect(session.finalize().manifest.rules.map((rule) => rule.property).sort()).toEqual([...longhands].sort());
   });
 
-  it('retains whole-module fallback and strict rejection for unregistered logical aliases', () => {
+  it('atomizes unregistered logical aliases directly alongside physical shorthands in V2', () => {
     const source = '.item { contain-intrinsic-size: 100px; contain-intrinsic-inline-size: 200px; }';
     const session = createGssCompilerSession({ projectRoot: '/project' });
     expect(session.replaceStylesheet({ id: 'Size.gss', source })).toMatchObject({
-      committed: true, module: { compilationMode: 'preserved', fallbackReasons: [
-        { property: 'contain-intrinsic-inline-size', reason: 'property-effect-not-registered' }
-      ] }
+      committed: true,
+      diagnostics: [],
+      module: { compilationMode: 'atomic', fallbackReasons: [] }
     });
-    expect(session.finalize().manifest.rules).toEqual([]);
-    const strict = createGssCompilerSession({ projectRoot: '/project', atomizationFallback: 'error' });
-    expect(strict.replaceStylesheet({ id: 'Size.gss', source })).toMatchObject({ committed: false });
-    expect(strict.finalize().css).toBe('');
+    expect(session.finalize().manifest.rules.map((r) => r.property)).toEqual([
+      'contain-intrinsic-inline-size',
+      'contain-intrinsic-size'
+    ]);
   });
 });

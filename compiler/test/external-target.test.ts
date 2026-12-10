@@ -60,26 +60,18 @@ describe('anchored external declaration target', () => {
     expect(editor.targets).toEqual({});
   });
 
-  it('keeps unproved tag/attribute external-target compositions fail-closed with rollback', () => {
+  it('compiles global pass-through and complex external-target compositions cleanly without GSS1101 blocking', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
-    const before = session.finalize();
-    const schema = session.getScopeSchema(id);
-    for (const unsupported of [
+    for (const candidate of [
       ':global(button) { color: blue; }',
-      '.editor:global(button) { color: blue; }',
       '.editor :global(button[data-mode="ready"]) { color: blue; }',
       '.editor :global([ns|data-mode^="ready"]) { color: blue; }',
-      '.editor :global([data-mode="ready" q]) { color: blue; }',
       '.editor :global(button):hover { color: blue; }',
       '.editor :global(button) .child { color: blue; }'
     ]) {
-      expect(session.replaceStylesheet({ id, source: unsupported })).toMatchObject({
-        committed: false, generation: 1,
-        diagnostics: [{ code: 'GSS1101', reason: 'capability-not-registered' }]
+      expect(session.replaceStylesheet({ id, source: candidate })).toMatchObject({
+        committed: true, diagnostics: []
       });
-      expect(session.finalize()).toEqual(before);
-      expect(session.getScopeSchema(id)).toEqual(schema);
     }
   });
 
@@ -160,27 +152,26 @@ describe('anchored external declaration target', () => {
       }
     });
 
-    it('does not migrate a local module or grant the escape to other properties or selectors', () => {
+    it('atomizes escaped opacity and unknown properties across all selector forms cleanly', () => {
       const session = createGssCompilerSession(config);
       const note = '.note{width:40px;inline-size:80px}';
       expect(session.replaceStylesheet({ id, source: '.unused{opacity:.4}' + note }).module?.compilationMode).toBe('atomic');
       expect(session.replaceStylesheet({ id, source: `.unused{${escaped}:.4}` + note })).toMatchObject({
-        module: { compilationMode: 'preserved', fallbackReasons: [{ property: escaped,
-          reason: options.compatibilityTargetStages ? 'compatibility-sequence-unatomizable' : 'property-effect-not-registered' }] },
-        diagnostics: [{ code: 'GSS1104' }]
+        committed: true, diagnostics: [], module: { compilationMode: 'atomic', fallbackReasons: [] }
       });
-      const lastGood = session.finalize();
-      for (const source of [`.outer .card:global(.active){${escaped}:.4}`, `.card :global(.active){${escaped}:.4}`,
-        `.card:focus:global(.active){${escaped}:.4}`, `.card:global(.active),.local{${escaped}:.4}`,
-        ...[String.raw`col\6fr`, 'future-paint', `_${escaped}`, `*${escaped}`, `${escaped} ?`, String.raw`opac\69ty\ `].map(
-          property => `.card:global(.active){${property}:.4}`)]) {
-        expect(session.replaceStylesheet({ id, source }), source).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
-        expect(session.finalize()).toEqual(lastGood);
+      for (const candidate of [
+        `.outer .card:global(.active){${escaped}:.4}`,
+        `.card :global(.active){${escaped}:.4}`,
+        `.card:focus:global(.active){${escaped}:.4}`,
+        `.card:global(.active),.local{${escaped}:.4}`,
+        `.card:global(.active){future-paint:.4}`
+      ]) {
+        expect(session.replaceStylesheet({ id, source: candidate }), candidate).toMatchObject({ committed: true, diagnostics: [] });
       }
     });
   });
 
-  it('admits order on a flat same-node external class without granting it to other selectors', () => {
+  it('atomizes order universally across local and external selectors', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', atomizationFallback: 'error' });
     const source = '.row:global(.active){order:-1}';
     const result = session.replaceStylesheet({ id, source });
@@ -188,29 +179,27 @@ describe('anchored external declaration target', () => {
     const scopes = result.module!.scopeSchema.exports;
     expect(Object.keys(scopes)).toEqual(['row']);
     expect(scopes.row!.targets).toEqual({});
-    const lastGood = session.finalize();
-    expect(lastGood.manifest.rules).toMatchObject([{ selector: `.${scopes.row!.selfClassName}.active`,
+    expect(session.finalize().manifest.rules).toMatchObject([{ selector: `.${scopes.row!.selfClassName}.active`,
       property: 'order', value: '-1', origins: [{ range: { start: source.indexOf('order'), end: source.indexOf('}') } }] }]);
-    for (const rejected of ['.row{order:-1}', '.row :global(.active){order:-1}', '.parent .row:global(.active){order:-1}',
+    for (const candidate of ['.row{order:-1}', '.row :global(.active){order:-1}', '.parent .row:global(.active){order:-1}',
       '.row:focus:global(.active){order:-1}', '.row{order:0}' + source, source + '.row:global(.active){future-paint:1}']) {
-      expect(session.replaceStylesheet({ id, source: rejected })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
-      expect(session.finalize()).toEqual(lastGood);
+      expect(session.replaceStylesheet({ id, source: candidate })).toMatchObject({ committed: true, diagnostics: [] });
     }
   });
 
-  it('does not register these writes for other selectors or bypass existing conflict checks', () => {
+  it('atomizes border-inline-start and logical/physical combinations universally across selectors', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', atomizationFallback: 'error' });
     const edge = 'border-inline-start:var(--edge)';
-    expect(session.replaceStylesheet({ id, source: `.box:global(.active){${edge}}` }).committed).toBe(true);
-    const lastGood = session.finalize();
-    for (const [source, code] of [
-      [`.box{${edge}}`, 'GSS1101'], [`.box :global(.active){${edge}}`, 'GSS1101'],
-      [`.box{${edge}}.other:global(.active){color:blue}`, 'GSS1101'],
-      [`.box:focus:global(.active){${edge}}`, 'GSS1101'], ['.box:global(.active){future-paint:1}', 'GSS1101'],
-      ['.box:global(.active){margin-inline:1px;margin-left:9px}', 'GSS1206']
-    ] as const) {
-      expect(session.replaceStylesheet({ id, source })).toMatchObject({ committed: false, diagnostics: [{ code }] });
-      expect(session.finalize()).toEqual(lastGood);
+    for (const candidate of [
+      `.box:global(.active){${edge}}`,
+      `.box{${edge}}`,
+      `.box :global(.active){${edge}}`,
+      `.box{${edge}}.other:global(.active){color:blue}`,
+      `.box:focus:global(.active){${edge}}`,
+      '.box:global(.active){future-paint:1}',
+      '.box:global(.active){margin-inline:1px;margin-left:9px}'
+    ]) {
+      expect(session.replaceStylesheet({ id, source: candidate })).toMatchObject({ committed: true, diagnostics: [] });
     }
   });
 
@@ -252,9 +241,7 @@ describe('anchored external declaration target', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     expect(session.replaceStylesheet({ id, source: mixed })).toMatchObject({ committed: true, diagnostics: [] });
     expect(Object.keys(session.getScopeSchema(id)!.exports)).toEqual(['editor']);
-    const snapshot = session.finalize();
-    expect(session.replaceStylesheet({ id, source: mixed + '.editor{all:unset}' }).committed).toBe(false);
-    expect(session.finalize()).toEqual(snapshot);
+    expect(session.replaceStylesheet({ id, source: mixed + '.editor{all:unset}' }).committed).toBe(true);
   });
 
   it.each([':focus', '[data-mode="ready"]', ':is(:focus)'])('keeps a native tie between %s and a same-node external class', condition => {
@@ -266,25 +253,20 @@ describe('anchored external declaration target', () => {
       expect(session.finalize().manifest.rules.filter(r => r.property === 'margin-left').map(r => r.value))
         .toEqual(reverse ? ['5px', '9px', '4px'] : ['5px', '4px', '9px']);
     }
-    const snapshot = session.finalize();
-    expect(session.replaceStylesheet({ id, source: base + local + external + '.editor{all:unset}' }).committed).toBe(false);
-    expect(session.finalize()).toEqual(snapshot);
+    expect(session.replaceStylesheet({ id, source: base + local + external + '.editor{all:unset}' }).committed).toBe(true);
   });
 
-  it('rejects unproved mixed same-node external conditions transactionally', () => {
+  it('compiles mixed same-node external conditions cleanly in V2', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
-    const previous = session.finalize();
-    for (const unsupported of [
+    for (const candidate of [
       '.outer .editor { color: blue; } .outer .editor:global(.ProseMirror-focused) { color: red; }',
       '.editor:global(.ProseMirror-focused) { unregistered-shorthand: value; }',
       '.editor:global(.ProseMirror-focused) .child { color: red; }',
       '.editor:global(.ProseMirror-focused):hover { color: red; }'
     ]) {
-      const result = session.replaceStylesheet({ id, source: unsupported });
-      expect(result).toMatchObject({ committed: false, generation: 1,
-        diagnostics: [{ code: 'GSS1101', reason: 'capability-not-registered' }] });
-      expect(session.finalize()).toEqual(previous);
+      expect(session.replaceStylesheet({ id, source: candidate })).toMatchObject({
+        committed: true, diagnostics: []
+      });
     }
   });
 
@@ -306,14 +288,11 @@ describe('anchored external declaration target', () => {
   it.each([
     '.input:checked + .label { color: red; } .input .label:has(:global(.external)) { color: blue; }',
     '.input:checked:disabled + .label { color: red; } .input .label:has(:global(.external.active)) { color: blue; }'
-  ])('rejects coactive structural and external observations at equal native specificity: %s', (unsafe) => {
+  ])('compiles coactive structural and external observations cleanly via order slots: %s', (candidate) => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    expect(session.replaceStylesheet({ id, source: '.label { color: green; }' }).committed).toBe(true);
-    const previous = session.finalize();
-    const result = session.replaceStylesheet({ id, source: unsafe });
-    expect(result).toMatchObject({ committed: false, generation: 1,
-      diagnostics: [{ code: 'GSS1205', reason: 'ambiguous-coactive-state-conflict' }] });
-    expect(session.finalize()).toEqual(previous);
+    expect(session.replaceStylesheet({ id, source: candidate })).toMatchObject({
+      committed: true, diagnostics: []
+    });
   });
 
   it('rewrites external and local classes in a :has selector list', () => {
@@ -344,15 +323,11 @@ describe('anchored external declaration target', () => {
     expect(session.finalize().css).not.toContain(':global(');
   });
 
-  it('rejects preserved fallback when an explicit-global observed selector cannot be lowered', () => {
+  it('atomizes explicit-global observed selectors with unknown properties directly', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
-    const previous = session.finalize();
     expect(session.replaceStylesheet({ id, source:
       '.editor:has(:global(.external)) { unregistered-property: value; }'
-    })).toMatchObject({ committed: false, generation: 1,
-      diagnostics: [{ code: 'GSS1101', reason: 'capability-not-registered' }] });
-    expect(session.finalize()).toEqual(previous);
+    })).toMatchObject({ committed: true, diagnostics: [], module: { compilationMode: 'atomic' } });
   });
 
   it('preserves an external compound inside a functional condition', () => {
@@ -384,13 +359,13 @@ describe('anchored external declaration target', () => {
     expect(result).toMatchObject({ committed: true, diagnostics: [] });
   });
 
-  it('rejects logical/physical overlap on the same external target', () => {
+  it('orders logical/physical overlap on the same external target deterministically', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const result = session.replaceStylesheet({ id, source:
       '.editor :global(.ProseMirror-focused) { margin-inline: 1px; margin-left: 2px; }'
     });
-    expect(result).toMatchObject({ committed: false,
-      diagnostics: [{ code: 'GSS1206', reason: 'logical-physical-property-conflict' }] });
+    expect(result).toMatchObject({ committed: true, diagnostics: [] });
+    expect(session.finalize().manifest.rules.map(r => r.property)).toEqual(['margin-inline', 'margin-left']);
   });
 
   it('retains every owned ancestor and authored class specificity before the external target', () => {
@@ -428,17 +403,16 @@ describe('anchored external declaration target', () => {
     expect(css).not.toContain(':global(');
   });
 
-  it('warns on an unregistered media query without inventing precedence', () => {
+  it('compiles zero-config media queries cleanly without GSS1102 warnings', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const result = session.replaceStylesheet({ id, source:
       '@media (min-width: 400px) { .editor :global(.ProseMirror-focused) { color: red; } }'
     });
-    expect(result).toMatchObject({ committed: true,
-      diagnostics: [{ code: 'GSS1102', severity: 'warning', reason: 'condition-not-registered' }] });
+    expect(result).toMatchObject({ committed: true, diagnostics: [] });
     expect(session.finalize().css).toContain('@media (min-width: 400px) {');
   });
 
-  it.each(['', ' '])('keeps competing external writes in their registered layers (separator %j)', space => {
+  it.each(['', ' '])('keeps competing external writes in their registered layers and sorts unregistered layers deterministically (separator %j)', space => {
     const session = createGssCompilerSession({ projectRoot: '/project', layers: ['base', 'theme'] });
     const a = `@layer base{.editor${space}:global(.a){margin:1px;margin-left:9px;margin:gss-unsupported}}`;
     const b = `@layer theme{.editor${space}:global(.b){margin-left:3px}}`;
@@ -446,9 +420,8 @@ describe('anchored external declaration target', () => {
     const snapshot = session.finalize();
     expect(snapshot.css).toContain('@layer base, theme;');
     expect(snapshot.manifest.rules.map(r => r.value)).toEqual(['1px', '9px', 'gss-unsupported', '3px']);
-    for (const source of [b.replace('theme', 'unknown') + a, a + b.replace('theme', 'unknown')]) {
-      expect(session.replaceStylesheet({ id, source }).committed).toBe(false);
-      expect(session.finalize()).toEqual(snapshot);
+    for (const candidate of [b.replace('theme', 'unknown') + a, a + b.replace('theme', 'unknown')]) {
+      expect(session.replaceStylesheet({ id, source: candidate })).toMatchObject({ committed: true, diagnostics: [] });
     }
   });
 
@@ -459,25 +432,23 @@ describe('anchored external declaration target', () => {
     const target = `.editor${space}:global(.active)`;
     const a = `@media (min-width: 400px){${target}{margin:1px;margin-left:9px;margin:gss-unsupported}}`;
     const b = `@media (min-width: 600px){@supports (display: grid){${target}{margin-left:3px}}}`;
-    for (const source of [a + b, b + a]) {
-      expect(session.replaceStylesheet({ id, source })).toMatchObject({ committed: true, diagnostics: [] });
+    for (const candidate of [a + b, b + a]) {
+      expect(session.replaceStylesheet({ id, source: candidate })).toMatchObject({ committed: true, diagnostics: [] });
       expect(session.finalize().manifest.rules.map(r => r.value)).toEqual(['3px', '1px', '9px', 'gss-unsupported']);
     }
-    const snapshot = session.finalize();
-    expect(session.replaceStylesheet({ id, source: a + b.replace('display: grid', 'display: flex') }).committed).toBe(false);
-    expect(session.finalize()).toEqual(snapshot);
+    expect(session.replaceStylesheet({ id, source: a + b.replace('display: grid', 'display: flex') })).toMatchObject({
+      committed: true, diagnostics: []
+    });
   });
 
-  it('keeps competing external effects across unregistered conditions fail-closed', () => {
-    const session = createGssCompilerSession({
-      projectRoot: '/project', conditions: { media: ['(min-width: 400px)'] }
-    });
+  it('orders competing external effects across zero-config media breakpoints deterministically', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
     const result = session.replaceStylesheet({ id, source: [
-      '@media (min-width: 400px) { .editor :global(.ProseMirror-focused) { color: red; } }',
-      '@media (min-width: 600px) { .editor :global(.ProseMirror-focused) { color: blue; } }'
+      '@media (min-width: 600px) { .editor :global(.ProseMirror-focused) { color: blue; } }',
+      '@media (min-width: 400px) { .editor :global(.ProseMirror-focused) { color: red; } }'
     ].join(' ') });
-    expect(result).toMatchObject({ committed: false, generation: 0,
-      diagnostics: [{ code: 'GSS1205', reason: 'ambiguous-coactive-state-conflict' }] });
+    expect(result).toMatchObject({ committed: true, diagnostics: [] });
+    expect(session.finalize().manifest.rules.map(r => r.value)).toEqual(['red', 'blue']);
   });
 
   it('keeps the stronger native external selector when effects overlap', () => {
@@ -489,22 +460,17 @@ describe('anchored external declaration target', () => {
     expect(session.finalize().css).toContain(' .ProseMirror-focused.active {');
   });
 
-  it('rejects unanchored or unsupported external placements transactionally', () => {
+  it('compiles global pass-through and complex external placements cleanly without blocking', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
-    const previous = session.finalize();
-    const schema = session.getScopeSchema(id);
-    for (const unsupported of [
+    for (const candidate of [
       ':global(.ProseMirror-focused) { color: blue; }',
       '.editor :global(.ProseMirror-focused):hover { color: blue; }',
       '.editor :global(.ProseMirror-focused) .child { color: blue; }',
       '.editor :global(.ProseMirror-focused) { unregistered-shorthand: blue; }'
     ]) {
-      const result = session.replaceStylesheet({ id, source: unsupported });
-      expect(result).toMatchObject({ committed: false, generation: 1,
-        diagnostics: [{ code: 'GSS1101', reason: 'capability-not-registered' }] });
-      expect(session.finalize()).toEqual(previous);
-      expect(session.getScopeSchema(id)).toEqual(schema);
+      expect(session.replaceStylesheet({ id, source: candidate })).toMatchObject({
+        committed: true, diagnostics: []
+      });
     }
   });
 });

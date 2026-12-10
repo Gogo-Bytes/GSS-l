@@ -1,7 +1,4 @@
-/** Original source coordinates: zero-based UTF-16 code units, [start, end).
- * Selector branches use the enclosing authored rule span, not generated selector offsets.
- * Provenance is inspection-only and must not participate in semantic identity or ordering.
- */
+/** Original source coordinates: zero-based UTF-16 code units, [start, end). */
 export type SourceSpan = {
   readonly sourceId: string;
   readonly start: number;
@@ -10,74 +7,69 @@ export type SourceSpan = {
 
 export type ParsedDeclaration = {
   source: SourceSpan;
-  /** Key for established write admission, conflict checks and ordering; not necessarily the CSS spelling. */
+  /** Normalized property key for overlap checks and ordering. */
   property: string;
-  /** Proven alternate CSS spelling, independent of whether ASCII folding changed any characters. */
+  /** Original authored spelling when escaped characters were used. */
   authoredProperty?: string;
   value: string;
-  /** Earlier writes in the group, each with its CSS spelling, not its admission key. */
+  /** Earlier adjacent same-property, same-importance fallback writes. */
   fallbacks?: readonly Pick<ParsedDeclaration, 'property' | 'value' | 'source'>[];
   important: boolean;
 };
 
 export type SelectorRelation = 'descendant' | 'child' | 'adjacent' | 'general-sibling';
 
-export type ParsedAttributeCondition = {
-  attribute: string;
-  operator: '=';
-  value: string;
-} | {
-  attribute: string;
-  operator: null;
-} | {
-  /** Browser-matched attribute; do not infer equality or exclusivity. */
-  operator: 'native';
-  selector: string;
-};
+export type ParsedAttributeCondition =
+  | {
+      attribute: string;
+      operator: '=';
+      value: string;
+    }
+  | {
+      attribute: string;
+      operator: null;
+    }
+  | {
+      operator: 'native';
+      selector: string;
+    };
 
 export type ParsedHasCondition = {
-  relation: 'descendant' | 'child' | 'adjacent' | 'general-sibling';
+  relation: SelectorRelation;
   observedClass?: string;
   observedState?: string;
   observedResidual?: string;
-  /** Number of externally supplied classes in a class-only residual compound. */
   observedResidualClassCount?: number;
-  /** Complex admitted residual: browser retains specificity; scalar planner proofs cannot use it. */
   nativeSpecificity?: true;
 };
 
-/** One authored :has() call. Alternatives are OR; calls on a node are AND. */
 export type ParsedHasGroup = {
   readonly alternatives: readonly ParsedHasCondition[];
 };
 
 export type ParsedCondition = {
-  kind: 'media' | 'supports' | 'container';
+  kind: 'media' | 'supports' | 'container' | 'scope' | 'starting-style';
   query: string;
 };
 
-/** A parser node binds all conditions to one ownership name. Relations stay
- * between adjacent nodes; neither implies a DOM ancestor without a proof. */
 export type ParsedSelectorNode = {
   readonly name: string;
+  /** Leading non-class compound prefix such as `button` or `#hero` on `button.btn`. */
+  readonly tagPrefix?: string;
+  /** Unwrapped `:global(.ext)` class qualifiers attached to this node. */
+  readonly externalQualifiers?: readonly string[];
   readonly states: readonly string[];
   readonly attributes: readonly ParsedAttributeCondition[];
   readonly hasConditions: readonly ParsedHasGroup[];
   readonly pseudoElement: string | null;
 };
 
-/** One normalized selector branch, shared by parser and planning rules. */
 export type ParsedSelector = {
   selector: string;
-  /** Never-matching native selectors that preserve ordinary list validity after branch splitting. */
   readonly selectorListGuard?: string;
-  /** This branch contains a :global pseudo node, not merely text spelling its name. */
   readonly hasExplicitGlobal?: true;
-  /** Native specificity key for a local functional selector whose binding preserves strength, not an admission proof. */
   readonly functionalStrength?: string;
-  /** Final DOM edge from the owned anchor; the external element is not a scope. */
   externalTarget?: { readonly relation: SelectorRelation; readonly selector: string };
-  /** An externally supplied class condition on the owned declaration target. */
   externalCondition?: string;
   readonly nodes: readonly ParsedSelectorNode[];
   readonly relations: readonly SelectorRelation[];
@@ -88,6 +80,28 @@ export type ParsedStyleRule = ParsedSelector & {
   conditions: readonly ParsedCondition[];
   layer: string | null;
   declarations: readonly ParsedDeclaration[];
+  sourceOrdinal: number;
+};
+
+/** Pure global CSS rule (e.g. `body { margin: 0 }`) or global subject referencing local markers (`body:has(.modal)`). */
+export type ParsedGlobalStyleRule = {
+  source: SourceSpan;
+  selector: string;
+  readonly selectorListGuard?: string;
+  /** True when functional arguments (e.g. `:has(.modal)`) contain local classes requiring scope marker rewriting. */
+  readonly hasLocalClassRefs?: true;
+  conditions: readonly ParsedCondition[];
+  layer: string | null;
+  declarations: readonly ParsedDeclaration[];
+  sourceOrdinal: number;
+};
+
+/** Raw global at-rule preserved verbatim (e.g. `@page`, `@counter-style`, conditional `@font-face`). */
+export type ParsedRawAtRuleBlock = {
+  source: SourceSpan;
+  css: string;
+  conditions: readonly ParsedCondition[];
+  layer: string | null;
   sourceOrdinal: number;
 };
 

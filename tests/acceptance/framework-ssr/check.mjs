@@ -106,7 +106,7 @@ async function requests(mode) {
     assert.match(css.headers.get('content-type'), /css/);
     const sheet = await css.text();
     linkedClasses(html, sheet, path === '/' ? 'title' : 'detail', 1);
-    const note = path === '/' ? linkedClasses(html, sheet, 'note', selected ? 2 : 1) : undefined;
+    const note = path === '/' ? linkedClasses(html, sheet, 'note', selected ? 4 : 3) : undefined;
     if (note) noteClasses.set(selected, note);
     report.requests.push({ mode, path, token, href: links[0], status: 200, requestDataInHTML: true, noteClasses: note });
   }
@@ -232,9 +232,9 @@ try {
   assert.equal(client.cssAsset, serverManifest.cssAsset);
   assert.deepEqual(client.compiler, serverManifest.compiler);
   assert.deepEqual(client.compiler.moduleDetails.map(({ id, compilationMode }) => [id, compilationMode]), [
-    ['app/routes/Card.gss', 'preserved'], ['app/routes/detail.gss', 'atomic'], ['app/routes/home.gss', 'atomic']
+    ['app/routes/Card.gss', 'atomic'], ['app/routes/detail.gss', 'atomic'], ['app/routes/home.gss', 'atomic']
   ]);
-  assert.deepEqual([...new Set(client.compiler.preservedRules.map(rule => rule.moduleId))], ['app/routes/Card.gss']);
+  assert.deepEqual(client.compiler.preservedRules, []);
   const css = await readFile(join(app, 'build/client', client.cssAsset), 'utf8');
   // The official framework relocates/deduplicates SSR assets into build/client.
   assert.match(await readFile(join(app, 'build/server/index.js'), 'utf8'), new RegExp(client.cssAsset.replaceAll('.', '\\.')));

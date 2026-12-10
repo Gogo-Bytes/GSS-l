@@ -1,8 +1,8 @@
 # Compiler domain 设计入口
 
-本目录实现框架无关的 CSS 语义与排序。修改属性效果、声明覆盖、排序或 atom 复用之前，先读 [属性展开、原子排序与复用](../../../docs/PROPERTY-ORDER-DESIGN.md)，其中记录已确认的语义、示例、验证要求与未完成的目标。修改整体阶段或边界时另读 [核心工作流与架构方向](../../../docs/ARCHITECTURE-DIRECTION.md)。两篇文档区分当前实现和目标，不应把目标当成已交付能力。
+本目录实现框架无关的 V2 CSS 语义、无阻断绑定与 `Bucket + OrderSlot` 原子排序。整体架构与契约先读 [V2 架构说明](../../../docs/ARCHITECTURE.md)，属性展开、方向优先级与复用细节另读 [属性展开、原子排序与复用](../../../docs/PROPERTY-ORDER-DESIGN.md)。
 
-修改本地选择器准入、marker 或剪枝前，先核对[本地条件的产品契约](../../../docs/ARCHITECTURE-DIRECTION.md#local-condition-contract)：无法证明互斥或胜者时保留各自的 atom 和来源 marker，不把优化失败当成输入错误。
+所有合法 CSS 在本层均无阻断规划为原子规则或纯全局规则：无法证明互斥或胜者时通过 `orderSlot` 保留各自的 atom 和来源顺序，绝不抛出阻断式构建错误（旧版 `GSS1101`/`GSS1204`/`GSS1205`/`GSS1206` 及整模块 `preserved` 回退 `GSS1104` 已废除）。
 
 | 工作 | 现有入口 | 必须区分的语义 |
 | --- | --- | --- |
@@ -17,10 +17,6 @@
 | 属性写入与重置 | [property-effects.ts](property-effects.ts)、[box-shorthand-values.ts](box-shorthand-values.ts)、[expand-safe-box.ts](expand-safe-box.ts) | `boxValueSyntax` 分配具体值，`boxExpansions` 决定在当前规则能否替换；effect 登记不自动授权展开；shorthand 与 longhand 对同一 effect 的竞争按原生强度和声明顺序处理；安全展开与保留原声明各有边界；scroll 物理两族与五族逻辑轴展开均要求无其他潜在别名竞争；逻辑轴只写 start/end，方向映射交给浏览器。border-width 仅允许隔离的同规则静态非负 px／零与物理侧宽度竞争，其他 authored 宽度竞争、复杂值及 fallback 保留原路径；静态 em／rem 可用于原五族；静态百分比仅对 margin／padding／inset／scroll-padding 安全展开，负值过滤仍只针对已批准的 padding 路径。 |
 | 胜出和语义关系 | [resolve-target-declarations.ts](resolve-target-declarations.ts)、[semantic-order-heights.ts](semantic-order-heights.ts) | 按 effect 判断部分胜出；已证明的 ownership／结构关系与原生强度都不能被简单属性排序替代。 |
 | 模块内排序和复用 | [fixed-module-ranks.ts](fixed-module-ranks.ts)、[rule-order-planner.ts](rule-order-planner.ts) | rank 保留必要的竞争顺序和 scope membership；相同值不一定可跨竞争者复用。`atomRank` 在同属性内编号，`orderSlot` 保留潜在重叠族的输出投影；二者共同约束身份，最终排序不比较局部 rank。完整竞争组只有同一已登记物理单 effect longhand 时可复用合格连续同值桶；混合属性／逻辑别名／shorthand 及状态／结构屏障仍保留；完整有序条件链相同可共享，不能推理不同查询等价或重排嵌套；后续版本不重编号。 |
-| 方向别名与准入 | [module-order-policy.ts](module-order-policy.ts)、[validate-logical-physical-conflicts.ts](validate-logical-physical-conflicts.ts) | 逻辑／物理潜在重叠与 shorthand 的确定包含关系不同；潜在别名不构成确定覆盖或删除证明。 |
+| 方向别名与优先级策略 | [module-order-policy.ts](module-order-policy.ts)、[property-write-relation.ts](property-write-relation.ts)、[validate-declarations.ts](validate-declarations.ts) | 逻辑／物理潜在重叠按等高度固定方向策略（`all` < 逻辑属性 < 物理属性，同优先级简写先于长写）排序；含 `all: unset` 或非相邻重复覆盖的连通属性组进入 `orderedRules` 按源码槽位保序，互不重叠的独立属性不分配 `orderSlot` 以最大化跨文件原子复用。 |
 
-#45 的后续工作已转向[正确性基线与优化分离](../../../docs/ARCHITECTURE-DIRECTION.md#正确性基线与优化分离)的设计与有界迁移，已分离后代条件／结构关系的完整绑定和筛选，并核实排序使用原竞争声明，不继续把未知 selector 当作逐项适配队列。该节区分已批准的探索方向、当前模式差异和未定稿的责任边界；不代表新基线已实现或旧拒绝范围已放开。
-
-新增 CSS 能力或检查重复登记时，按 [CSS 能力接入清单](../../../docs/PROPERTY-ORDER-DESIGN.md#css-能力接入清单与策略归属2026-11-01) 区分 effect、方向策略、准入、展开和复用；该清单含三个代表属性、文件级变更范围、保留特例与回归入口。
-
-实施或修改这些决策时，在上述权威设计文档中同步记录原因、适用范围、反例及验证；新增功能前先核实当前准入、fallback 和资源／来源身份，避免将目标推广到尚未证明的情况。
+实施或修改这些决策时，在 [ARCHITECTURE.md](../../../docs/ARCHITECTURE.md) 与 [PROPERTY-ORDER-DESIGN.md](../../../docs/PROPERTY-ORDER-DESIGN.md) 中同步记录原因、适用范围、反例及验证。

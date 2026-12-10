@@ -1,191 +1,443 @@
-import { tokenize, tokenTypes as T } from 'css-tree/tokenizer';
-import { ident, string } from 'css-tree/utils';
-import { tokenizer, tokenize as tokenizeUrl, TokenType, isTokenWhiteSpaceOrComment } from '@csstools/css-tokenizer';
+import {
+  isTokenWhiteSpaceOrComment,
+  tokenize,
+  TokenType,
+  type CSSToken
+} from '@csstools/css-tokenizer';
 
-export const serializeIdentifier = ident.encode, serializeString = string.encode;
-export const asciiLowercase = (value: string) => value.replace(/[A-Z]/g, letter => letter.toLowerCase());
-export { T as cssToken };
-type Token = { type: number; start: number; end: number };
-const trivia = (t: Token) => t.type === T.WhiteSpace || t.type === T.Comment;
-// CSS input replaces NULL and lone surrogates. Neither replacement changes UTF-16 offsets.
-const scalars = (text: string) => text.replace(/[\0\p{Surrogate}]/gu, '\uFFFD');
+export const cssToken = {
+  WhiteSpace: TokenType.Whitespace,
+  Comment: TokenType.Comment,
+  Ident: TokenType.Ident,
+  Function: TokenType.Function,
+  AtKeyword: TokenType.AtKeyword,
+  Hash: TokenType.Hash,
+  String: TokenType.String,
+  BadString: TokenType.BadString,
+  Url: TokenType.URL,
+  BadUrl: TokenType.BadURL,
+  Delim: TokenType.Delim,
+  Number: TokenType.Number,
+  Percentage: TokenType.Percentage,
+  Dimension: TokenType.Dimension,
+  Colon: TokenType.Colon,
+  Semicolon: TokenType.Semicolon,
+  Comma: TokenType.Comma,
+  LeftSquareBracket: TokenType.OpenSquare,
+  RightSquareBracket: TokenType.CloseSquare,
+  LeftParenthesis: TokenType.OpenParen,
+  RightParenthesis: TokenType.CloseParen,
+  LeftCurlyBracket: TokenType.OpenCurly,
+  RightCurlyBracket: TokenType.CloseCurly
+} as const;
 
-function scan(text: string, offset: number) {
-  const tokens: Token[] = [];
-  // A leading U+FEFF here is fragment data, not a stylesheet BOM.
-  tokenize(';' + text.slice(offset), (type, start, end) => {
-    if (start) tokens.push({ type, start: offset + start - 1, end: offset + end - 1 });
-  });
-  return tokens;
-}
+export type CssToken = {
+  type: TokenType;
+  start: number;
+  end: number;
+  raw: CSSToken;
+};
 
-/** Token boundaries in original UTF-16 coordinates, including opaque unquoted URL paths. */
-export function cssTokens(text: string): Token[] {
-  const input = scalars(text);
-  let stream = scan(input, 0);
-  if (!input.includes('\\')) return stream;
-  const tokens: Token[] = [];
-  for (let i = 0; i < stream.length; i++) {
-    const t = stream[i]!;
-    const head = t.type === T.Function ? input.slice(t.start, t.end - 1) : '';
-    if (head.includes('\\') && asciiLowercase(ident.decode(head)) === 'url') {
-      // CSSTree recognizes this whole name, but only literal url(...) gets URL-token boundaries.
-      const url = tokenizer({ css: input.slice(t.start) }).nextToken();
-      if (url[0] === TokenType.URL || url[0] === TokenType.BadURL) {
-        const end = t.start + url[3] + 1; // CSSTools reports inclusive token ends.
-        tokens.push({ type: url[0] === TokenType.URL ? T.Url : T.BadUrl, start: t.start, end });
-        while (i + 1 < stream.length && stream[i + 1]!.start < end) i++;
-        // A path can contain the start of what the ordinary function scan read as a string/comment.
-        if (stream[i]!.end > end) { stream = scan(input, end); i = -1; }
-        continue;
-      }
-    }
-    tokens.push(t);
-  }
-  return tokens;
-}
-
-function nameOf(text: string, t: Token) {
-  const raw = text.slice(t.start, t.end);
-  return { raw, value: ident.decode(scalars(raw)), start: t.start, end: t.end };
+export function asciiLowercase(value: string): string {
+  return value.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 }
 
 export function trimCssWhitespace(text: string): string {
   return text.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
 }
 
-export function wholeIdentifier(text: string) {
-  const tokens = cssTokens(text);
-  return tokens.length === 1 && tokens[0]!.type === T.Ident ? nameOf(text, tokens[0]!) : undefined;
+/** W3C CSSOM §2.1 serialize an identifier. */
+export function serializeIdentifier(value: string): string {
+  if (value.length === 0) return '';
+  if (value === '-') return '\\-';
+  let result = '';
+  const codeUnits = Array.from(value);
+  for (let i = 0; i < codeUnits.length; i += 1) {
+    const ch = codeUnits[i]!;
+    const cp = ch.codePointAt(0)!;
+    if (cp === 0) {
+      result += '\uFFFD';
+    } else if ((cp >= 0x01 && cp <= 0x1f) || cp === 0x7f) {
+      result += `\\${cp.toString(16)} `;
+    } else if (i === 0 && cp >= 0x30 && cp <= 0x39) {
+      result += `\\${cp.toString(16)} `;
+    } else if (i === 1 && cp >= 0x30 && cp <= 0x39 && codeUnits[0] === '-') {
+      result += `\\${cp.toString(16)} `;
+    } else if (
+      cp >= 0x80 ||
+      cp === 0x2d ||
+      cp === 0x5f ||
+      (cp >= 0x30 && cp <= 0x39) ||
+      (cp >= 0x41 && cp <= 0x5a) ||
+      (cp >= 0x61 && cp <= 0x7a)
+    ) {
+      result += ch;
+    } else {
+      result += `\\${ch}`;
+    }
+  }
+  return result;
 }
 
-/** Index once per parser input. A declaration may end inside its last token rather than after it. */
+/** W3C CSSOM §2.1 serialize a string. */
+export function serializeString(value: string): string {
+  let result = '"';
+  for (const ch of value) {
+    const cp = ch.codePointAt(0)!;
+    if (cp === 0) {
+      result += '\uFFFD';
+    } else if ((cp >= 0x01 && cp <= 0x1f) || cp === 0x7f) {
+      result += `\\${cp.toString(16)} `;
+    } else if (ch === '"' || ch === '\\') {
+      result += `\\${ch}`;
+    } else {
+      result += ch;
+    }
+  }
+  return `${result}"`;
+}
+
+// CSS Syntax §3.3 replaces NULL and lone surrogates with U+FFFD without shifting UTF-16 indices.
+function normalizeScalars(text: string): string {
+  return text.replace(/[\0\p{Surrogate}]/gu, '\uFFFD');
+}
+
+function isTrivia(token: CssToken): boolean {
+  return token.type === TokenType.Whitespace || token.type === TokenType.Comment;
+}
+
+function decodeCssEscapes(raw: string, isString = false): string {
+  let out = '';
+  for (let i = 0; i < raw.length; ) {
+    const ch = raw[i]!;
+    if (ch !== '\\') {
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (i + 1 >= raw.length) {
+      out += '\uFFFD';
+      break;
+    }
+    const next = raw[i + 1]!;
+    if (next === '\r' || next === '\n' || next === '\f') {
+      if (isString) {
+        i += next === '\r' && raw[i + 2] === '\n' ? 3 : 2;
+        continue;
+      }
+      out += '\\' + next;
+      i += 2;
+      continue;
+    }
+    const hexMatch = /^[0-9a-fA-F]{1,6}/.exec(raw.slice(i + 1));
+    if (hexMatch) {
+      const hex = hexMatch[0];
+      const cp = Number.parseInt(hex, 16);
+      out +=
+        cp === 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)
+          ? '\uFFFD'
+          : String.fromCodePoint(cp);
+      i += 1 + hex.length;
+      if (raw[i] === '\r' && raw[i + 1] === '\n') {
+        i += 2;
+      } else if (
+        raw[i] === ' ' ||
+        raw[i] === '\t' ||
+        raw[i] === '\n' ||
+        raw[i] === '\r' ||
+        raw[i] === '\f'
+      ) {
+        i += 1;
+      }
+      continue;
+    }
+    const cp = raw.codePointAt(i + 1)!;
+    const step = cp > 0xffff ? 2 : 1;
+    out += raw.slice(i + 1, i + 1 + step);
+    i += 1 + step;
+  }
+  return out;
+}
+
+/**
+ * Tokenize CSS text in original UTF-16 coordinates (exclusive end).
+ * Browsers (Chromium, Firefox, WebKit), PostCSS, LightningCSS and W3C CSSOM §2.1 treat all
+ * non-ASCII code points (`>= U+0080`, including `U+00A0`) as identifier code points.
+ */
+export function cssTokens(text: string): CssToken[] {
+  const safeInput = normalizeScalars(text);
+  const tokenizerInput = safeInput.replace(/[\u0080-\u{10ffff}]/gu, (ch) =>
+    ch.length === 2 ? '😀' : '\u00e9'
+  );
+  const rawTokens = tokenize({ css: tokenizerInput });
+  const result: CssToken[] = [];
+  for (const raw of rawTokens) {
+    if (raw[0] === TokenType.EOF) break;
+    result.push({
+      type: raw[0],
+      start: raw[2],
+      end: raw[3] + 1,
+      raw
+    });
+  }
+  return result;
+}
+
+function decodeIdentToken(text: string, token: CssToken): {
+  raw: string;
+  value: string;
+  start: number;
+  end: number;
+} {
+  const rawSlice = text.slice(token.start, token.end);
+  const safeSlice = normalizeScalars(rawSlice);
+  const decoded =
+    token.type === TokenType.Ident
+      ? decodeCssEscapes(safeSlice, false)
+      : token.type === TokenType.Function
+        ? decodeCssEscapes(safeSlice.slice(0, -1), false)
+        : safeSlice;
+  return {
+    raw: rawSlice,
+    value: decoded,
+    start: token.start,
+    end: token.end
+  };
+}
+
+export function wholeIdentifier(text: string) {
+  const tokens = cssTokens(text);
+  if (tokens.length !== 1 || tokens[0]!.type !== TokenType.Ident) {
+    return undefined;
+  }
+  return decodeIdentToken(text, tokens[0]!);
+}
+
+/** Index declaration token boundaries once per stylesheet input. */
 export function indexDeclarationSource(text: string) {
   const tokens = cssTokens(text);
-  const lowerBound = (offset: number) => {
-    let low = 0, high = tokens.length;
+  const lowerBound = (offset: number): number => {
+    let low = 0;
+    let high = tokens.length;
     while (low < high) {
       const mid = low + Math.floor((high - low) / 2);
-      if (tokens[mid]!.start < offset) low = mid + 1; else high = mid;
+      if (tokens[mid]!.start < offset) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
     }
     return low;
   };
+
   return (start: number, stop: number) => {
-    const from = lowerBound(start), until = lowerBound(stop);
+    const from = lowerBound(start);
+    const until = lowerBound(stop);
     const last = tokens[until - 1];
-    const end = last && !trivia(last) ? Math.max(stop, last.end) : stop;
+    const end = last && !isTrivia(last) ? Math.max(stop, last.end) : stop;
     let colon = from;
-    while (colon < until && tokens[colon]!.type !== T.Colon) colon++;
+    while (colon < until && tokens[colon]!.type !== TokenType.Colon) {
+      colon += 1;
+    }
     const head = tokens[from];
-    const name = head?.start === start && head.type === T.Ident && colon < until &&
-      tokens.slice(from + 1, colon).every(trivia) ? nameOf(text, head) : undefined;
-    return { name, end, value: colon < until ? text.slice(tokens[colon]!.end, last?.type === T.Semicolon ? last.start : end) : undefined };
+    const validName =
+      head?.start === start &&
+      head.type === TokenType.Ident &&
+      colon < until &&
+      tokens.slice(from + 1, colon).every(isTrivia);
+
+    const name = validName ? decodeIdentToken(text, head) : undefined;
+    const valueEnd = last?.type === TokenType.Semicolon ? last.start : end;
+    const value = colon < until ? text.slice(tokens[colon]!.end, valueEnd) : undefined;
+    return { name, end, value };
   };
 }
 
-const nameLike = new Set([T.Ident, T.Dimension, T.Hash, T.AtKeyword]);
-const closes = new Map([[T.Function, T.RightParenthesis], [T.LeftParenthesis, T.RightParenthesis],
-  [T.LeftSquareBracket, T.RightSquareBracket], [T.LeftCurlyBracket, T.RightCurlyBracket]]);
+const nameLikeTokens = new Set<TokenType>([
+  TokenType.Ident,
+  TokenType.Dimension,
+  TokenType.Hash,
+  TokenType.AtKeyword
+]);
 
-// CSSTree's packed TokenStream has 24-bit offsets. Pair callback tokens instead: no input-size cap or recursive walk.
-function componentList(text: string) {
-  const tokens = cssTokens(text), after = new Map<number, number>(), stack: number[] = [];
-  for (const [i, t] of tokens.entries()) {
-    if (closes.has(t.type)) stack.push(i);
-    else if (stack.length && t.type === closes.get(tokens[stack[stack.length - 1]!]!.type)) after.set(stack.pop()!, i + 1);
+const matchingClose = new Map<TokenType, TokenType>([
+  [TokenType.Function, TokenType.CloseParen],
+  [TokenType.OpenParen, TokenType.CloseParen],
+  [TokenType.OpenSquare, TokenType.CloseSquare],
+  [TokenType.OpenCurly, TokenType.CloseCurly]
+]);
+
+function pairComponentBlocks(text: string) {
+  const tokens = cssTokens(text);
+  const after = new Map<number, number>();
+  const stack: number[] = [];
+  for (const [index, token] of tokens.entries()) {
+    if (matchingClose.has(token.type)) {
+      stack.push(index);
+    } else if (stack.length > 0) {
+      const openIndex = stack[stack.length - 1]!;
+      if (token.type === matchingClose.get(tokens[openIndex]!.type)) {
+        after.set(stack.pop()!, index + 1);
+      }
+    }
   }
-  for (const i of stack) after.set(i, tokens.length);
+  for (const unclosedIndex of stack) {
+    after.set(unclosedIndex, tokens.length);
+  }
   return { tokens, after };
 }
 
-/** Remove only a trailing, top-level ! + important. The rest is sliced from this input, never decoded and reprinted. */
-function valueSyntax(text: string, custom: boolean) {
-  const { tokens, after } = componentList(text);
-  let first: number | undefined, end = 0, beforeBang: number | undefined, priority: number | undefined;
-  let last: Token | undefined, protect = false;
-  for (let i = 0; i < tokens.length;) {
-    const t = tokens[i]!;
-    i = after.get(i) ?? i + 1;
-    if (t.type === T.WhiteSpace) continue;
-    if (t.type === T.Comment) { if (protect) end = t.end; continue; }
-    first ??= t.start;
-    priority = beforeBang !== undefined && t.type === T.Ident && asciiLowercase(nameOf(text, t).value) === 'important' ? beforeBang : undefined;
-    beforeBang = t.type === T.Delim && text[t.start] === '!' ? end : undefined;
-    last = tokens[i - 1]!;
+/** Extract top-level `!important` while keeping authored value spelling intact. */
+function parseValuePriority(text: string, isCustomProperty: boolean) {
+  const { tokens, after } = pairComponentBlocks(text);
+  let first: number | undefined;
+  let end = 0;
+  let beforeBang: number | undefined;
+  let priorityStart: number | undefined;
+  let last: CssToken | undefined;
+  let protectTrailingComment = false;
+
+  for (let index = 0; index < tokens.length; ) {
+    const token = tokens[index]!;
+    index = after.get(index) ?? index + 1;
+    if (token.type === TokenType.Whitespace) continue;
+    if (token.type === TokenType.Comment) {
+      if (protectTrailingComment) end = token.end;
+      continue;
+    }
+    first ??= token.start;
+    const isImportant =
+      beforeBang !== undefined &&
+      token.type === TokenType.Ident &&
+      asciiLowercase(decodeIdentToken(text, token).value) === 'important';
+    priorityStart = isImportant ? beforeBang : undefined;
+    beforeBang =
+      token.type === TokenType.Delim && text[token.start] === '!' ? end : undefined;
+    last = tokens[index - 1]!;
     end = last.end;
-    // A comment can protect terminal token whitespace from var() substitution. Formatting whitespace is its own token.
-    protect = custom && text[end - 2] === '\\' && /[ \t]/.test(text[end - 1]!);
+    protectTrailingComment =
+      isCustomProperty && text[end - 2] === '\\' && /[ \t]/.test(text[end - 1]!);
   }
-  let value = text.slice(first ?? end, priority ?? end);
-  // Before the generated semicolon a final hex escape needs no terminator. Never strip an escaped blank or an internal separator.
-  if (priority === undefined && last?.end === end && nameLike.has(last.type)) {
+
+  let value = text.slice(first ?? end, priorityStart ?? end);
+  if (priorityStart === undefined && last?.end === end && nameLikeTokens.has(last.type)) {
     value = value.replace(/(?<=[a-f\d])(?:\r\n|[ \t\f\r\n])$/i, '');
   }
-  return { value, important: priority !== undefined };
+  return { value, important: priorityStart !== undefined };
 }
 
-/** PostCSS may elide comments, but comment-like bytes inside a token (notably a bad-url) are data. */
-export function declarationValue(original: string | undefined, normalized: string, custom: boolean) {
-  const parsed = valueSyntax(normalized, custom);
-  if (original === undefined || original === normalized) return parsed;
-  const exact = valueSyntax(original, custom);
-  if (exact.important !== parsed.important || exact.value.includes('\\')) return exact;
+export function declarationValue(
+  original: string | undefined,
+  normalized: string,
+  isCustomProperty: boolean
+) {
+  const parsed = parseValuePriority(normalized, isCustomProperty);
+  if (original === undefined || original === normalized) {
+    return parsed;
+  }
+  const exact = parseValuePriority(original, isCustomProperty);
+  if (exact.important !== parsed.important || exact.value.includes('\\')) {
+    return exact;
+  }
   if (exact.value !== parsed.value && exact.value.includes('/*')) {
-    const significant = (text: string) => cssTokens(text).filter(t => !trivia(t));
-    const a = significant(exact.value), b = significant(parsed.value);
-    if (a.length !== b.length || a.some((t, i) => t.type !== b[i]!.type ||
-        exact.value.slice(t.start, t.end) !== parsed.value.slice(b[i]!.start, b[i]!.end))) return exact;
+    const significant = (slice: string) => cssTokens(slice).filter((token) => !isTrivia(token));
+    const left = significant(exact.value);
+    const right = significant(parsed.value);
+    const differs =
+      left.length !== right.length ||
+      left.some(
+        (token, i) =>
+          token.type !== right[i]!.type ||
+          exact.value.slice(token.start, token.end) !==
+            parsed.value.slice(right[i]!.start, right[i]!.end)
+      );
+    if (differs) return exact;
   }
   return parsed;
 }
 
-function staticUrl(text: string): string | undefined {
-  let invalid = false;
-  const tokens = tokenizeUrl({ css: text }, { onParseError() { invalid = true; } })
-    .filter(t => t[0] !== TokenType.EOF && !isTokenWhiteSpaceOrComment(t));
-  if (invalid) return undefined;
-  const [first, arg, end] = tokens;
-  if (first?.[0] === TokenType.URL && tokens.length === 1) return first[4].value;
-  if (first?.[0] === TokenType.Function && asciiLowercase(first[4].value) === 'url' && arg?.[0] === TokenType.String &&
-    end?.[0] === TokenType.CloseParen && tokens.length === 3) return arg[4].value;
+function parseStaticUrlSlice(text: string): string | undefined {
+  let hasParseError = false;
+  const tokens = tokenize(
+    { css: normalizeScalars(text) },
+    {
+      onParseError() {
+        hasParseError = true;
+      }
+    }
+  ).filter((token) => token[0] !== TokenType.EOF && !isTokenWhiteSpaceOrComment(token));
+  if (hasParseError) return undefined;
+
+  const [first, argument, close] = tokens;
+  if (first?.[0] === TokenType.URL && tokens.length === 1) {
+    return first[4].value;
+  }
+  if (
+    first?.[0] === TokenType.Function &&
+    asciiLowercase(first[4].value) === 'url' &&
+    argument?.[0] === TokenType.String &&
+    close?.[0] === TokenType.CloseParen &&
+    tokens.length === 3
+  ) {
+    return argument[4].value;
+  }
   return undefined;
 }
 
-/** Opening parenthesis → exclusive end of a complete unquoted URL. EOF recovery is not a closing delimiter. */
 export function unquotedUrlEnds(text: string): ReadonlyMap<number, number> {
   const ends = new Map<number, number>();
-  for (const t of cssTokens(text)) {
-    if (t.type === T.Url && staticUrl(text.slice(t.start, t.end)) !== undefined) {
-      ends.set(text.indexOf('(', t.start), t.end);
+  for (const token of cssTokens(text)) {
+    if (token.type === TokenType.URL && parseStaticUrlSlice(text.slice(token.start, token.end)) !== undefined) {
+      ends.set(text.indexOf('(', token.start), token.end);
     }
   }
   return ends;
 }
 
-/** Only a whole static URL or a string at the start of an image-set candidate is an asset reference. */
 export function assetOccurrences(text: string) {
-  const { tokens, after } = componentList(text);
+  const { tokens, after } = pairComponentBlocks(text);
   const urls: { url: string; start: number; end: number }[] = [];
   const levels = [{ end: tokens.length, imageSet: false, candidate: false }];
-  for (let i = 0; i < tokens.length; i++) {
-    while (levels[levels.length - 1]!.end <= i) levels.pop();
-    const level = levels[levels.length - 1]!, t = tokens[i]!;
-    if (trivia(t)) continue;
-    const raw = text.slice(t.start, t.end);
-    const name = t.type === T.Function ? asciiLowercase(ident.decode(scalars(raw.slice(0, -1)))) : undefined;
-    let url: string | undefined, end = t.end;
-    const next = after.get(i);
-    if (name === 'url' || t.type === T.Url) {
-      if (next !== undefined) { i = next - 1; end = tokens[i]!.end; }
-      url = staticUrl(text.slice(t.start, end));
-    } else if (level.candidate && t.type === T.String) {
-      url = string.decode(scalars(raw));
-    } else if (next !== undefined) {
-      const imageSet = name === 'image-set' || name === '-webkit-image-set';
-      levels.push({ end: next, imageSet, candidate: imageSet });
+
+  for (let index = 0; index < tokens.length; index += 1) {
+    while (levels[levels.length - 1]!.end <= index) {
+      levels.pop();
     }
-    level.candidate = level.imageSet && t.type === T.Comma;
-    if (url) urls.push({ url, start: t.start, end });
+    const level = levels[levels.length - 1]!;
+    const token = tokens[index]!;
+    if (isTrivia(token)) continue;
+
+    const functionName =
+      token.type === TokenType.Function
+        ? asciiLowercase(decodeIdentToken(text, token).value)
+        : undefined;
+    let url: string | undefined;
+    let end = token.end;
+    const blockEnd = after.get(index);
+
+    if (functionName === 'url' || token.type === TokenType.URL) {
+      if (blockEnd !== undefined) {
+        index = blockEnd - 1;
+        end = tokens[index]!.end;
+      }
+      url = parseStaticUrlSlice(text.slice(token.start, end));
+    } else if (level.candidate && token.type === TokenType.String) {
+      const strSlice = normalizeScalars(text.slice(token.start, token.end));
+      const quote = strSlice[0];
+      const inner =
+        strSlice.length >= 2 && strSlice.endsWith(quote!)
+          ? strSlice.slice(1, -1)
+          : strSlice.slice(1);
+      url = decodeCssEscapes(inner, true);
+    } else if (blockEnd !== undefined) {
+      const isImageSet = functionName === 'image-set' || functionName === '-webkit-image-set';
+      levels.push({ end: blockEnd, imageSet: isImageSet, candidate: isImageSet });
+    }
+
+    level.candidate = level.imageSet && token.type === TokenType.Comma;
+    if (url) {
+      urls.push({ url, start: token.start, end });
+    }
   }
   return urls;
 }

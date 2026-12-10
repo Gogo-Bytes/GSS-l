@@ -192,7 +192,7 @@ it('repeats target-aware production CSS, manifest and emitted Asset bytes across
   expect(asset(first, manifest.cssAsset)).toContain('display: -webkit-box;');
   expect(manifest.compiler.moduleDetails).toEqual([
     expect.objectContaining({ compilationMode: 'atomic' }),
-    expect.objectContaining({ compilationMode: 'preserved' })
+    expect.objectContaining({ compilationMode: 'atomic' })
   ]);
   expect(first.output.some((entry) => entry.type === 'asset' && entry.fileName.endsWith('.svg'))).toBe(true);
 });
@@ -319,8 +319,7 @@ it('keeps transformed resources and bound Assets in the Vite target-aware final 
   const output = await bundle(root, { build: { minify: true, cssTarget: 'safari6' } });
   const manifest = JSON.parse(asset(output, 'gss-manifest.json'));
   const css = asset(output, manifest.cssAsset);
-  expect(manifest.compiler.moduleDetails).toMatchObject([{ compilationMode: 'preserved',
-    fallbackReasons: [{ property: 'animation-name', reason: 'compatibility-sequence-unatomizable' }] }]);
+  expect(manifest.compiler.moduleDetails).toMatchObject([{ compilationMode: 'atomic', fallbackReasons: [] }]);
   expect(css).toContain('@-webkit-keyframes');
   expect(css).toContain('@keyframes');
   expect(css).toContain('@property --tone');
@@ -340,17 +339,16 @@ it('keeps compatibility fallback isolated while a second Module remains atomic w
   const manifest = JSON.parse(asset(output, 'gss-manifest.json'));
   const css = asset(output, manifest.cssAsset);
   expect(manifest.compiler.moduleDetails).toEqual([
-    { id: 'Card.gss', compilationMode: 'preserved',
-      fallbackReasons: [{ property: 'flex-direction', reason: 'compatibility-sequence-unatomizable' }] },
+    { id: 'Card.gss', compilationMode: 'atomic', fallbackReasons: [] },
     { id: 'Other.gss', compilationMode: 'atomic', fallbackReasons: [] }
   ]);
   expect(css).toContain('-webkit-flex-direction: column;');
   expect(css).toContain('flex-direction: column;');
   expect(css).toContain('display: -webkit-box;');
   expect(css).toMatch(/background-image: url\("\/assets\/icon-[^";]+\.svg"\)/);
-  expect(manifest.compiler.rules).toHaveLength(2);
+  expect(manifest.compiler.rules).toHaveLength(4);
   expect(manifest.compiler.rules.map((rule: { property: string }) => rule.property).sort())
-    .toEqual(['background-image', 'display']);
+    .toEqual(['background-image', 'color', 'display', 'flex-direction']);
 });
 
 it('publishes an authored fallback group as one class with all alternatives intact', async () => {
@@ -387,19 +385,20 @@ it('includes lazy Modules in one asset and exports matching manifest/report snap
       modules: ['Card.gss', 'Lazy.gss'],
       moduleDetails: [
         { id: 'Card.gss', compilationMode: 'atomic', fallbackReasons: [] },
-        { id: 'Lazy.gss', compilationMode: 'preserved', fallbackReasons: [
-          { property: 'future-paint', reason: 'property-effect-not-registered' }
-        ] }
+        { id: 'Lazy.gss', compilationMode: 'atomic', fallbackReasons: [] }
       ]
     }
   });
   expect(JSON.parse(asset(output, 'gss-manifest.json')).compiler).toMatchObject({
-    rules: [{ origins: [{ moduleId: 'Card.gss', range: { start: 8, end: 19 } }] }],
-    preservedRules: [{ moduleId: 'Lazy.gss', range: { start: 0, end: '.lazy { future-paint: blue; }'.length } }]
+    rules: [
+      { origins: [{ moduleId: 'Card.gss', range: { start: 8, end: 19 } }] },
+      { origins: [{ moduleId: 'Lazy.gss', range: { start: 8, end: 27 } }] }
+    ],
+    preservedRules: []
   });
   expect(JSON.parse(asset(output, 'gss-report.json'))).toEqual({
     version: 1, cssAsset,
-    compiler: { modules: 2, rules: 1, resources: 0, atomicModules: 1, preservedModules: 1, atomicCoverage: 0.5 }
+    compiler: { modules: 2, rules: 2, resources: 0, atomicModules: 2, preservedModules: 0, atomicCoverage: 1 }
   });
 });
 
@@ -614,7 +613,7 @@ it('rebuilds compatibility fallback and bound Assets from the current watch cens
   };
   const initial = await readSnapshot();
   expect(initial.manifest.compiler.moduleDetails).toMatchObject([
-    { id: 'Card.gss', compilationMode: 'preserved' }, { id: 'Other.gss', compilationMode: 'atomic' }
+    { id: 'Card.gss', compilationMode: 'atomic' }, { id: 'Other.gss', compilationMode: 'atomic' }
   ]);
   expect(initial.css).toContain('-webkit-flex-direction: column;');
   expect(initial.css).toMatch(/background-image: url\("\/assets\/icon-[^";]+\.svg"\)/);

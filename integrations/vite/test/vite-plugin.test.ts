@@ -54,19 +54,19 @@ it('loads generated static JavaScript from the physical stylesheet through Compi
   expect(expected.module!.moduleCode).not.toContain('import ');
 });
 
-it('returns preserved fallback JavaScript and reports the Compiler warning', async () => {
+it('atomizes unregistered future properties cleanly without fallback warnings', async () => {
   const { root, container, warnings } = await fixture('.card { future-paint: red; }');
   const id = (await container.resolveId('./Card.gss', `${root}/Card.tsx`))!.id;
   expect(await container.load(id)).toContain('export default { card }');
-  expect(warnings.join('\n')).toContain('future-paint');
+  expect(warnings).toEqual([]);
 });
 
-it('compiles on demand before dependency load and lowers TSX before Vite esbuild', async () => {
+it('compiles on demand before dependency load and inlines strings before Vite esbuild', async () => {
   const { root, server } = await fixture();
   await writeFile(join(root, 'Card.tsx'),
     `import styles from './Card.gss'; export const Card = () => <div className={styles.card} />;`);
   const result = await server.transformRequest('/Card.tsx');
-  expect(result?.code).toContain('className: styles.card.$class');
+  expect(result?.code).toContain('className: "g-color-red-');
   expect(result?.code).not.toContain('<div');
   expect(result?.map).toBeDefined();
 });
@@ -97,11 +97,12 @@ it('fails a hard replacement without losing the committed schema or masking the 
   expect(resolveSchema!('./Card.gss')?.exports.card?.selfClassName).toContain('g-color-blue-');
 });
 
-it('leaves unknown scope paths available for runtime undefined behavior', async () => {
-  const { root, server } = await fixture();
+it('replaces unknown scope paths with empty string and warns without blocking', async () => {
+  const { root, server, warnings } = await fixture();
   await writeFile(join(root, 'Card.tsx'),
     `import styles from './Card.gss'; export const Card = () => <div className={styles.missing} />;`);
-  expect((await server.transformRequest('/Card.tsx'))?.code).toContain('styles.missing');
+  expect((await server.transformRequest('/Card.tsx'))?.code).toContain('className: ""');
+  expect(warnings.some((w) => w.includes('GSS2001'))).toBe(true);
 });
 
 it('requires an explicit Adapter and can compose a non-React Adapter', async () => {
@@ -194,15 +195,12 @@ it('compiles root-external imports, aliases and symlinks with one relative logic
     logLevel: 'silent', optimizeDeps: { noDiscovery: true, include: [] }
   });
   servers.push(server);
-  expect((await server.transformRequest('/Card.tsx'))?.code).toContain('styles.card.$class');
+  expect((await server.transformRequest('/Card.tsx'))?.code).toContain('g-future-paint-red-');
   const container = server.environments.client.pluginContainer;
   for (const specifier of ['../shared/Card.gss', '@shared/Card.gss', './Linked.gss']) {
     expect((await container.resolveId(specifier, `${root}/Card.tsx`))?.id).toBe(`\0gss-l:${physicalId}`);
   }
-  expect(await container.load(`\0gss-l:${physicalId}`)).toBe(
-    'const card = { $class: "g-scope-HjvPH8yi" };\n' +
-    'export default { card };\n'
-  );
+  expect(await container.load(`\0gss-l:${physicalId}`)).toContain('g-future-paint-red-');
 });
 
 

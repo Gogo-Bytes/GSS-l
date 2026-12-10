@@ -235,7 +235,7 @@ try {
   await parity('dev/class-map-edit-reload');
   await gssPage.evaluate(() => { window.__taskBoardHmrProbe = 'last-known-good-document'; });
   invalidEdit = true;
-  await writeFile(path, changed + '\n.invalid { color: red; color: blue; }\n');
+  await writeFile(path, changed + '\n.invalid { broken }\n');
   await gssPage.locator('vite-error-overlay').waitFor({ state: 'attached' });
   await color(gssPage, 'title', 'rgb(122, 60, 32)');
   assert.equal(await gssPage.evaluate(() => window.__taskBoardHmrProbe), 'last-known-good-document');
@@ -266,7 +266,7 @@ try {
   const fallbackReasons = manifest.compiler.moduleDetails.flatMap((module) => module.fallbackReasons);
   assert.deepEqual(fallbackReasons, []);
   assert.deepEqual(manifest.compiler.preservedRules, []);
-  assert.equal(manifest.compiler.rules.length, 135);
+  assert.equal(manifest.compiler.rules.length, 137);
   for (const property of ['box-shadow', 'letter-spacing', 'text-transform', 'outline-offset']) {
     assert.ok(manifest.compiler.rules.some((rule) => rule.property === property), `Missing atomic effect: ${property}`);
   }

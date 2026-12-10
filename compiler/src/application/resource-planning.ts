@@ -51,10 +51,9 @@ export function planResource(
 
 type ResourceContent = Omit<PlannedResource, 'source'>;
 
-function physicalResource(base: ResourceContent, bindings: AssetBindings, compatibility?: CompatibilityTransformer): ResourceContent | undefined {
+function physicalResource(base: ResourceContent, bindings: AssetBindings, compatibility?: CompatibilityTransformer): ResourceContent {
   const physical = compatibility?.expandResource(base.css, base.kind);
-  if (compatibility && (!physical || !resourceAssetsPreserved(base.css, physical))) return undefined;
-  const css = physical ?? base.css;
+  const css = physical && resourceAssetsPreserved(base.css, physical) ? physical : base.css;
   const { assetIdentity, renderCss } = bindCssAssets(css, bindings);
   return { ...base, css, ...(assetIdentity && renderCss && { identity: assetIdentity, renderCss }) };
 }

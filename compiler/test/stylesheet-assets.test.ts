@@ -63,13 +63,13 @@ describe('stylesheet Asset references', () => {
     expect(snapshot.css).toContain('src: url("/assets/font-hash.woff2")');
   });
 
-  it('renders bound URLs in preserved declarations and keyframes without changing markers', () => {
+  it('renders bound URLs in unknown-property atomic declarations and keyframes without changing markers', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const result = session.replaceStylesheet({ id: '/project/Card.gss', source: `
       .card { future-paint: url(./sprite.svg#card); animation: spin 1s; }
       @keyframes spin { to { background-image: url(./sprite.svg#card); } }
     `, assetReferences: [{ url: './sprite.svg#card', identity: 'sprite.svg#card' }] });
-    expect(result.module?.compilationMode).toBe('preserved');
+    expect(result.module?.compilationMode).toBe('atomic');
     const css = session.finalize({ resolveAssetUrl: () => '/assets/sprite-hash.svg#card' }).css;
     expect(css.match(/url\("\/assets\/sprite-hash.svg#card"\)/g)).toHaveLength(2);
     expect(css).not.toContain('url(./sprite.svg');
@@ -217,8 +217,8 @@ describe('stylesheet Asset references', () => {
     const previous = session.finalize({ resolveAssetUrl: (identity) => `/out/${identity}` });
 
     const failed = session.replaceStylesheet({ id: '/project/a.gss',
-      source: '.card { color: red; all: unset; color: blue; }' });
-    expect(failed).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1204' }] });
+      source: '.card { broken }' });
+    expect(failed).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1001' }] });
     expect(session.finalize({ resolveAssetUrl: (identity) => `/out/${identity}` })).toEqual(previous);
     expect(session.finalize({ resolveAssetUrl: (identity) => `/out/${identity}` }).manifest.resources[0]?.sources)
       .toEqual(['a.gss', 'b.gss']);

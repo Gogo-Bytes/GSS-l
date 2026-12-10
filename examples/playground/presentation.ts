@@ -107,21 +107,33 @@ export function fixtureTitle(fixture: { name: string; family: string }) {
   return `${familyLabel(fixture.family)} · ${name}`;
 }
 const compilerNames: Record<string, string> = {
-  'ownership-nesting': '嵌套语法与 ownership 路径', 'selector-list': '选择器列表的独立分支',
-  'nested-selector-list': '拒绝尚不支持的列表嵌套组合', 'equality-attributes': 'data / ARIA 等值条件',
-  'observed-relations': ':has() 的观察目标', 'external-targets': '带锚点的外部类名目标',
-  'external-tag': '外部标签目标', 'external-attribute': '外部等值属性目标',
-  'same-node-global': 'owned 节点上的外部条件', 'conditions-layers': '注册条件与嵌套层叠层',
-  'session-lifecycle': '替换、回滚、共享与清理', 'identity-paths': 'Unicode 与转义路径的隔离',
-  'unregistered-warning': '未注册条件的警告', 'importance-effects': '简写、长写与 important',
-  'custom-property-resource': '自定义属性与全局注册', 'font-face': '字体资源的编译结构',
-  keyframes: '动画定义和引用保留原名', 'conditional-keyframes': '互斥宽度条件下的关键帧',
-  compatibility: '目标驱动的兼容声明序列', 'property-fallback': '整 Module 保留回退',
-  'strict-property': '严格模式拒绝未知属性效果', 'duplicate-property': '重复属性跨未登记重置：拒绝并保留旧快照',
-  'declaration-fallback': '相邻声明组成有序回退原子',
-  'local-compound': '同节点的两个本地 marker 同时命中', 'external-existence': '带锚点的外部属性存在目标',
+  'ownership-nesting': '嵌套语法与 ownership 路径',
+  'selector-list': '选择器列表的独立分支',
+  'nested-selector-list': '选择器列表嵌套组合自动展开',
+  'bare-tags-and-global': '全局规则与无需 :global() 的裸标签后代',
+  'equality-attributes': 'data / ARIA 与操作符属性条件',
+  'observed-relations': ':has() 的观察目标',
+  'external-targets': '带锚点的外部类名目标',
+  'external-tag': '外部标签目标',
+  'external-attribute': '外部等值属性目标',
+  'same-node-global': 'owned 节点上的外部条件',
+  'conditions-layers': '可选自定义条件与层叠层顺序',
+  'zero-config-media': '零配置响应式 @media 自动排序',
+  'session-lifecycle': '替换、回滚、共享与清理',
+  'identity-paths': 'Unicode 与转义路径的隔离',
+  'importance-effects': '简写、长写与 important',
+  'universal-unknown-property': '未知与未来 CSS 属性直接原子化',
+  'declaration-fallback': '相邻与跨重置声明保持层叠顺序',
+  'coactive-states': '共存等权重状态通过顺序槽位确定胜负',
+  'custom-property-resource': '自定义属性与全局注册',
+  'font-face': '字体资源的编译结构',
+  keyframes: '动画定义和引用保留原名',
+  'conditional-keyframes': '零配置媒体作用域下的关键帧',
+  compatibility: '目标驱动的兼容声明序列',
+  'local-compound': '同节点的两个本地类名组合',
   'logical-physical-overlap': '同一规则的逻辑与物理长属性按固定顺序输出',
-  'multiple-runtime-witnesses': '多个 native runtime relation 与 marker', 'keyword-shorthand': '简写中的 ease 表示缓动而非动画名'
+  'multiple-runtime-witnesses': '多个 native runtime relation 与 marker',
+  'syntax-error-rollback': '语法错误拒绝并保留上一份有效快照'
 };
 export function compilerTitle(entry: { id: string; title: string }) {
   if (entry.id.startsWith('effect-')) return `属性效果分类 · ${entry.id.slice(7)}`;
@@ -133,12 +145,15 @@ export function compilerTitle(entry: { id: string; title: string }) {
   return compilerNames[entry.id] ?? entry.title;
 }
 export const adapterTitles: Record<string, string> = {
-  direct: '直接引用静态路径', composition: '保留外部 class 组合', 'direct-alias': '局部不可变 alias',
-  'conditional-alias': '全 scope 的条件分支', 'destructured-alias': '按完整路径取得类名',
-  'local-typed-prop': '本地类型别名与 typed prop', 'inline-typed-prop': '内联 typed prop',
-  'props-member': '直接读取 props.scope', 'self-child': '读取名为 self 的子节点',
+  direct: '零运行时静态路径内联',
+  'kebab-case': 'kebab-case 静态字符串下标内联',
+  composition: '保留外部 class 字符串组合',
+  'direct-alias': '局部不可变 alias 折叠为字符串',
+  'conditional-alias': '条件分支折叠为字符串',
+  'mixed-alias': '本地类名与外部字符串混合分支',
+  'mutable-string': '可变字符串变量的静态路径赋值',
+  'self-child': '读取名为 self 的子节点',
   'cross-module-warning': '同一元素跨 Module 组合：警告而非错误',
-  'unknown-path': '未知路径保持 undefined', 'mutable-alias': '可变 alias 的诊断',
-  'mixed-alias': 'scope / 字符串混合分支的诊断', 'string-coercion': '隐式字符串强制转换的诊断',
-  'alias-member': '按条件选择完整路径的类名'
+  'unknown-path': '未知静态路径替换为空串并输出警告',
+  'dynamic-index-error': '动态下标访问在零运行时模式下报错'
 };

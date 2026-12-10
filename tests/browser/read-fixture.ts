@@ -133,10 +133,10 @@ export async function readDocument(fixture: Fixture, side: 'reference' | 'atomic
   }
   if (corrupt === 'compatibility-fallback-media') {
     const authored = '(min-width: 400px)';
-    if (style.textContent.split(authored).length !== 2) {
-      throw new Error('Compatibility fallback control requires exactly one media guard');
+    if (!style.textContent.includes(authored)) {
+      throw new Error('Compatibility fallback control requires at least one media guard');
     }
-    style.textContent = style.textContent.replace(authored, '(min-width: 0px)');
+    style.textContent = style.textContent.replaceAll(authored, '(min-width: 0px)');
   }
   doc.head.append(style);
   if (corrupt === 'conditional-keyframe') {

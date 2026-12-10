@@ -17,19 +17,28 @@ describe('MVP playground catalog', () => {
       expect(fixtures.every((fixture: { name: string; family: string }) => !fixtureTitle(fixture).includes(fixture.name))).toBe(true);
       expect(fixtures.some((fixture: { name: string }) => fixture.name === 'ownership-module-isolation')).toBe(true);
       const { default: cases } = await server.ssrLoadModule('virtual:playground-compiler');
-      expect(cases).toHaveLength(115);
-      for (const property of ['box-shadow', 'letter-spacing', 'text-transform', 'outline-offset']) {
-        const entry = cases.find((entry: { id: string }) => entry.id === `effect-${property}`);
+      expect(cases).toHaveLength(57);
+      for (const id of [
+        'effect-box-shadow',
+        'zero-config-media',
+        'universal-unknown-property',
+        'coactive-states'
+      ]) {
+        const entry = cases.find((item: { id: string }) => item.id === id);
         expect(entry.module.compilationMode).toBe('atomic');
         expect(entry.module.fallbackReasons).toEqual([]);
         expect(entry.diagnostics).toEqual([]);
-        expect(entry.snapshot.manifest.rules.some((rule: { property: string }) => rule.property === property)).toBe(true);
         expect(entry.snapshot.manifest.preservedRules).toEqual([]);
       }
+      const globalCase = cases.find((item: { id: string }) => item.id === 'bare-tags-and-global');
+      expect(globalCase.module.compilationMode).toBe('atomic');
+      expect(globalCase.diagnostics).toEqual([]);
+      expect(globalCase.snapshot.manifest.preservedRules).toHaveLength(1);
+      expect(globalCase.snapshot.manifest.rules).toHaveLength(2);
       expect(new Set(cases.map(compilerTitle)).size).toBe(cases.length);
       expect(cases.every((entry: { level: string }) => entry.level === 'compiler-only')).toBe(true);
       expect(cases.find((entry: { id: string }) => entry.id === 'pseudo-before').committed).toBe(true);
-      expect(cases.find((entry: { id: string }) => entry.id === 'duplicate-property').committed).toBe(false);
+      expect(cases.find((entry: { id: string }) => entry.id === 'syntax-error-rollback').committed).toBe(false);
       expect(cases.find((entry: { id: string }) => entry.id === 'session-lifecycle').lifecycle.checks).toEqual({
         sharedRule: true, firstOwnerRemoval: true, rollback: true, noStaleRed: true, converged: true, finalCleanup: true
       });
@@ -41,15 +50,17 @@ describe('MVP playground catalog', () => {
         expect(cases.some((entry: { id: string }) => entry.id === `ancestor-${state}`)).toBe(true);
       }
       const { default: adapter } = await server.ssrLoadModule('virtual:playground-adapter');
-      expect(adapter).toHaveLength(15);
+      expect(adapter).toHaveLength(11);
       expect(adapter.every((entry: { id: string }) => typeof adapterTitles[entry.id] === 'string')).toBe(true);
-      expect(adapter.find((entry: { id: string }) => entry.id === 'direct').code).toContain('styles.card.title.$class');
-      expect(adapter.find((entry: { id: string }) => entry.id === 'mutable-alias').diagnostics[0].code).toBe('GSS2103');
+      expect(adapter.find((entry: { id: string }) => entry.id === 'direct').code).not.toContain('$class');
+      expect(adapter.find((entry: { id: string }) => entry.id === 'direct').code).toContain('className={"');
+      expect(adapter.find((entry: { id: string }) => entry.id === 'dynamic-index-error').diagnostics[0].code).toBe('GSS2002');
+      expect(adapter.find((entry: { id: string }) => entry.id === 'unknown-path').diagnostics[0].code).toBe('GSS2001');
       const mixing = adapter.find((entry: { id: string }) => entry.id === 'cross-module-warning');
       expect(mixing.diagnostics).toMatchObject([{ code: 'GSS2107', severity: 'warning' }]);
       expect(mixing.source).toContain("[styles.card, other.badge].join(' ')");
-      expect(mixing.code).toContain("[styles.card.$class, other.badge.$class].join(' ')");
-      expect(adapter.find((entry: { id: string }) => entry.id === 'alias-member').code).toContain('styles.card.title.$class : styles.panel.title.$class');
+      expect(mixing.code).not.toContain('$class');
+      expect(adapter.find((entry: { id: string }) => entry.id === 'conditional-alias').code).toContain('active ? "');
     } finally { await server.close(); }
   });
 });

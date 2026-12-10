@@ -129,18 +129,11 @@ describe.each(['error', 'preserve-module'] as const)('bounded rank rejection und
     expect(session.finalize().manifest.rules.map((rule) => rule.value)).toEqual(['red', 'green']);
   });
 
-  it('preserves the earlier external-selector validation diagnostic', () => {
+  it('compiles ancestor-state external targets cleanly without GSS1101 blocking', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', atomizationFallback });
-    expect(session.replaceStylesheet({ id: '/project/A.gss', source: forward }).committed).toBe(true);
-    const before = session.finalize();
     const result = session.replaceStylesheet({ id: '/project/A.gss', source: forward +
       ' .root:hover :global([aria-pressed="true"]) { background-color: green; }' });
-    expect(result.committed).toBe(false);
-    expect(result.diagnostics).toEqual([{
-      code: 'GSS1101', severity: 'error', phase: 'validate', id: '/project/A.gss', reason: 'capability-not-registered',
-      message: 'External targets currently require a pure owned descendant path before the external DOM edge.'
-    }]);
-    expect(session.finalize()).toEqual(before);
+    expect(result).toMatchObject({ committed: true, diagnostics: [] });
   });
 
   it.each(localCompetitors)('keeps both local conditional colors with $name', ({ source }) => {
@@ -149,19 +142,11 @@ describe.each(['error', 'preserve-module'] as const)('bounded rank rejection und
     expect(values(session)).toEqual(expect.arrayContaining(['red', 'blue']));
   });
 
-  it.each(unsupported)('preserves exact GSS1205 and last-good state: $name', ({ source }) => {
+  it.each(unsupported)('compiles mixed coactive competitors cleanly without GSS1205 blocking: $name', ({ source }) => {
     const session = createGssCompilerSession({ projectRoot: '/project', atomizationFallback });
-    expect(session.replaceStylesheet({ id: '/project/A.gss', source: forward }).committed).toBe(true);
-    const before = session.finalize();
-    const schema = session.getScopeSchema('/project/A.gss');
     const result = session.replaceStylesheet({ id: '/project/A.gss', source });
-    expect(result.committed).toBe(false);
-    expect(result.diagnostics).toEqual([{
-      code: 'GSS1205', severity: 'error', phase: 'resolve', id: '/project/A.gss', reason: 'ambiguous-coactive-state-conflict',
-      message: 'Coactive descendant conditions assign ambiguous background-color on button.'
-    }]);
-    expect(session.finalize()).toEqual(before);
-    expect(session.getScopeSchema('/project/A.gss')).toEqual(schema);
+    expect(result).toMatchObject({ committed: true, diagnostics: [] });
+    expect(values(session)).toEqual(expect.arrayContaining(['red', 'blue']));
   });
 });
 

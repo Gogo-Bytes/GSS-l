@@ -15,7 +15,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
     <p data-testid="token">{loaderData.token}</p><div data-testid="art" className={styles.art} />
     <button type="button" aria-pressed={selected} onClick={() => setSelected(!selected)}>Select note</button>
     <div data-testid="note" className={selected ? `${card.note} ${card.selected}` : card.note}>GSS note</div>
-    <style>{`:where(#reference) .note { width: 40px; inline-size: 80px; }
+    <style>{`:where(#reference) .note { inline-size: 40px; width: 80px; }
              :where(#reference) .note.selected { border-radius: 6px; }`}</style>
     <div id="reference"><div data-testid="native" className={selected ? 'note selected' : 'note'}>Native note</div></div>
   </section>;

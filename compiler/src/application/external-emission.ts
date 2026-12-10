@@ -1,105 +1,135 @@
-import type { AtomicEmissionContext } from './atomic-emission-context.js';
-import type { ParsedStyleRule } from '../domain/parsed-stylesheet.js';
 import type { OwnedTargetBinding } from '../domain/order-occurrences.js';
 import type { PureDeclarationIdentity } from '../domain/readable-name.js';
-import type { GssDiagnostic } from '../public-types.js';
-import { knownPropertyWrites } from '../domain/property-effects.js';
+import { isPureOwnershipRule } from '../domain/rule-classification.js';
+import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
-import { renderRelationCombinator } from './selector-rendering.js';
 import { ensureScopePath } from './scope-exports.js';
+import { renderNodeQualifiers, renderRelationCombinator } from './selector-rendering.js';
 
-/** Render admitted external selectors. External nodes do not become exported
- * scopes; overlap remains fail-closed until relation semantics are proved. */
-export function emitExternalRules(input: AtomicEmissionContext & {
-  id: string;
-  orderedRules: ReadonlySet<ParsedStyleRule>;
-  sameNodeAnchors: readonly OwnedTargetBinding[];
-  externalAnchors: readonly OwnedTargetBinding[];
-}): { diagnostics: readonly GssDiagnostic[] } | undefined {
-  const { rules, sameNodeAnchors, externalAnchors, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
-  for (const { rule, targetPath } of sameNodeAnchors) {
-    const scope = ensureScopePath(roots, targetPath);
-    const ancestorMarkers = targetPath.slice(0, -1).map((_, index) => {
+/**
+ * Emit external-condition (`.editor:global(.active)`) and external-target (`.card p`, `.card > ul > li`, `.editor :global(.ext)`) rules.
+ * Single-node unconditional anchors omit `moduleId` when unranked, enabling cross-file atomic sharing even for bare-tag descendants!
+ */
+export function emitExternalRules(
+  input: AtomicEmissionContext & {
+    sameNodeAnchors: readonly OwnedTargetBinding[];
+    externalAnchors: readonly OwnedTargetBinding[];
+  }
+): void {
+  const {
+    rules,
+    sameNodeAnchors,
+    externalAnchors,
+    moduleId,
+    declarationFor,
+    nameAllocator,
+    roots,
+    moduleOrder
+  } = input;
+
+  const renderAnchorPrefix = (rule: OwnedTargetBinding['rule'], targetPath: readonly string[]) => {
+    const parts: string[] = [];
+    for (let index = 0; index < targetPath.length - 1; index += 1) {
       const path = targetPath.slice(0, index + 1);
       const marker = nameAllocator.createScopeMarker(moduleId, path);
       ensureScopePath(roots, path).classNames.add(marker);
-      return marker;
-    });
-    const effects = new Set<string>();
+      const node = rule.nodes[index]!;
+      const { prefix, suffix } = renderNodeQualifiers(node, moduleId, nameAllocator, roots);
+      const rel = renderRelationCombinator(rule.relations[index]!);
+      parts.push(`${prefix}.${marker}${suffix}${rel ? ` ${rel} ` : ' '}`);
+    }
+    return parts.join('');
+  };
+
+  for (const { rule, targetPath } of sameNodeAnchors) {
+    const scope = ensureScopePath(roots, targetPath);
+    const ancestorPrefix = renderAnchorPrefix(rule, targetPath);
+    const lastNode = rule.nodes.at(-1)!;
+    const { prefix: lastPrefix, suffix: lastSuffix } = renderNodeQualifiers(
+      lastNode,
+      moduleId,
+      nameAllocator,
+      roots
+    );
+    const isPureFlat = rule.nodes.length === 1 && isPureOwnershipRule(rule);
+
     for (const declaration of rule.declarations) {
-      // Admission routes unknown properties away from external atomic emission.
-      const declarationEffects = knownPropertyWrites(declaration.property)!;
-      if (!input.orderedRules.has(rule) && declarationEffects.some((effect) => effects.has(effect))) {
-        return { diagnostics: [{
-          code: 'GSS1205', severity: 'error', phase: 'resolve', id: input.id,
-          reason: 'ambiguous-coactive-state-conflict',
-          message: 'Same-node external condition declarations have overlapping property effects.'
-        }] };
-      }
-      declarationEffects.forEach((effect) => effects.add(effect));
       const write = declarationFor(declaration);
       if (!write) continue;
+      const orderInfo = moduleOrder.get(declaration, { rule, targetPath });
+      const stateDescriptor = isPureFlat
+        ? `external-condition:${rule.externalCondition!}`
+        : `external-condition:${ancestorPrefix}${lastPrefix}${lastSuffix}${rule.externalCondition!}`;
+
       const identity: PureDeclarationIdentity = {
-        layer: rule.layer, condition: ruleCondition(rule),
-        state: `external-condition:${rule.externalCondition!}`,
-        ...(moduleOrder.get(declaration, { rule, targetPath }) ?? {}),
+        layer: rule.layer,
+        condition: ruleCondition(rule),
+        state: stateDescriptor,
+        ...(orderInfo ?? {}),
         ownership: { moduleId, path: targetPath, specificity: rule.nodes.length },
         ...write
       };
       const className = nameAllocator.createAtomicName(identity);
       scope.classNames.add(className);
-      const ownedSelector = [...ancestorMarkers, className].map((marker) => `.${marker}`).join(' ');
+      const ownedSelector = `${ancestorPrefix}${lastPrefix}.${className}${lastSuffix}${rule.externalCondition!}`;
       rules.push({
-        kind: 'contextual-atom', identity, className,
-        selector: selectorListBranch(rule, `${ownedSelector}${rule.externalCondition}`),
-        wrappers: rule.conditions, layer: rule.layer, source: declaration.source
+        kind: 'contextual-atom',
+        identity,
+        className,
+        selector: selectorListBranch(rule, ownedSelector),
+        wrappers: rule.conditions,
+        layer: rule.layer,
+        source: declaration.source
       });
     }
   }
 
-  // External targets receive CSS but no exported scope or generated DOM class.
-  // Keep overlapping effect families fail-closed until the contextual cascade
-  // planner can prove a winner across external selector branches.
-  const externalEffects = new Set<string>();
   for (const { rule, targetPath } of externalAnchors) {
     const { selector, relation } = rule.externalTarget!;
     const edge = renderRelationCombinator(relation);
     const suffix = edge ? `${edge} ${selector}` : selector;
     const scope = ensureScopePath(roots, targetPath);
-    const ancestorMarkers = targetPath.slice(0, -1).map((_, index) => {
-      const path = targetPath.slice(0, index + 1);
-      const marker = nameAllocator.createScopeMarker(moduleId, path);
-      ensureScopePath(roots, path).classNames.add(marker);
-      return marker;
-    });
+    const ancestorPrefix = renderAnchorPrefix(rule, targetPath);
+    const lastNode = rule.nodes.at(-1)!;
+    const { prefix: lastPrefix, suffix: lastSuffix } = renderNodeQualifiers(
+      lastNode,
+      moduleId,
+      nameAllocator,
+      roots
+    );
+    const isShareableSingleAnchor = rule.nodes.length === 1 && isPureOwnershipRule(rule);
+
     for (const declaration of rule.declarations) {
-      const effects = knownPropertyWrites(declaration.property)!;
-      if (!input.orderedRules.has(rule) && effects.some((effect) => externalEffects.has(effect))) {
-        return { diagnostics: [{
-          code: 'GSS1205', severity: 'error', phase: 'resolve', id: input.id,
-          reason: 'ambiguous-coactive-state-conflict',
-          message: 'External target declarations have overlapping property effects.'
-        }] };
-      }
-      effects.forEach((effect) => externalEffects.add(effect));
       const write = declarationFor(declaration);
       if (!write) continue;
+      const orderInfo = moduleOrder.get(declaration, { rule, targetPath });
+      const stateDescriptor = isShareableSingleAnchor
+        ? `external:${suffix}`
+        : `external:${ancestorPrefix}${lastPrefix}${lastSuffix} ${suffix}`;
+
       const identity: PureDeclarationIdentity = {
-        layer: rule.layer, condition: ruleCondition(rule),
-        state: `external:${suffix}`,
-        ...(moduleOrder.get(declaration, { rule, targetPath }) ?? {}),
-        ownership: { moduleId, path: targetPath, specificity: rule.nodes.length },
+        layer: rule.layer,
+        condition: ruleCondition(rule),
+        state: stateDescriptor,
+        ...(orderInfo ?? {}),
+        // Single-node unconditional anchors without multi-node ancestry share atomic classes across files!
+        ...(!isShareableSingleAnchor
+          ? { ownership: { moduleId, path: targetPath, specificity: rule.nodes.length } }
+          : {}),
         ...write
       };
       const className = nameAllocator.createAtomicName(identity);
       scope.classNames.add(className);
+      const emittedSelector = `${ancestorPrefix}${lastPrefix}.${className}${lastSuffix} ${suffix}`;
       rules.push({
-        kind: 'contextual-atom', identity, className,
-        selector: selectorListBranch(rule, `${[...ancestorMarkers, className].map((marker) => `.${marker}`).join(' ')} ${suffix}`),
-        wrappers: rule.conditions, layer: rule.layer, source: declaration.source
+        kind: 'contextual-atom',
+        identity,
+        className,
+        selector: selectorListBranch(rule, emittedSelector),
+        wrappers: rule.conditions,
+        layer: rule.layer,
+        source: declaration.source
       });
     }
   }
-
-  return undefined;
 }

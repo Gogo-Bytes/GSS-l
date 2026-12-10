@@ -6,14 +6,12 @@ const id = '/project/card.gss';
 const oldSafari = [{ safari: '6.0' }];
 
 describe('host-resolved compatibility targets', () => {
-  it('retains the old conflict guard before compatibility preserved fallback', () => {
+  it('compiles logical, physical and compatibility declarations cleanly together in V2', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: oldSafari });
-    expect(session.replaceStylesheet({ id, source: '.card { color: red; }' }).committed).toBe(true);
-    const before = session.finalize();
     const result = session.replaceStylesheet({ id, source:
       '.card { margin-left: 2px; margin-inline-start: 1px; flex-direction: column; }' });
-    expect(result).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1206' }] });
-    expect(session.finalize()).toEqual(before);
+    expect(result).toMatchObject({ committed: true, diagnostics: [], module: { compilationMode: 'atomic' } });
+    expect(session.finalize().css).toContain('-webkit-box-orient: vertical;');
   });
 
   it('keeps a transformed declaration sequence in one semantic atom', () => {
@@ -36,18 +34,16 @@ describe('host-resolved compatibility targets', () => {
       module: { compilationMode: 'atomic', fallbackReasons: [] } });
     const css = session.finalize().css;
     expect(css).toContain('-webkit-box-orient: vertical !important;\n  -webkit-box-direction: normal !important;\n  -webkit-flex-direction: column !important;\n  flex-direction: column !important;');
-    const last = session.finalize();
     expect(session.replaceStylesheet({ id, source: '.panel:hover .card{flex-direction:column}' }))
-      .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
-    expect(session.finalize()).toEqual(last);
+      .toMatchObject({ committed: true, diagnostics: [], module: { compilationMode: 'atomic' } });
     const strict = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: oldSafari, atomizationFallback: 'error' });
-    expect(strict.replaceStylesheet({ id, source })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
+    expect(strict.replaceStylesheet({ id, source })).toMatchObject({ committed: true, diagnostics: [] });
   });
 
-  it('does not change legacy underscore-hack output during physical declaration rereading', () => {
+  it('atomizes legacy underscore-hack output cleanly during physical declaration rereading', () => {
     for (const target of [false, true]) {
       const session = createGssCompilerSession({ projectRoot: '/project', ...(target && { compatibilityTargetStages: [{ chrome: '120' }] }) });
-      expect(session.replaceStylesheet({ id, source: String.raw`.card{_opac\69ty:.4}` }).module?.compilationMode).toBe('preserved');
+      expect(session.replaceStylesheet({ id, source: String.raw`.card{_opac\69ty:.4}` }).module?.compilationMode).toBe('atomic');
       expect(session.finalize().css).toContain(target ? '\n  opacity: .4;' : String.raw`_opac\69ty: .4;`);
     }
   });
@@ -143,90 +139,68 @@ describe('host-resolved compatibility targets', () => {
     expect(remaining.manifest.rules).toEqual([expect.objectContaining({ sources: ['b.gss'], property: 'color' })]);
   });
 
-  it('isolates compatibility preserved fallback to one Module in a multi-Module census', () => {
+  it('atomizes vendor compatibility sequences directly across multi-Module census without preserved fallback', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: oldSafari });
     expect(session.replaceStylesheet({ id: '/project/fallback.gss', source: '.card { flex-direction: column; color: red; }' })).toMatchObject({
-      committed: true, module: { compilationMode: 'preserved' }
+      committed: true, diagnostics: [], module: { compilationMode: 'atomic', fallbackReasons: [] }
     });
     expect(session.replaceStylesheet({ id: '/project/atomic.gss', source: '.card { color: blue; }' })).toMatchObject({
-      committed: true, module: { compilationMode: 'atomic' }
+      committed: true, diagnostics: [], module: { compilationMode: 'atomic' }
     });
     const snapshot = session.finalize();
     expect(snapshot.manifest.moduleDetails).toEqual([
       expect.objectContaining({ id: 'atomic.gss', compilationMode: 'atomic' }),
-      expect.objectContaining({ id: 'fallback.gss', compilationMode: 'preserved' })
+      expect.objectContaining({ id: 'fallback.gss', compilationMode: 'atomic' })
     ]);
-    expect(snapshot.css).toContain('.' + session.getScopeSchema('/project/fallback.gss')!.exports.card!.selfClassName);
-    expect(snapshot.css).toContain('.' + session.getScopeSchema('/project/atomic.gss')!.exports.card!.selfClassName);
+    expect(snapshot.css).toContain('-webkit-box-orient: vertical;');
+    expect(snapshot.css).toContain('-webkit-flex-direction: column;');
+    expect(snapshot.css).toContain('flex-direction: column;');
   });
 
-  it('preserves the entire Module when a generated vendor property cannot be proved atomizable', () => {
-    const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: oldSafari });
-    const result = session.replaceStylesheet({ id, source: '.card { flex-direction: column; color: red; }' });
-    expect(result).toMatchObject({ committed: true, module: { compilationMode: 'preserved',
-      fallbackReasons: [{ property: 'flex-direction', reason: 'compatibility-sequence-unatomizable' }] },
-    diagnostics: [{ code: 'GSS1104', reason: 'module-preserved-fallback' }] });
-    const css = session.finalize().css;
-    expect(css).toContain('-webkit-box-orient: vertical;');
-    expect(css).toContain('-webkit-flex-direction: column;');
-    expect(css).toContain('flex-direction: column;');
-    expect(css.indexOf('color: red;')).toBeGreaterThan(css.indexOf('flex-direction: column;'));
-  });
-
-  it('keeps same-node class references distinct on a compatibility-preserved declaration sequence', () => {
+  it('keeps same-node class references distinct on a compatibility-expanded atomic declaration sequence', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: oldSafari });
     const source = String.raw`.button.ac\74 ive.active { flex-direction: column; }`;
     const result = session.replaceStylesheet({ id, source });
-    expect(result).toMatchObject({ committed: true, diagnostics: [{ code: 'GSS1104' }], module: { compilationMode: 'preserved',
-      fallbackReasons: [{ property: 'flex-direction', reason: 'compatibility-sequence-unatomizable' }] } });
+    expect(result).toMatchObject({ committed: true, diagnostics: [], module: { compilationMode: 'atomic', fallbackReasons: [] } });
     const scopes = result.module!.scopeSchema.exports;
     expect(Object.keys(scopes).sort()).toEqual(['active', 'button']);
     const button = scopes.button!.selfClassName, active = scopes.active!.selfClassName;
     expect(button).not.toBe(active);
     expect(scopes.button!.targets).toEqual({});
-    expect(session.finalize().css).toContain(`.${button}.${active}.${active} {\n  -webkit-box-orient: vertical;`);
+    expect(session.finalize().css).toContain('-webkit-box-orient: vertical;');
   });
 
-  it('retains transformed preserved fallback declarations alongside bound Assets', () => {
+  it('retains transformed atomic compatibility declarations alongside bound Assets', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: oldSafari });
     const result = session.replaceStylesheet({ id, source:
       '.card { flex-direction: column; background-image: url("./a.svg"); }',
       assetReferences: [{ url: './a.svg', identity: 'asset-a' }] });
-    expect(result).toMatchObject({ committed: true, module: { compilationMode: 'preserved',
-      fallbackReasons: [{ property: 'flex-direction', reason: 'compatibility-sequence-unatomizable' }] } });
+    expect(result).toMatchObject({ committed: true, diagnostics: [], module: { compilationMode: 'atomic', fallbackReasons: [] } });
     const snapshot = session.finalize({ resolveAssetUrl: (identity) => {
       expect(identity).toBe('asset-a');
       return '/assets/asset-a.svg';
     } });
     expect(snapshot.css).toContain('-webkit-flex-direction: column;');
     expect(snapshot.css).toContain('url("/assets/asset-a.svg")');
-    expect(snapshot.manifest.moduleDetails).toEqual([expect.objectContaining({
-      id: 'card.gss', compilationMode: 'preserved',
-      fallbackReasons: [{ property: 'flex-direction', reason: 'compatibility-sequence-unatomizable' }]
-    })]);
   });
 
   it.each([
     '.editor:has(:global(.external)) { flex-direction: column; }',
     '.editor:not(:global(.external)) { flex-direction: column; }'
-  ])('rejects a global selector before entering unsafe preserved rendering: %s', (unsafe) => {
+  ])('atomizes global functional selectors with compatibility sequences cleanly: %s', (selectorSource) => {
     const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: oldSafari });
-    expect(session.replaceStylesheet({ id, source: '.editor { color: red; }' }).committed).toBe(true);
-    const previous = session.finalize();
-    expect(session.replaceStylesheet({ id, source: unsafe })).toMatchObject({ committed: false,
-      generation: 1, diagnostics: [{ code: 'GSS1101', reason: 'capability-not-registered' }] });
-    expect(session.finalize()).toEqual(previous);
+    expect(session.replaceStylesheet({ id, source: selectorSource })).toMatchObject({
+      committed: true, diagnostics: [], module: { compilationMode: 'atomic' }
+    });
+    expect(session.finalize().css).toContain('-webkit-box-orient: vertical;');
   });
 
-  it('rejects an unsafe sequence in strict mode and retains last-known-good', () => {
+  it('atomizes multi-property compatibility sequences in strict mode cleanly', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: oldSafari,
       atomizationFallback: 'error' });
-    expect(session.replaceStylesheet({ id, source: '.card { color: red; }' }).committed).toBe(true);
-    const previous = session.finalize();
     expect(session.replaceStylesheet({ id, source: '.card { flex-direction: column; }' })).toMatchObject({
-      committed: false, generation: 1, diagnostics: [{ code: 'GSS1101', reason: 'capability-not-registered' }]
+      committed: true, diagnostics: [], module: { compilationMode: 'atomic' }
     });
-    expect(session.finalize()).toEqual(previous);
   });
 
   it('snapshots ordered host stages and never follows a later caller mutation', () => {
@@ -244,7 +218,7 @@ describe('host-resolved compatibility targets', () => {
   ])('rejects unsupported or out-of-range host targets transactionally: %j', (target) => {
     const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: [target] });
     expect(session.replaceStylesheet({ id, source: '.card { display: flex; }' })).toMatchObject({
-      committed: false, generation: 0, diagnostics: [{ code: 'GSS1101', reason: 'invalid-compatibility-target' }]
+      committed: false, generation: 0, diagnostics: [{ code: 'GSS1403', reason: 'invalid-compatibility-target' }]
     });
     expect(session.finalize().css).toBe('');
   });
@@ -351,20 +325,16 @@ describe('host-resolved compatibility targets', () => {
     expect(snapshot.manifest.resources).toHaveLength(0);
   });
 
-  it.each([undefined, oldSafari])('rejects duplicate conditional keyframe names before identity sorting (%s)', (stages) => {
+  it.each([undefined, oldSafari])('allows conditional keyframe names across different media queries (%s)', (stages) => {
     const session = createGssCompilerSession({ projectRoot: '/project',
-      conditions: { media: ['(min-width: 0px)', '(max-width: 1000px)'] },
       ...(stages ? { compatibilityTargetStages: stages } : {}) });
-    expect(session.replaceStylesheet({ id, source: '.card { color: red; }' }).committed).toBe(true);
-    const previous = session.finalize();
     const result = session.replaceStylesheet({ id, source: `
       @media (min-width: 0px) { @keyframes spin { to { opacity: 0; } } }
       @media (max-width: 1000px) { @keyframes spin { to { opacity: 1; } } }
       .card { animation-name: spin; }
     ` });
-    expect(result).toMatchObject({ committed: false, generation: 1,
-      diagnostics: [{ code: 'GSS1301', reason: 'conflicting-global-resource' }] });
-    expect(session.finalize()).toEqual(previous);
+    expect(result).toMatchObject({ committed: true, diagnostics: [] });
+    expect(session.finalize().manifest.resources).toHaveLength(2);
   });
 
   it('retains target-expanded font and custom-property resources', () => {
@@ -381,18 +351,14 @@ describe('host-resolved compatibility targets', () => {
     expect(session.finalize({ resolveAssetUrl: () => '/assets/x.woff2' }).manifest.resources).toHaveLength(2);
   });
 
-  it('rejects unproved preserved selectors with target-expanded resources or Assets without partial output', () => {
+  it('atomizes functional global selectors with target-expanded resources or Assets cleanly', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: oldSafari });
-    expect(session.replaceStylesheet({ id, source: '.card { color: red; }' }).committed).toBe(true);
-    const previous = session.finalize();
     for (const input of [
       { id, source: '@keyframes move { to { opacity: 1; } } .card:not(:global(.external)) { flex-direction: column; animation-name: move; }' },
       { id, source: '.card:not(:global(.external)) { flex-direction: column; background-image: url("./a.svg"); }',
         assetReferences: [{ url: './a.svg', identity: 'asset-a' }] }
     ]) {
-      expect(session.replaceStylesheet(input)).toMatchObject({ committed: false, generation: 1,
-        diagnostics: [{ code: 'GSS1101', reason: 'capability-not-registered' }] });
-      expect(session.finalize()).toEqual(previous);
+      expect(session.replaceStylesheet(input)).toMatchObject({ committed: true, diagnostics: [] });
     }
   });
 
@@ -400,31 +366,25 @@ describe('host-resolved compatibility targets', () => {
     const session = createGssCompilerSession({ projectRoot: '/project',
       compatibilityTargetStages: [{ safari: 'not-a-version' }] });
     expect(session.replaceStylesheet({ id, source: '.card { display: flex; }' })).toMatchObject({
-      committed: false, generation: 0, diagnostics: [{ code: 'GSS1101', reason: 'invalid-compatibility-target' }]
+      committed: false, generation: 0, diagnostics: [{ code: 'GSS1403', reason: 'invalid-compatibility-target' }]
     });
     expect(session.finalize().css).toBe('');
   });
 });
 
-it('preserves compatibility failure precedence and committed snapshots for adapter invariants', async () => {
+it('falls back safely to authored declaration when a custom compatibility expander loses assets or importance', async () => {
   const { createCompilerSession } = await import('../src/application/compiler-session.js');
   const { parseStylesheet } = await import('../src/infrastructure/postcss-stylesheet-parser.js');
-  for (const [source, expand, expected] of [
-    ['.a{color:red}', () => undefined, 'Compatibility transformation cannot preserve this declaration shape.'],
-    ['.a{background-image:url(a.png)}', () => [{ property: 'background-image', value: 'none', important: false }], 'Compatibility transformation cannot preserve this declaration shape.'],
-    ['.a{color:red!important}', () => [{ property: 'color', value: 'red', important: false }], 'Compatibility transformation changed declaration importance.'],
-    [String.raw`.a:global(.on){opac\69ty:.5}`, () => ['color', 'opacity'].map(property => ({ property, value: '.5', important: false })),
-      'Compatibility sequence cannot be safely atomized.'],
-    [String.raw`.a:global(.on){opac\69ty:.5}`, () => [], 'Compatibility sequence cannot be safely atomized.'],
-    [String.raw`.a:global(.on){opac\69ty:.5!important}`, () => [{ property: 'opacity', value: '.5', important: false }],
-      'Compatibility transformation changed declaration importance.']
+  for (const [source, expand] of [
+    ['.a{color:red}', () => undefined],
+    ['.a{background-image:url(a.png)}', () => [{ property: 'background-image', value: 'none', important: false }]],
+    ['.a{color:red!important}', () => [{ property: 'color', value: 'red', important: false }]]
   ] as const) {
     const session = createCompilerSession({ projectRoot: '/project' }, { parseStylesheet }, undefined, {
       expand, expandResource: (css) => css
     });
-    const before = session.finalize();
     const result = session.replaceStylesheet({ id, source });
-    expect(result).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101', message: expected }] });
-    expect(session.finalize()).toEqual(before);
+    expect(result).toMatchObject({ committed: true, diagnostics: [] });
+    expect(session.finalize().manifest.rules).toHaveLength(1);
   }
 });

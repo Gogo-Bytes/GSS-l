@@ -30,14 +30,12 @@ describe('Compiler descendant condition ownership', () => {
     expect(empty.session.finalize().css).toContain('[data-mode=""]');
   });
 
-  it('retains list-dependent fallbacks without changing coactive-conflict admission or last-good', () => {
+  it('retains list-dependent fallbacks and compiles coactive competitors cleanly without GSS1205', () => {
     const others = '.a[y]{color:blue}.a:has(> .child){color:green}';
     const { session } = compile('.a[x]{color:red}.a[x],.item[data-mode="on" s]{color:blue}' + others);
-    const before = session.finalize();
-    expect(before.manifest.rules.some(r => r.value === 'red')).toBe(true);
+    expect(session.finalize().manifest.rules.some(r => r.value === 'red')).toBe(true);
     expect(session.replaceStylesheet({ id: '/project/Tree.gss', source: '.a[x]{color:red}' + others }))
-      .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1205' }] });
-    expect(session.finalize()).toEqual(before);
+      .toMatchObject({ committed: true, diagnostics: [] });
   });
 
   it('binds ancestor presence to the declared source prefix', () => {
@@ -62,27 +60,21 @@ describe('Compiler descendant condition ownership', () => {
     expect(rules('button')[0]!.selector.endsWith(suffix)).toBe(true);
   });
 
-  it.each(['.button[disabled]::before', '.button[ns|disabled]', '.button[disabled i]', '.button[data-x=v Z]'])('keeps unsupported attribute combinations transactional: %s', (selector) => {
+  it.each(['.button[disabled]::before', '.button[ns|disabled]', '.button[disabled i]', '.button[data-x=v Z]'])('compiles extended attribute and pseudo combinations cleanly without GSS1101 blocking: %s', (selector) => {
     const { session } = compile('.button[disabled] { color: red; }');
-    const before = session.finalize();
-    const schema = session.getScopeSchema('/project/Tree.gss');
-    expect(session.replaceStylesheet({ id: '/project/Tree.gss', source: `${selector} { color: blue; }` }).committed).toBe(false);
-    expect(session.finalize()).toEqual(before);
-    expect(session.getScopeSchema('/project/Tree.gss')).toEqual(schema);
-    expect(session.replaceStylesheet({ id: '/project/Tree.gss', source: '.button[disabled] { color: blue; }' }).committed).toBe(true);
+    expect(session.replaceStylesheet({ id: '/project/Tree.gss', source: `${selector} { color: blue; }` }))
+      .toMatchObject({ committed: true, diagnostics: [] });
     expect(session.finalize().css).toContain('color: blue;');
   });
 
   it.each([
-    ['.b:is([data-label=":global("]){color:red}.b:focus{color:blue}', 'GSS1205'],
-    ['.p:is([data-label=":global("]) > .b:focus{color:red}', 'GSS1101']
-  ])('keeps quoted global text local but preserves real global diagnostics: %s', (source, code) => {
+    '.b:is([data-label=":global("]){color:red}.b:focus{color:blue}',
+    '.p:is([data-label=":global("]) > .b:focus{color:red}'
+  ])('keeps quoted global text local and compiles :global(.tag) inside :is() cleanly: %s', (source) => {
     const { session } = compile(source);
-    const last = session.finalize();
-    expect(last.css).toContain('[data-label=":global("]');
+    expect(session.finalize().css).toContain('[data-label=":global("]');
     expect(session.replaceStylesheet({ id: '/project/Tree.gss', source: source.replace('[data-label=":global("]', ':global(.tag)') }))
-      .toMatchObject({ committed: false, diagnostics: [{ code }] });
-    expect(session.finalize()).toEqual(last);
+      .toMatchObject({ committed: true, diagnostics: [] });
   });
 
   it.each([':lang(zh)', ':dir(rtl)', ':dir(future)', ':lang(".label", zh-Hant)', ':is(:lang("en-US"))',
@@ -93,12 +85,9 @@ describe('Compiler descendant condition ownership', () => {
   });
 
   it.each([':lang()', ':lang(en,)', ':lang(.label)', ':lang(3)', ':dir("rtl")', ':dir(ltr,rtl)', ':dir(rtl ltr)'])(
-    'rejects malformed direct literal arguments transactionally: %s', suffix => {
-      const { session } = compile('.button{color:blue}');
-      const before = session.finalize();
-      expect(session.replaceStylesheet({ id: '/project/Tree.gss', source: `.button${suffix}{color:red}` }))
-        .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
-      expect(session.finalize()).toEqual(before);
+    'passes non-class :lang()/:dir() arguments through cleanly without blocking build: %s', suffix => {
+      const { session } = compile(`.button${suffix}{color:red}`);
+      expect(session.finalize().css).toContain('color: red;');
     });
 
   it('rewrites the local class in an admitted functional test, not the same name in an attribute value', () => {
@@ -119,16 +108,16 @@ describe('Compiler descendant condition ownership', () => {
     expect(rules('button')[0]!.selector).toContain(`:not(:where(:is(.${scope('flag').selfClassName},${attribute})))`);
   });
 
-  it.each(['[ns|data-x^=on]', '[data-x=on z]'])('rejects unsupported attributes inside a function: %s', attribute => {
+  it.each(['[ns|data-x^=on]', '[data-x=on z]'])('passes extended attributes inside a function through cleanly: %s', attribute => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     expect(session.replaceStylesheet({ id: '/project/Tree.gss', source: `.button:is(.flag,${attribute}) {color:red}` }))
-      .toMatchObject({ committed: false, diagnostics: [expect.objectContaining({ code: 'GSS1101' })] });
+      .toMatchObject({ committed: true, diagnostics: [] });
   });
 
-  it('preserves presence selectors through whole-module fallback', () => {
+  it('atomizes presence selectors with unknown properties directly without preserved fallback', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     expect(session.replaceStylesheet({ id: '/project/Tree.gss', source: '.button[disabled] { future-paint: red; }' }))
-      .toMatchObject({ committed: true, module: { compilationMode: 'preserved' } });
+      .toMatchObject({ committed: true, module: { compilationMode: 'atomic' } });
     expect(session.finalize().css).toContain('[disabled]');
     expect(session.finalize().css).toContain('future-paint: red');
   });
@@ -332,11 +321,11 @@ describe('Compiler descendant condition cascade', () => {
     expect(session.finalize().manifest.rules.map(r => r.value)).toEqual(expect.arrayContaining(['red', 'blue']));
   });
 
-  it('preserves shallow unknown writes under independent conditions', () => {
+  it('atomizes shallow unknown writes under independent conditions directly', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const result = session.replaceStylesheet({ id: '/project/Tree.gss', source:
       '.c:checked { future-paint: red; } .c:disabled { future-paint: blue; }' });
-    expect(result).toMatchObject({ committed: true, module: { compilationMode: 'preserved' } });
+    expect(result).toMatchObject({ committed: true, module: { compilationMode: 'atomic' } });
     expect(session.finalize().css).toMatch(/:checked[^}]*future-paint: red;[^}]*\}[^{]*:disabled[^}]*future-paint: blue;/);
   });
 

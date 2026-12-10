@@ -46,7 +46,6 @@ export const compatibilityFixtures: readonly (ReferenceFixture & {
   config: { compatibilityTargetStages: [{ safari: '6.0' }], atomizationFallback: 'preserve-module',
     layers: ['base'], conditions: { media: ['(min-width: 400px)'] } },
   conditionProbes: { media: ['(min-width: 400px)'] },
-  preservedModuleIds: ['Fallback.gss'],
   modules: [
     { id: 'Fallback.gss', source: `@layer base {
       .card { display: flex; color: black; }

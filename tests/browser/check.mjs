@@ -33,7 +33,7 @@ const controls = [
   'externalTagAnchorNegativeControl', 'externalAttributeNegativeControl',
   'externalAttributeEscapeNegativeControl'
 ];
-const server = spawn('corepack', ['pnpm', '--filter', '@gss-l/testing', 'browser:reference'], {
+const server = spawn('pnpm', ['--filter', '@gss-l/testing', 'browser:reference'], {
   cwd: root, stdio: ['ignore', 'pipe', 'pipe']
 });
 let serverOutput = '';

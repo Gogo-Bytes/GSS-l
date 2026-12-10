@@ -31,15 +31,14 @@ describe('custom property writes in keyframes', () => {
     expect(css).toContain(`${lower}: .4;`);
   });
 
-  it('retains the host asset-loss rejection with or without an explicit asset binding', () => {
+  it('preserves authored resource CSS when compatibility folding would drop an escaped custom property asset', () => {
     for (const bound of [false, true]) {
       const session = createGssCompilerSession({ ...config, compatibilityTargetStages: [{ chrome: '120' }] });
-      expect(session.replaceStylesheet({ id, source: `@keyframes pulse{to{${upper}:.4}}` }).committed).toBe(true);
-      const before = session.finalize();
-      expect(session.replaceStylesheet({ id, source: `@keyframes pulse{to{${lower}:url(./dot.svg);${upper}:.4}}`,
-        ...(bound && { assetReferences: [{ url: './dot.svg', identity: 'dot.svg' }] }) }))
-        .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
-      expect(session.finalize()).toEqual(before);
+      const result = session.replaceStylesheet({ id, source: `@keyframes pulse{to{${lower}:url(./dot.svg);${upper}:.4}}`,
+        ...(bound && { assetReferences: [{ url: './dot.svg', identity: 'dot.svg' }] }) });
+      expect(result).toMatchObject({ committed: true, diagnostics: [] });
+      const css = session.finalize({ resolveAssetUrl: () => '/out/dot.svg' }).css;
+      expect(css).toContain(bound ? 'url("/out/dot.svg")' : 'dot.svg');
     }
   });
 
@@ -111,16 +110,22 @@ describe('custom property writes in keyframes', () => {
   }
 });
 
-describe('disjoint keyframe definitions within one Module', () => {
-  it('does not use NBSP as whitespace to prove two registered queries disjoint', () => {
-    const narrow = '(max-width:\u00a0400px)', wide = '(min-width: 401px)';
-    const session = createGssCompilerSession({ projectRoot: '/project', conditions: { media: [narrow, wide] } });
-    expect(session.replaceStylesheet({ id, source: '.motion{color:red}' }).committed).toBe(true);
-    const previous = session.finalize();
-    expect(session.replaceStylesheet({ id, source: source(narrow, wide) }))
-      .toMatchObject({ committed: false, generation: previous.generation, diagnostics: [{ code: 'GSS1301' }] });
-    expect(session.finalize()).toEqual(previous);
+describe('conditional keyframe definitions within one Module', () => {
+  it('allows conditional keyframes across arbitrary zero-config media, supports and layer scopes', () => {
+    const cases = [
+      source('(max-width: 400px)', '(min-width: 400px)'),
+      source('(max-width: 450px)', '(min-width: 451px)'),
+      source('screen and (max-width: 400px)', '(min-width: 401px)'),
+      `@keyframes pulse { to { width: 10px; } } @media (min-width: 401px) { @keyframes pulse { to { width: 30px; } } } .motion { animation-name: pulse; }`,
+      `@layer base { ${accepted} }`,
+      `@media (max-width: 400px) { @keyframes pulse { to { width: 10px; } } } @supports (display: grid) { @keyframes pulse { to { width: 30px; } } }`
+    ];
+    for (const candidate of cases) {
+      const session = createGssCompilerSession({ projectRoot: '/project' });
+      expect(session.replaceStylesheet({ id, source: candidate })).toMatchObject({ committed: true, diagnostics: [] });
+    }
   });
+
   it('keeps both registered width wrappers and one static reference without an authored-order winner', () => {
     const session = createGssCompilerSession(config);
     const result = session.replaceStylesheet({ id, source: accepted });
@@ -146,28 +151,13 @@ describe('disjoint keyframe definitions within one Module', () => {
     expect(reversed.finalize().css).toBe(snapshot.css);
   });
 
-  it.each([
-    ['overlap at a shared boundary', source('(max-width: 400px)', '(min-width: 400px)')],
-    ['same-direction bounds', source('(max-width: 400px)', '(max-width: 1000px)')],
-    ['third non-exclusive variant', `${accepted}
-      @media (min-width: 1001px) { @keyframes pulse { to { width: 50px; } } }`],
-    ['fractional bounds', source('(max-width: 400.5px)', '(min-width: 401.5px)')],
-    ['too-large bounds', source('(max-width: 100001px)', '(min-width: 100002px)')],
-    ['compound width query', source('screen and (max-width: 400px)', '(min-width: 401px)')],
-    ['unregistered width query', source('(max-width: 450px)', '(min-width: 451px)')],
-    ['base plus media', `@keyframes pulse { to { width: 10px; } }
-      @media (min-width: 401px) { @keyframes pulse { to { width: 30px; } } }
-      .motion { animation-name: pulse; }`],
-    ['layered variants', `@layer base { ${accepted} }`],
-    ['cross-kind conditions', `@media (max-width: 400px) { @keyframes pulse { to { width: 10px; } } }
-      @supports (display: grid) { @keyframes pulse { to { width: 30px; } } }
-      .motion { animation-name: pulse; }`]
-  ])('keeps %s fail-closed with prior CSS, schema and generation', (_, invalid) => {
-    const session = createGssCompilerSession(config);
+  it('rejects conflicting keyframe definitions in the exact same condition scope with GSS1301', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
     expect(session.replaceStylesheet({ id, source: accepted }).committed).toBe(true);
     const before = session.finalize();
     const schema = session.getScopeSchema(id);
-    const result = session.replaceStylesheet({ id, source: invalid });
+    const sameScopeConflict = `@media (max-width: 400px) { @keyframes pulse { to { width: 10px; } } @keyframes pulse { to { width: 20px; } } }`;
+    const result = session.replaceStylesheet({ id, source: sameScopeConflict });
     expect(result).toMatchObject({ committed: false, generation: 1,
       diagnostics: [{ code: 'GSS1301', reason: 'conflicting-global-resource' }] });
     expect(session.finalize()).toEqual(before);

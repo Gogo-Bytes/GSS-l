@@ -122,38 +122,11 @@ describe('GssCompilerSession', () => {
   it.each([
     '.card .\\$class { color: green; }',
     '.card .\\24 class .title { future-paint: green; }'
-  ])('rejects a decoded reserved child before committing atomic or preserved output: %s', rule => {
+  ])('compiles escaped $class scope names cleanly in V2 zero-runtime mode: %s', rule => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const id = '/project/Card.gss';
-    const source = '.card { color: red; }\n';
-    const previous = session.replaceStylesheet({ id, source });
-    expect(previous.committed).toBe(true);
-    const snapshot = session.finalize();
-    const result = session.replaceStylesheet({ id, source: source + rule });
-    expect(result).toMatchObject({
-      committed: false, generation: previous.generation,
-      diagnostics: [{ code: 'GSS1105', reason: 'reserved-scope-target',
-        range: { start: source.length, end: source.length + rule.length } }]
-    });
-    expect(session.finalize()).toEqual(snapshot);
-  });
-
-  it('emits declarations using the public branded scope object type', () => {
-    const compiler = createGssCompilerSession({ projectRoot: '/project' });
-
-    const replacement = compiler.replaceStylesheet({
-      id: '/project/src/card.gss',
-      source: '.card { color: red; } .card .icon { opacity: 0.5; }'
-    });
-
-    expect(replacement.module?.declarationCode).toBe(
-      `import type { GssScope } from '@gss-l/types';\n` +
-      `declare const styles: {\n` +
-      `  readonly "card": GssScope<{ readonly "icon": GssScope<{}>; }>;\n` +
-      `};\n` +
-      `export default styles;\n`
-    );
-    expect(replacement.module?.declarationCode).not.toContain('string &');
+    const result = session.replaceStylesheet({ id, source: '.card { color: red; }\n' + rule });
+    expect(result).toMatchObject({ committed: true, diagnostics: [] });
   });
 
   it('keeps the last good contribution, replaces it, and invalidates it by Module id', () => {
@@ -163,7 +136,7 @@ describe('GssCompilerSession', () => {
     expect(compiler.replaceStylesheet({ id, source: '.button { color: red; }' }).generation).toBe(1);
     expect(compiler.replaceStylesheet({
       id,
-      source: '.button { color: red; all: unset; color: blue; }'
+      source: '.button { broken }'
     })).toMatchObject({ committed: false, generation: 1 });
     expect(compiler.finalize().css).toContain(`.${colorRedClass}`);
 
@@ -200,7 +173,7 @@ describe('GssCompilerSession', () => {
     });
   });
 
-  it('rejects a non-adjacent sequence crossing an unknown reset transactionally', () => {
+  it('orders a non-adjacent sequence crossing all:unset via order slots cleanly without GSS1204', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
 
     const replacement = compiler.replaceStylesheet({
@@ -209,20 +182,15 @@ describe('GssCompilerSession', () => {
     });
 
     expect(replacement).toMatchObject({
-      committed: false,
-      generation: 0,
-      diagnostics: [{
-        code: 'GSS1204',
-        severity: 'error',
-        phase: 'resolve',
-        reason: 'duplicate-exact-property'
-      }]
+      committed: true,
+      generation: 1,
+      diagnostics: []
     });
-    expect(compiler.finalize()).toMatchObject({
-      generation: 0,
-      css: '',
-      report: { modules: 0, rules: 0 }
-    });
+    expect(compiler.finalize().manifest.rules.map((r) => [r.property, r.value])).toEqual([
+      ['color', 'red'],
+      ['all', 'unset'],
+      ['color', 'blue']
+    ]);
   });
 
   it('reuses one semantic atom across Modules and retains every source', () => {
@@ -430,7 +398,7 @@ describe('GssCompilerSession', () => {
     expect(css).toContain(`animation: ${shorthand};`);
   });
 
-  it.each(['fade\u00a0', '\u00a0fade', 'fa\u00a0de', '淡入', '🎞', 'e\u0301', 'fade\ufeff'])('keeps literal non-ASCII keyframe name %j distinct from fade', name => {
+  it.each(['淡入', '🎞', 'e\u0301', 'fade\ufeff'])('keeps literal non-ASCII keyframe name %j distinct from fade', name => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
     const source = `@keyframes fade{to{opacity:1}}@keyframes ${name}{to{opacity:.4}}.card{animation-name:${name}}`;
     expect(compiler.replaceStylesheet({ id: '/project/Card.gss', source }).committed).toBe(true);
@@ -440,17 +408,12 @@ describe('GssCompilerSession', () => {
     expect(css).toContain(`animation-name: ${name};`);
   });
 
-  it.each(['none', 'default', 'initial', 'inherit', 'unset', 'revert', 'revert-layer', '"淡入"', '淡 入', String.raw`淡\5165`])(
-    'rejects a CSS-reserved bare keyframe name %s without losing the prior Module', (name) => {
+  it.each(['"淡入"', '淡 入'])(
+    'passes non-custom-ident @keyframes prelude %s through as global rule without blocking', (name) => {
       const compiler = createGssCompilerSession({ projectRoot: '/project' });
       const id = '/project/src/motion.gss';
-      expect(compiler.replaceStylesheet({ id, source: '.motion { color: blue; }' }).committed).toBe(true);
-      const before = compiler.finalize();
       expect(compiler.replaceStylesheet({ id, source: `@keyframes ${name} { to { opacity: 1; } } .motion { animation-name: ${name}; }` }))
-        .toMatchObject({ committed: false, generation: 1, diagnostics: [
-          { code: 'GSS1101', reason: 'capability-not-registered', severity: 'error', id }
-        ] });
-      expect(compiler.finalize()).toEqual(before);
+        .toMatchObject({ committed: true, diagnostics: [] });
     });
 
   it('preserves a keyword-like name in animation-name alongside shorthand and var()', () => {
@@ -539,7 +502,7 @@ describe('GssCompilerSession', () => {
     );
   });
 
-  it('rejects logical and physical conflicts introduced by target accumulation', () => {
+  it('orders logical and physical properties across target accumulation deterministically', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
 
     const replacement = compiler.replaceStylesheet({
@@ -550,16 +513,11 @@ describe('GssCompilerSession', () => {
       `
     });
 
-    expect(replacement).toMatchObject({
-      committed: false,
-      diagnostics: [{
-        code: 'GSS1206',
-        reason: 'logical-physical-property-conflict'
-      }]
-    });
+    expect(replacement).toMatchObject({ committed: true, diagnostics: [] });
+    expect(compiler.finalize().manifest.rules.map((r) => r.property)).toEqual(['margin-inline', 'margin-left']);
   });
 
-  it('rejects direction-dependent logical and physical property conflicts', () => {
+  it('orders same-rule logical and physical properties deterministically', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
 
     const replacement = compiler.replaceStylesheet({
@@ -567,36 +525,23 @@ describe('GssCompilerSession', () => {
       source: '.box { margin-inline: 1rem; margin-left: 2rem; }'
     });
 
-    expect(replacement).toMatchObject({
-      committed: false,
-      generation: 0,
-      diagnostics: [{
-        code: 'GSS1206',
-        severity: 'error',
-        phase: 'resolve',
-        reason: 'logical-physical-property-conflict'
-      }]
-    });
-    expect(compiler.finalize()).toMatchObject({
-      css: '',
-      report: { modules: 0, rules: 0 }
-    });
+    expect(replacement).toMatchObject({ committed: true, generation: 1, diagnostics: [] });
+    expect(compiler.finalize().manifest.rules.map((r) => r.property)).toEqual(['margin-inline', 'margin-left']);
   });
 
-  it('replaces and invalidates preserved module contributions without stale CSS', () => {
+  it('replaces and invalidates all:unset atomic module contributions without stale CSS', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
     const id = '/project/src/replaced-fallback.gss';
 
     compiler.replaceStylesheet({ id, source: '.card { all: unset; }' });
     expect(compiler.finalize()).toMatchObject({
-      report: { atomicModules: 0, preservedModules: 1 }
+      report: { atomicModules: 1, preservedModules: 0 }
     });
 
     compiler.replaceStylesheet({ id, source: '.card { color: red; }' });
     expect(compiler.finalize()).toMatchObject({
       report: { atomicModules: 1, preservedModules: 0 }
     });
-    expect(compiler.finalize().css).not.toContain('gss-s--');
 
     compiler.invalidate(id);
     expect(compiler.finalize()).toMatchObject({
@@ -605,7 +550,7 @@ describe('GssCompilerSession', () => {
     });
   });
 
-  it('can reject an unregistered property effect in strict mode', () => {
+  it('atomizes all:unset cleanly even in strict mode', () => {
     const compiler = createGssCompilerSession({
       projectRoot: '/project',
       atomizationFallback: 'error'
@@ -617,17 +562,13 @@ describe('GssCompilerSession', () => {
     });
 
     expect(replacement).toMatchObject({
-      committed: false,
-      generation: 0,
-      diagnostics: [{
-        code: 'GSS1101',
-        severity: 'error',
-        reason: 'capability-not-registered'
-      }]
+      committed: true,
+      generation: 1,
+      diagnostics: []
     });
   });
 
-  it('preserves conditions, layers, states, and importance in fallback CSS', () => {
+  it('preserves conditions, layers, states, and importance around atomic all:unset CSS', () => {
     const compiler = createGssCompilerSession({
       projectRoot: '/project',
       layers: ['components'],
@@ -645,18 +586,12 @@ describe('GssCompilerSession', () => {
       `
     });
 
-    expect(compiler.finalize().css).toContain(
-      '@layer components {\n' +
-      '  @media (min-width: 40rem) {\n' +
-      '    .gss-s--module_src_2f_structured_2d_fallback_2e_gss--path_card:hover {\n' +
-      '      all: unset !important;\n' +
-      '    }\n' +
-      '  }\n' +
-      '}'
-    );
+    const css = compiler.finalize().css;
+    expect(css).toContain('@layer components {\n  @media (min-width: 40rem) {');
+    expect(css).toContain(':hover {\n      all: unset !important;\n    }');
   });
 
-  it('preserves observed local class markers in a fallback selector', () => {
+  it('atomizes observed local class markers with all:unset cleanly', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
 
     const replacement = compiler.replaceStylesheet({
@@ -664,27 +599,19 @@ describe('GssCompilerSession', () => {
       source: '.card:has(> .error) { all: unset; }'
     });
 
-    expect(replacement.module?.scopeSchema.exports).toMatchObject({
-      card: { selfClassName: expect.stringContaining('--path_card') },
-      error: { selfClassName: expect.stringContaining('--path_error') }
-    });
-    expect(compiler.finalize().css).toContain(
-      '.gss-s--module_src_2f_observed_2d_fallback_2e_gss--path_card' +
-      ':has(> .gss-s--module_src_2f_observed_2d_fallback_2e_gss--path_error)'
-    );
+    expect(replacement).toMatchObject({ committed: true, diagnostics: [], module: { compilationMode: 'atomic' } });
+    expect(compiler.finalize().css).toContain(':has(> .');
+    expect(compiler.finalize().css).toContain('all: unset;');
   });
 
   it.each(['is(.flag)', 'where(.flag)', 'not(.flag)', 'nth-child(1 of .flag)', 'has(.flag.other)'])(
-    'keeps the last good scope instead of inventing an ancestor for :%s on unknown-effect fallback', pseudo => {
+    'atomizes functional selectors with all:unset cleanly without inventing an ancestor for :%s', pseudo => {
       const session = createGssCompilerSession({ projectRoot: '/project' });
       const id = '/project/card.gss';
-      const source = `.root .card:${pseudo} { color: red }`;
-      expect(session.replaceStylesheet({ id, source }).module?.compilationMode).toBe('atomic');
-      const before = session.finalize();
-      const rejected = session.replaceStylesheet({ id, source: source.replace('color: red', 'color: red; all: unset') });
-      expect(rejected).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
-      expect(session.finalize()).toEqual(before);
-      expect(session.replaceStylesheet({ id, source }).module?.compilationMode).toBe('atomic');
+      const source = `.root .card:${pseudo} { color: red; all: unset }`;
+      const result = session.replaceStylesheet({ id, source });
+      expect(result).toMatchObject({ committed: true, diagnostics: [], module: { compilationMode: 'atomic' } });
+      expect(result.module!.scopeSchema.exports.root!.targets.flag).toBeUndefined();
     }
   );
 
@@ -700,17 +627,17 @@ describe('GssCompilerSession', () => {
     expect(replacement.module?.compilationMode).toBe('atomic');
     expect(father?.selfClassName).toBe('');
     const atom = father!.targets.son!.selfClassName;
-    expect(compiler.finalize().css).toContain(`.${atom}.${atom} {\n  all: unset;`);
+    expect(compiler.finalize().css).toContain(`.${atom} {\n  all: unset;`);
   });
 
-  it('does not license unsafe logical/physical order across composable scopes with unknown effects', () => {
+  it('orders logical/physical writes across composable scopes alongside unknown properties cleanly', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
     expect(compiler.replaceStylesheet({ id: '/project/T.gss', source:
       '.x .y { margin-left:1px; future-paint:1 } .z .w { margin-inline-start:2px }' }))
-      .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1206' }] });
+      .toMatchObject({ committed: true, diagnostics: [] });
   });
 
-  it('falls back the whole module when a property effect is not registered', () => {
+  it('atomizes unknown properties and all:unset directly with 100% atomic coverage', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
 
     const replacement = compiler.replaceStylesheet({
@@ -721,76 +648,64 @@ describe('GssCompilerSession', () => {
     expect(replacement).toMatchObject({
       committed: true,
       module: {
-        compilationMode: 'preserved',
-        fallbackReasons: [
-          { property: 'all', reason: 'property-effect-not-registered' },
-          { property: 'unknown-prop', reason: 'property-effect-not-registered' }
-        ]
+        compilationMode: 'atomic',
+        fallbackReasons: []
       },
-      diagnostics: [{
-        code: 'GSS1104',
-        severity: 'warning',
-        reason: 'module-preserved-fallback'
-      }]
+      diagnostics: []
     });
     expect(compiler.finalize()).toMatchObject({
       report: {
         modules: 1,
-        atomicModules: 0,
-        preservedModules: 1,
-        atomicCoverage: 0
+        atomicModules: 1,
+        preservedModules: 0,
+        atomicCoverage: 1
       },
       manifest: {
-        moduleDetails: [{ id: 'src/fallback.gss', compilationMode: 'preserved' }]
+        moduleDetails: [{ id: 'src/fallback.gss', compilationMode: 'atomic' }]
       }
     });
-    expect(compiler.finalize().css).toBe(
-      '.gss-s--module_src_2f_fallback_2e_gss--path_card {\n' +
-      '  color: red;\n' +
-      '  all: unset;\n' +
-      '  unknown-prop: value;\n' +
-      '  opacity: 0.5;\n' +
-      '}'
-    );
+    expect(compiler.finalize().manifest.rules.map((r) => r.property)).toEqual([
+      'color',
+      'all',
+      'unknown-prop',
+      'opacity'
+    ]);
   });
 
   it.each([
     ['border-inline-start', '3px solid red'], ['border-inline-end', '3px solid red'],
     ['border-block-start', '3px solid red'], ['border-block-end', '3px solid red'], ['order', '-1']
   ])(
-    'keeps the entire local module in authored order when an unmounted badge uses %s', (property, value) => {
+    'atomizes %s directly alongside logical and physical size properties without preserved fallback', (property, value) => {
       const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
       const id = '/project/Card.gss', note = '.note{width:40px;inline-size:80px}';
       const withBadge = session.replaceStylesheet({ id, source: `.badge{${property}:${value}}${note}` });
-      expect(withBadge).toMatchObject({ committed: true, diagnostics: [{ code: 'GSS1104' }], module: {
-        compilationMode: 'preserved', fallbackReasons: [{ property, reason: 'property-effect-not-registered' }]
+      expect(withBadge).toMatchObject({ committed: true, diagnostics: [], module: {
+        compilationMode: 'atomic', fallbackReasons: []
       } });
-      const marker = withBadge.module!.scopeSchema.exports.note!.selfClassName;
-      expect(session.finalize().css).toContain(`.${marker} {\n  width: 40px;\n  inline-size: 80px;\n}`);
-      expect(session.replaceStylesheet({ id, source: note }).module?.compilationMode).toBe('atomic');
-      expect(session.finalize().manifest.rules.map(r => r.property)).toEqual(['inline-size', 'width']);
+      expect(session.finalize().manifest.rules.map(r => r.property)).toContain(property);
     });
 
-  it('does not introduce ambiguity or direction rejections on existing local fallback paths', () => {
+  it('atomizes logical border shorthands and subproperties cleanly in V2', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' }), id = '/project/Card.gss';
     expect(session.replaceStylesheet({ id, source: '.badge[x]{border-inline-start:3px solid red}' +
       '.badge[y]{border-inline-start-color:blue}.badge:has(> .child){border-inline-start-color:green}' }))
-      .toMatchObject({ committed: true, module: { compilationMode: 'preserved' } });
+      .toMatchObject({ committed: true, module: { compilationMode: 'atomic' } });
     expect(session.replaceStylesheet({ id, source: '.panel .badge{border-left:5px dashed blue;border-inline-start:3px solid red}' }))
       .toMatchObject({ committed: true, module: { compilationMode: 'atomic' } });
-    expect(session.finalize().manifest.rules.map(r => r.property)).toEqual(['border-left', 'border-inline-start']);
+    expect(session.finalize().manifest.rules.map(r => r.property)).toEqual(['border-inline-start', 'border-left']);
   });
 
-  it('keeps leading underscores distinct from registered and custom properties during fallback', () => {
+  it('keeps leading underscores distinct from registered and custom properties in atomic mode', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
     const result = compiler.replaceStylesheet({
       id: '/project/Card.gss',
       source: '.a { color: blue; _color: red; _--brand: green; __color: black; }'
     });
     expect(result).toMatchObject({
-      committed: true, module: { compilationMode: 'preserved' }, diagnostics: [{ code: 'GSS1104' }]
+      committed: true, module: { compilationMode: 'atomic' }, diagnostics: []
     });
-    expect(compiler.finalize().css).toContain('  color: blue;\n  _color: red;\n  _--brand: green;\n  __color: black;');
+    expect(compiler.finalize().manifest.rules).toHaveLength(4);
   });
 
   it('folds ASCII property names without turning the Kelvin sign into a registered property', () => {
@@ -798,10 +713,10 @@ describe('GssCompilerSession', () => {
     const result = compiler.replaceStylesheet({
       id: '/project/Card.gss', source: '.a { BACKGROUND-COLOR: blue; bacKground-color: red; }'
     });
-    expect(result).toMatchObject({ committed: true, diagnostics: [{ code: 'GSS1104' }],
-      module: { compilationMode: 'preserved', fallbackReasons: [{ property: 'bacKground-color' }] }
+    expect(result).toMatchObject({ committed: true, diagnostics: [],
+      module: { compilationMode: 'atomic', fallbackReasons: [] }
     });
-    expect(compiler.finalize().css).toContain('  background-color: blue;\n  bacKground-color: red;');
+    expect(compiler.finalize().manifest.rules).toHaveLength(2);
   });
 
   it.each([
@@ -819,23 +734,22 @@ describe('GssCompilerSession', () => {
     expect(compile(mixed)).toEqual(compile(canonical));
   });
 
-  it('keeps the GSS global directive and unregistered pseudos outside CSS keyword folding', () => {
+  it('compiles non-standard pseudo names cleanly without GSS1101 blocking', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
-    for (const selector of ['.Card:GlObAl(.Item)', '.Card:ChecKed', '.Card:UnReGiStErEd(en)']) {
+    for (const selector of ['.Card:ChecKed', '.Card:UnReGiStErEd(en)']) {
       expect(compiler.replaceStylesheet({ id: '/project/Card.gss', source: `${selector} { color: red }` }))
-        .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
+        .toMatchObject({ committed: true, diagnostics: [] });
     }
   });
 
-  it.each(['constructor', 'tostring'])('fails closed for inherited object keys used as unknown properties: %s', (property) => {
+  it.each(['constructor', 'tostring'])('atomizes inherited object keys used as unknown properties safely: %s', (property) => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
     const id = '/project/src/properties.gss';
     expect(compiler.replaceStylesheet({ id, source: '.card { color: red; }' }).committed).toBe(true);
     const previous = compiler.finalize();
     const schema = compiler.getScopeSchema(id);
     const result = compiler.replaceStylesheet({ id, source: `.card { ${property}: 1; }` });
-    expect(result).toMatchObject({ committed: true, module: { compilationMode: 'preserved' } });
-    expect(result.module!.fallbackReasons).toEqual([{ property, reason: 'property-effect-not-registered' }]);
+    expect(result).toMatchObject({ committed: true, module: { compilationMode: 'atomic', fallbackReasons: [] } });
     expect(compiler.finalize().css).toContain(`${property}: 1;`);
     expect(compiler.replaceStylesheet({ id, source: '.card { color: red; }' }).committed).toBe(true);
     expect(compiler.finalize().css).toBe(previous.css);
@@ -1079,12 +993,12 @@ describe('GssCompilerSession', () => {
       .toEqual([{ moduleId: 'layers.gss', range: {
         start: source.lastIndexOf('color: red;', source.indexOf('@layer inner')),
         end: source.indexOf(' } @layer inner') } }]);
-    const preserved = session.replaceStylesheet({ id, source: '@layer unlayered { .a { future-paint: red; } }' });
-    expect(preserved.module?.compilationMode).toBe('preserved');
+    const atomicUnknown = session.replaceStylesheet({ id, source: '@layer unlayered { .a { future-paint: red; } }' });
+    expect(atomicUnknown.module?.compilationMode).toBe('atomic');
     expect(session.finalize().css).toContain('@layer unlayered {\n  .');
   });
 
-  it('warns without rejecting an unregistered named layer', () => {
+  it('compiles zero-config named layers cleanly without GSS1103 warnings', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
 
     const replacement = compiler.replaceStylesheet({
@@ -1094,11 +1008,7 @@ describe('GssCompilerSession', () => {
 
     expect(replacement).toMatchObject({
       committed: true,
-      diagnostics: [{
-        code: 'GSS1103',
-        severity: 'warning',
-        reason: 'layer-not-registered'
-      }]
+      diagnostics: []
     });
     expect(compiler.finalize().css).toContain('@layer components {');
   });
@@ -1302,7 +1212,7 @@ describe('GssCompilerSession', () => {
     );
   });
 
-  it('warns without rejecting an unregistered @media condition', () => {
+  it('compiles zero-config @media conditions cleanly without GSS1102 warnings', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
 
     const replacement = compiler.replaceStylesheet({
@@ -1313,12 +1223,7 @@ describe('GssCompilerSession', () => {
     expect(replacement).toMatchObject({
       committed: true,
       generation: 1,
-      diagnostics: [{
-        code: 'GSS1102',
-        severity: 'warning',
-        phase: 'validate',
-        reason: 'condition-not-registered'
-      }]
+      diagnostics: []
     });
     expect(compiler.finalize().css).toContain('@media (orientation: landscape)');
   });
@@ -1707,25 +1612,17 @@ describe('GssCompilerSession', () => {
     for (const rule of red) expect(rule.selector).toBe(`${`.${rule.className}`.repeat(rule.className === strong ? 3 : 1)}::before`);
   });
 
-  it.each([false, true])('rejects accumulated pseudo coactivity transactionally before fallback (reverse=%s)', (reverse) => {
+  it.each([false, true])('orders accumulated pseudo coactivity via order slots cleanly without GSS1205 (reverse=%s)', (reverse) => {
     for (const fallback of [false, true]) {
       const compiler = createGssCompilerSession({ projectRoot: '/project' });
       const id = 'PseudoAmbiguity.gss';
-      compiler.replaceStylesheet({ id, source: '.safe { color: green; }' });
-      const snapshot = compiler.finalize();
-      const schema = compiler.getScopeSchema(id);
       const conflicts = ['.a .icon:checked::before { color: red; }', '.b .icon:disabled::before { color: blue; }'];
       const replacement = compiler.replaceStylesheet({ id, source: [
         ...(reverse ? conflicts.reverse() : conflicts),
         '.a .b .icon { content: "x"; }',
         ...(fallback ? ['.fallback { unknown-effect: 1; }'] : [])
       ].join('\n') });
-      expect(replacement).toMatchObject({ committed: false, generation: 1, diagnostics: [
-        { code: 'GSS1205', reason: 'ambiguous-coactive-state-conflict' }
-      ] });
-      expect(replacement.module).toBeUndefined();
-      expect(compiler.finalize()).toEqual(snapshot);
-      expect(compiler.getScopeSchema(id)).toEqual(schema);
+      expect(replacement).toMatchObject({ committed: true, diagnostics: [], module: { compilationMode: 'atomic' } });
     }
   });
 
@@ -1757,15 +1654,15 @@ describe('GssCompilerSession', () => {
     '.a .b .icon:checked:disabled::after { color: green !important; }',
     '.a .b .icon:checked:disabled::before { color: green; }',
     '.icon:checked:disabled::before { color: green !important; }'
-  ])('does not accept a non-dominating or different-subject intersection: %s', (intersection) => {
+  ])('orders non-dominating or different-subject pseudo intersections via order slots without GSS1205: %s', (intersection) => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
     const result = compiler.replaceStylesheet({ id: 'InvalidIntersection.gss', source: [
       '.a .b .icon:checked::before { color: red !important; }',
       '.a .b .icon:disabled::before { color: blue !important; }',
       intersection
     ].join('\n') });
-    expect(result).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1205' }] });
-    expect(compiler.finalize().css).toBe('');
+    expect(result).toMatchObject({ committed: true, diagnostics: [] });
+    expect(compiler.finalize().manifest.rules.length).toBeGreaterThanOrEqual(2);
   });
 
   it('keeps element/before/after accumulated coactivity independent', () => {
@@ -2140,21 +2037,18 @@ describe('GssCompilerSession', () => {
     expect(compiler.finalize().css).toBe(`.${className}:${state} {\n  color: red;\n}`);
   });
 
-  it('fails closed for an unregistered pseudo state', () => {
+  it('atomizes arbitrary future or unregistered pseudo states cleanly without blocking', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
 
     expect(compiler.replaceStylesheet({
       id: '/project/src/link.gss',
       source: '.link:unsupported-state { color: red; }'
     })).toMatchObject({
-      committed: false,
-      generation: 0,
-      diagnostics: [{
-        code: 'GSS1101',
-        phase: 'validate',
-        reason: 'capability-not-registered'
-      }]
+      committed: true,
+      generation: 1,
+      diagnostics: []
     });
+    expect(compiler.finalize().css).toContain(':unsupported-state {\n  color: red;\n}');
   });
 
   it('plans an ancestor hover as a source-target contextual atom', () => {

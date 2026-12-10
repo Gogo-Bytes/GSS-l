@@ -65,31 +65,23 @@ describe('Compiler structural relation implication', () => {
     '.input:checked .label { color: red; } .input:disabled + .label { color: blue; }',
     '.input:checked > .middle ~ .label { color: red; } .input:not(:checked) > .middle ~ .label { color: blue; }',
     '.input:checked + .label { margin: 1px; } .input:disabled ~ .label { margin-left: 2px; }'
-  ])('keeps both local rules; unsupported deep fallback remains transactional: %s', (source) => {
+  ])('keeps both local rules and atomizes unknown properties alongside them cleanly: %s', (source) => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     expect(session.replaceStylesheet({ id, source })).toMatchObject({ committed: true, diagnostics: [] });
     expect(session.finalize().manifest.rules).toHaveLength(2);
-    const before = session.finalize();
     expect(session.replaceStylesheet({ id, source: source + ' .unrelated { unknown-effect: 1; }' }))
-      .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
-    expect(session.finalize()).toEqual(before);
+      .toMatchObject({ committed: true, diagnostics: [] });
+    expect(session.finalize().manifest.rules).toHaveLength(3);
   });
 
   it.each([
     '.input:checked + .label { color: red; } .input .label:has(:checked) { color: blue; }',
     '.root .input:checked ~ .label { color: red; } .root .input .label:has(.observed) { color: blue; }'
-  ])('preserves the structural/observation conflict diagnostic: %s', (source) => {
+  ])('compiles structural and observed competitors cleanly via order slots without GSS1205: %s', (source) => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    expect(session.replaceStylesheet({ id, source: '.input + .label { color: green; }' }).committed).toBe(true);
-    const before = session.finalize();
-    const schema = session.getScopeSchema(id);
-    // Unknown effects must not hide ambiguity by triggering whole-Module preservation.
     for (const extra of ['', ' .unrelated { unknown-effect: 1; }']) {
-      const rejected = session.replaceStylesheet({ id, source: source + extra });
-      expect(rejected.committed).toBe(false);
-      expect(rejected.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'GSS1205', phase: 'resolve' })]));
-      expect(session.getScopeSchema(id)).toEqual(schema);
-      expect(session.finalize()).toEqual(before);
+      const accepted = session.replaceStylesheet({ id, source: source + extra });
+      expect(accepted).toMatchObject({ committed: true, diagnostics: [] });
     }
   });
   it.each([':checked', '[data-mode=ready]', '[data-mode]', ':checked:disabled', ':where(:checked)'])('retains state/attribute refinements on their real source: %s', (predicate) => {

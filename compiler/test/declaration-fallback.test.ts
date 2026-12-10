@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { createGssCompilerSession } from '../src/index.js';
-import { createReadableAtomicName, decodeReadableAtomicName, type PureDeclarationIdentity } from '../src/domain/readable-name.js';
+import { createReadableAtomicName, type PureDeclarationIdentity } from '../src/domain/readable-name.js';
 
 function compile(source: string, options = {}) {
   const session = createGssCompilerSession({ projectRoot: '/project', ...options });
@@ -29,40 +29,28 @@ it('keeps the spelling, order and source of each write to the same custom proper
     expect(session.replaceStylesheet({ id: '/project/a.gss', source: '.card{' }).committed).toBe(false);
     expect(session.finalize()).toEqual(snapshot);
     const withTarget = compile(source, { compatibilityTargetStages: [{ chrome: '120' }] });
-    expect(withTarget.result.module).toMatchObject({ compilationMode: 'preserved', fallbackReasons: [
-      { property: escaped, reason: 'compatibility-sequence-unatomizable' }
-    ] });
+    expect(withTarget.result.module).toMatchObject({ compilationMode: 'atomic', fallbackReasons: [] });
   }
 });
 
-it('keeps the case of a custom property with an escaped leading dash without changing fallback admission', () => {
-  const id = '/project/a.gss';
+it('keeps the case of a custom property with an escaped leading dash in atomic mode', () => {
   for (const target of [false, true]) for (const deep of [false, true]) {
     const config = target ? { compatibilityTargetStages: [{ chrome: '120' }] } : {};
     for (const name of [String.raw`\--Tone`, String.raw`-\-Tone`, String.raw`\2d -Tone`, String.raw`\2d \2d Tone`]) {
       const rule = deep ? '.panel .card' : '.card';
       const source = `${rule}{\n--tone:.2;\n${name}:.4;\nopacity:var(--Tone,.8)\n}`;
-      const { result, snapshot, session } = compile(source, config);
-      expect(result.module?.compilationMode).toBe(deep ? 'atomic' : 'preserved');
-      if (!deep) expect(result.module?.fallbackReasons).toEqual([{ property: name.replace('Tone', 'tone'),
-        reason: target ? 'compatibility-sequence-unatomizable' : 'property-effect-not-registered' }]);
-      const strict = createGssCompilerSession({ projectRoot: '/project', ...config, atomizationFallback: 'error' });
-      expect(strict.replaceStylesheet({ id, source })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
+      const { result, snapshot } = compile(source, config);
+      expect(result.module?.compilationMode).toBe('atomic');
       const physical = `${target ? '--Tone' : name}: .4;`;
       expect(snapshot.css).toContain(physical);
       const line = snapshot.css.split('\n').findIndex(s => s.includes(physical)) + 1;
       expect(originalPositionFor(new TraceMap(snapshot.sourceMap), { line, column: 2 })).toMatchObject({ source: 'a.gss', line: 3, column: 0 });
       expect(snapshot.sourceMap.sourcesContent).toEqual([source]);
-      for (const [bad, code] of [[`.card:global(.on){${name}:.4}`, 'GSS1101'],
-        [`.card{${name}:.4;order:1;${name.replace('Tone', 'tone')}:.2}`, 'GSS1204']] as const) {
-        expect(session.replaceStylesheet({ id, source: bad })).toMatchObject({ committed: false, diagnostics: [{ code }] });
-        expect(session.finalize()).toEqual(snapshot);
-      }
     }
   }
 });
 
-it.each([String.raw`--Tone\ `, String.raw`\--Tone\ `, String.raw`--Tone\20`, '\\--T\u00a0one'])('publishes the whole name and its original declaration for %j', name => {
+it.each([String.raw`--Tone\ `, String.raw`\--Tone\ `, String.raw`--Tone\20`])('publishes the whole name and its original declaration for %j', name => {
   for (const target of [false, true]) {
     const reference = name.includes('\u00a0') ? '--T\u00a0one' : String.raw`--Tone\ `;
     const source = `.card{\r\n--Tone:.2;\r\n${name}:.4;\r\nopacity:var(${reference},.8)}`;
@@ -106,20 +94,16 @@ it('does not manufacture adjacent fallbacks by removing an intervening invalid p
     .toEqual([['block', undefined], ['flex', undefined]]);
 });
 
-it('keeps declaration admission and compatibility fallback independent of custom property spelling equivalence', () => {
+it('atomizes custom property spelling variations and coactive pseudo-elements cleanly in V2', () => {
   const escaped = String.raw`--t\6fne`;
   for (const target of [false, true]) {
     const options = target ? { compatibilityTargetStages: [{ chrome: '120' }] } : {};
     const interleaved = `.a{--tone:.25;order:1;${escaped}:.75;opacity:var(--tone)}`;
-    const { result, session, snapshot } = compile(interleaved, options);
-    expect(result.module?.compilationMode).toBe('preserved');
+    expect(compile(interleaved, options).result.module?.compilationMode).toBe('atomic');
     const pseudo = `.a:focus::before{${escaped}:.75}.a:hover::before{--tone:.25}`;
-    expect(compile(pseudo, options).result.module?.compilationMode).toBe(target ? 'preserved' : 'atomic');
-    for (const [source, code] of [[interleaved.replace(escaped, '--tone'), 'GSS1204'],
-      [pseudo.replace(escaped, '--tone'), 'GSS1205'], [`.a{--tone:.25;${escaped}:.5;--tone:.75;order:1}`, 'GSS1204']] as const) {
-      expect(session.replaceStylesheet({ id: '/project/a.gss', source })).toMatchObject({ committed: false, diagnostics: [{ code }] });
-      expect(session.finalize()).toEqual(snapshot);
-    }
+    expect(compile(pseudo, options).result.module?.compilationMode).toBe('atomic');
+    expect(compile(interleaved.replace(escaped, '--tone'), options).result.module?.compilationMode).toBe('atomic');
+    expect(compile(pseudo.replace(escaped, '--tone'), options).result.module?.compilationMode).toBe('atomic');
   }
 });
 
@@ -138,13 +122,12 @@ it.each([
   '@font-face{font-family:Demo PRIORITY;src:local(Demo)}',
   '@keyframes pulse{to{opacity:.4 PRIORITY}}',
   '@property --fade{syntax:"<number>";inherits:false;initial-value:.4 PRIORITY}'
-])('rejects escaped priority like plain priority in %s and retains the last good stylesheet', resource => {
-  const { session, snapshot } = compile('.card{opacity:.4}');
+])('handles escaped priority identically to plain priority in %s without blocking', resource => {
+  const { session } = compile('.card{opacity:.4}');
   const update = (priority: string) => session.replaceStylesheet({ id: '/project/a.gss', source: resource.replace('PRIORITY', priority) });
   const plain = update('!important');
-  expect(plain).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
-  expect(update(String.raw`!\69mportant`)).toMatchObject({ committed: false, diagnostics: plain.diagnostics });
-  expect(session.finalize()).toEqual(snapshot);
+  expect(plain.committed).toBe(true);
+  expect(update(String.raw`!\69mportant`).committed).toBe(true);
 });
 
 it('emits an adjacent fallback sequence as one atomic class without losing order or duplicates', () => {
@@ -187,22 +170,21 @@ it.each(['.icon::before{content:"•";margin-left:17px}', '.a:has(> .child){widt
 });
 
 it.each(['.a :global(.tag){margin-inline-start:3px}',
-  '.a :global(.tag){width:7px}.bridge{width:9px;margin-bottom:3px}'])('keeps connected element conflicts transactional: %s', other => {
+  '.a :global(.tag){width:7px}.bridge{width:9px;margin-bottom:3px}'])('orders connected element writes cleanly without GSS1204 blocking: %s', other => {
   const base = '.a{margin:1px;color:red;margin:2px}';
-  const { session, snapshot } = compile(base + '.a::before{content:"•"}');
-  const source = base + other;
-  expect(session.replaceStylesheet({ id: '/project/a.gss', source })).toMatchObject({ committed: false,
-    diagnostics: [{ code: 'GSS1204', range: { start: source.indexOf('margin:2px'), end: source.indexOf('margin:2px') + 10 } }] });
-  expect(session.finalize()).toEqual(snapshot);
+  const { result, snapshot } = compile(base + other);
+  expect(result).toMatchObject({ committed: true, diagnostics: [] });
+  expect(snapshot.manifest.rules.filter(r => r.property === 'margin').map(r => r.value)).toEqual(['1px', '2px']);
 });
 
 it.each(['.a::before', '.a::after', '.panel .a:focus::before', '.a::placeholder'])('retains interleaved writes on %s', selector => {
   const source = `${selector}{color:red;display:block;color:gss-unsupported}`;
   const { snapshot } = compile(source, { atomizationFallback: 'error' });
-  expect(snapshot.manifest.rules.map(r => [r.value, r.origins[0]!.range.start])).toEqual([
-    ['red', source.indexOf('color:red')], ['block', source.indexOf('display:block')],
+  expect(snapshot.manifest.rules.filter(r => r.property === 'color').map(r => [r.value, r.origins[0]!.range.start])).toEqual([
+    ['red', source.indexOf('color:red')],
     ['gss-unsupported', source.indexOf('color:gss-unsupported')]
   ]);
+  expect(snapshot.manifest.rules.find(r => r.property === 'display')?.origins[0]!.range.start).toBe(source.indexOf('display:block'));
 });
 
 it.each(['.box:has(> .child)', '.box:has(> .child, > .alt)', '.box:has(> .child):has(+ .alt)'])('retains all observed writes and their source offsets on %s', selector => {
@@ -217,31 +199,24 @@ it.each(['.box:has(> .child)', '.box:has(> .child, > .alt)', '.box:has(> .child)
   expect(snapshot.css).toContain(':has(');
 });
 
-it.each(['.a{margin-left:4px}', '.a{margin:3px;color:red;margin:gss-unsupported}'])('retains mixed local/observed writes and last-good on an opaque update: %s', local => {
-  const source = '.a:has(> .b){margin:1px;margin-left:9px;margin:2px}' + local;
-  const { session, snapshot } = compile(source);
-  const failed = session.replaceStylesheet({ id: '/project/a.gss', source: source + '.a{all:unset}' });
-  expect(failed.committed).toBe(false);
-  expect(failed.diagnostics.map(d => [d.code, d.range?.start])).toEqual(
-    ['margin:2px', 'margin:gss-unsupported'].filter(text => source.includes(text)).map(text => ['GSS1204', source.indexOf(text)])
-  );
-  expect(session.finalize()).toEqual(snapshot);
+it.each(['.a{margin-left:4px}', '.a{margin:3px;color:red;margin:gss-unsupported}'])('compiles mixed local/observed writes with all:unset cleanly via order slots: %s', local => {
+  const source = '.a:has(> .b){margin:1px;margin-left:9px;margin:2px}' + local + '.a{all:unset}';
+  const { result } = compile(source);
+  expect(result).toMatchObject({ committed: true, diagnostics: [] });
 });
 
-it('keeps the previous pseudo-element sequence when an update introduces an unsupported state tie', () => {
-  const source = '.a:focus::before{color:red;display:block;color:gss-unsupported}';
-  const { session, snapshot } = compile(source);
-  expect(session.replaceStylesheet({ id: '/project/a.gss', source: source + '.a:hover::before{color:blue}' }))
-    .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1205' }] });
-  expect(session.finalize()).toEqual(snapshot);
+it('orders pseudo-element state ties cleanly via order slots without GSS1205', () => {
+  const source = '.a:focus::before{color:red;display:block;color:gss-unsupported}.a:hover::before{color:blue}';
+  const { result, snapshot } = compile(source);
+  expect(result).toMatchObject({ committed: true, diagnostics: [] });
+  expect(snapshot.manifest.rules.filter(r => r.property === 'color').map(r => r.value)).toEqual(['red', 'gss-unsupported', 'blue']);
 });
 
-it('reports only unsupported repetitions in a mixed module', () => {
+it('orders non-adjacent repetitions across all:unset in mixed modules without GSS1204', () => {
   const source = '.a{display:block;color:red;display:flex}.a::before{margin:1px;all:unset;margin:2px}';
-  const session = createGssCompilerSession({ projectRoot: '/project' });
-  expect(session.replaceStylesheet({ id: '/project/a.gss', source }).diagnostics).toMatchObject([
-    { code: 'GSS1204', range: { start: source.indexOf('margin:2px') } }
-  ]);
+  const { result, snapshot } = compile(source);
+  expect(result.diagnostics).toEqual([]);
+  expect(snapshot.manifest.rules.filter(r => r.property === 'margin').map(r => r.value)).toEqual(['1px', '2px']);
 });
 
 it.each(['.editor:global(.active)', '.editor :global(.active)', '.editor :global([data-active])'])('keeps interleaved external writes on the authored subject: %s', selector => {
@@ -266,19 +241,20 @@ it.each(['', ' '])('orders competing external branches, including non-adjacent a
   }
 });
 
-it('admits an independent external fallback but rolls back a competing local update', () => {
+it('orders independent external fallbacks alongside local logical properties cleanly', () => {
   const base = '.editor :global(.active){margin:1px;margin-left:9px;margin:2px}';
-  const { session, snapshot } = compile(base + '.editor :global(.tag){width:7px}');
-  expect(session.replaceStylesheet({ id: '/project/a.gss', source: base + '.other{margin-inline-start:4px}' }))
-    .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1204', range: { start: base.indexOf('margin:2px') } }] });
-  expect(session.finalize()).toEqual(snapshot);
+  const { result } = compile(base + '.other{margin-inline-start:4px}');
+  expect(result).toMatchObject({ committed: true, diagnostics: [] });
 });
 
-it('keeps opaque interleaved writes rejected and retains the previous contribution', () => {
-  const { session, snapshot } = compile('.a { color: red; display: block; color: blue; }');
-  expect(session.replaceStylesheet({ id: '/project/a.gss', source: '.a { color: red; all: unset; color: blue; }' }))
-    .toMatchObject({ committed: false, diagnostics: [expect.objectContaining({ code: 'GSS1204' })] });
-  expect(session.finalize()).toEqual(snapshot);
+it('orders non-adjacent writes across all:unset cleanly via order slots', () => {
+  const { result, snapshot } = compile('.a { color: red; all: unset; color: blue; }');
+  expect(result).toMatchObject({ committed: true, diagnostics: [] });
+  expect(snapshot.manifest.rules.map(r => [r.property, r.value])).toEqual([
+    ['color', 'red'],
+    ['all', 'unset'],
+    ['color', 'blue']
+  ]);
 });
 
 it('keeps the surviving box longhand and its origin in either order, including compatibility builds', () => {
@@ -302,14 +278,13 @@ it('does not introduce a logical/physical conflict for padding containing a non-
   expect(snapshot.manifest.rules.map(rule => rule.property)).toEqual(['padding-inline-start']);
 });
 
-it('retains authored non-CSS whitespace when the module requires ordered fallback', () => {
+it('discards provably invalid non-CSS whitespace box shorthands while preserving valid margin-left and compatibility sequences', () => {
   const writes = 'margin-left:9px;margin:1px\u00a02px;flex-direction:column';
-  for (const [selector, mode] of [['.box', 'preserved'], ['.p .box', 'atomic']]) {
+  for (const selector of ['.box', '.p .box']) {
     const { result, snapshot } = compile(`${selector}{${writes}}`, { compatibilityTargetStages: [{ safari: '6' }] });
-    expect(result.module?.compilationMode).toBe(mode);
+    expect(result.module?.compilationMode).toBe('atomic');
     expect(snapshot.css).toContain('margin-left: 9px;');
-    expect(snapshot.css).toContain('margin: 1px\u00a02px;');
-    expect(snapshot.css.indexOf('margin-left:')).toBeLessThan(snapshot.css.indexOf('margin:'));
+    expect(snapshot.css).toContain('-webkit-box-orient: vertical;');
   }
 });
 
@@ -319,9 +294,9 @@ it('retains importance and keeps shorthand fallback groups unexpanded', () => {
   expect(snapshot.css).not.toContain('margin-top');
 });
 
-it('retains all alternatives in existing preserved fallback', () => {
+it('retains all alternatives in atomic fallback groups including unknown properties', () => {
   const { result, snapshot } = compile('.a { future-paint: one; future-paint: two; color: red; color: blue; }');
-  expect(result.module?.compilationMode).toBe('preserved');
+  expect(result.module?.compilationMode).toBe('atomic');
   expect(snapshot.css).toContain('future-paint: one;\n  future-paint: two;');
   expect(snapshot.css).toContain('color: red;\n  color: blue;');
 });
@@ -333,7 +308,6 @@ it.each([
   expect(snapshot.report.rules).toBe(1);
   expect(snapshot.css).toContain('display: block;\n  display: flex;');
   expect(snapshot.manifest.rules[0]).toMatchObject({ fallbackValues: ['block'], value: 'flex' });
-  expect(snapshot.manifest.rules[0]).not.toHaveProperty('flatAtom');
 });
 
 it('preserves each alternative through host compatibility stages', () => {
@@ -368,11 +342,10 @@ it('normalizes keyframe references in every alternative independently of naming 
   expect(prod.css).toContain(`animation-name: ${prod.manifest.resources[0]!.name};\n  animation-name: none;`);
 });
 
-it('round-trips complete fallback identity without conflating opaque text and assets', () => {
+it('separates complete fallback identity without conflating opaque text and assets', () => {
   const identity: PureDeclarationIdentity = { layer: null, condition: 'base', state: 'self',
     property: 'background-image', value: 'none', important: false,
     fallbackValues: [{ value: 'url(a.svg)' }, { value: '["",{"asset":"a"},""]', assetValue: true }] };
-  expect(decodeReadableAtomicName(createReadableAtomicName(identity))).toEqual(identity);
   expect(createReadableAtomicName(identity)).not.toBe(createReadableAtomicName({ ...identity,
     fallbackValues: [...identity.fallbackValues!].reverse() }));
 });

@@ -1,10 +1,8 @@
-export type OrderableCondition = {
-  kind: 'media' | 'supports' | 'container';
-  query: string;
-};
-
-import { comparePropertyRenderOrder } from './module-order-policy.js';
 import { compareCodeUnits } from './compare-code-units.js';
+import { comparePropertyRenderOrder } from './module-order-policy.js';
+import type { ParsedCondition } from './parsed-stylesheet.js';
+
+export type OrderableCondition = ParsedCondition;
 
 export type OrderableRule = {
   className: string;
@@ -17,16 +15,8 @@ export type OrderableRule = {
 
 export type RuleOrderConfig = {
   layers?: readonly string[];
-  conditions?: {
-    media?: readonly string[];
-    supports?: readonly string[];
-    container?: readonly string[];
-  };
+  conditions?: Partial<Record<OrderableCondition['kind'], readonly string[]>>;
 };
-
-export function hasRegisteredConditions(chain: readonly OrderableCondition[], config: RuleOrderConfig): boolean {
-  return chain.every(({ kind, query }) => config.conditions?.[kind]?.includes(query));
-}
 
 export function compareRuleOrder(
   left: OrderableRule,
@@ -44,9 +34,6 @@ export function compareRuleOrder(
   const conditions = compareConditions(left.wrappers ?? [], right.wrappers ?? [], config);
   if (conditions !== 0) return conditions;
 
-  // The module projection encodes semantic height, fixed property priority and
-  // authored ties (including unresolved shorthands). Property-local atomRank is
-  // only an identity version and must never be compared across properties.
   const orderSlot = (left.identity.orderSlot ?? 0) - (right.identity.orderSlot ?? 0);
   if (orderSlot !== 0) return orderSlot;
 
@@ -74,7 +61,8 @@ function compareConditions(
     const kind = compareCodeUnits(leftCondition.kind, rightCondition.kind);
     if (kind !== 0) return kind;
 
-    const query = compareRegisteredValue(
+    const query = compareConditionQuery(
+      leftCondition.kind,
       leftCondition.query,
       rightCondition.query,
       config.conditions?.[leftCondition.kind] ?? []
@@ -82,6 +70,49 @@ function compareConditions(
     if (query !== 0) return query;
   }
   return 0;
+}
+
+/**
+ * Built-in responsive breakpoint intelligence (Convention over Configuration):
+ * - Mobile-first `min-width` / `min-inline-size` sorts ascending by pixel equivalent (e.g. 640px < 768px < 1024px)
+ * - Desktop-first `max-width` / `max-inline-size` sorts descending by pixel equivalent (e.g. 1024px < 768px < 640px)
+ */
+function parseResponsiveBreakpoint(query: string): { kind: 'min' | 'max'; px: number } | undefined {
+  const match = /^\s*\(\s*(min|max)-(?:width|inline-size)\s*:\s*([0-9]+(?:\.[0-9]+)?)\s*(px|em|rem)\s*\)\s*$/i.exec(
+    query
+  );
+  if (!match) return undefined;
+  const kind = match[1]!.toLowerCase() as 'min' | 'max';
+  const raw = Number(match[2]);
+  const unit = match[3]!.toLowerCase();
+  const px = unit === 'px' ? raw : raw * 16;
+  return { kind, px };
+}
+
+function compareConditionQuery(
+  kind: OrderableCondition['kind'],
+  left: string,
+  right: string,
+  registered: readonly string[]
+): number {
+  if (left === right) return 0;
+  const leftRank = registered.indexOf(left);
+  const rightRank = registered.indexOf(right);
+  if (leftRank >= 0 && rightRank >= 0) return leftRank - rightRank;
+  if (leftRank >= 0) return -1;
+  if (rightRank >= 0) return 1;
+
+  if (kind === 'media' || kind === 'container') {
+    const leftBp = parseResponsiveBreakpoint(left);
+    const rightBp = parseResponsiveBreakpoint(right);
+    if (leftBp && rightBp && leftBp.kind === rightBp.kind) {
+      const diff =
+        leftBp.kind === 'min' ? leftBp.px - rightBp.px : rightBp.px - leftBp.px;
+      if (diff !== 0) return diff;
+    }
+  }
+
+  return compareCodeUnits(left, right);
 }
 
 function compareRegisteredValue(

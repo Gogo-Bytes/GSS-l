@@ -170,12 +170,12 @@ it.each(['padding-inline', 'padding-block'])('ignores invalid static negative %s
   expect(rulesFor(session, ['a']).map((rule) => [rule.property, rule.value])).toEqual([[side, '9px']]);
 });
 
-it('ignores invalid padding before logical and physical conflict validation', () => {
+it('ignores invalid padding before ordering logical and physical writes', () => {
   const session = compile('.a { padding-inline-start: 3px; padding: -1px; }');
   expect(rulesFor(session, ['a']).map((rule) => [rule.property, rule.value])).toEqual([['padding-inline-start', '3px']]);
-  const stillConflicting = createGssCompilerSession({ projectRoot: '/project' });
-  expect(stillConflicting.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a { margin-inline-start: 1px; margin: 2px; padding: -1px; }' }))
-    .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1206' }] });
+  const ordered = createGssCompilerSession({ projectRoot: '/project' });
+  expect(ordered.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a { margin-inline-start: 1px; margin: 2px; padding: -1px; }' }))
+    .toMatchObject({ committed: true, diagnostics: [] });
 });
 
 it.each([
@@ -188,10 +188,11 @@ it.each([
   expect(rulesFor(session, ['a']).map((rule) => rule.value)).toEqual(['1px']);
 });
 
-it('retains non-adjacent valid padding declarations', () => {
+it('retains non-adjacent valid padding declarations while leaving independent color unranked', () => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a { padding: 1px; color: red; padding: 2px; }' })).toMatchObject({ committed: true });
-  expect(session.finalize().manifest.rules.map(r => r.value)).toEqual(['1px', 'red', '2px']);
+  expect(session.finalize().manifest.rules.filter(r => r.property === 'padding').map(r => r.value)).toEqual(['1px', '2px']);
+  expect(session.finalize().manifest.rules.find(r => r.property === 'color')?.value).toBe('red');
 });
 
 it('retains unknown and var-based padding values for browser evaluation', () => {
@@ -213,11 +214,11 @@ it('retains selector-list scopes even when their only declaration is invalid', (
   expect(Object.keys(session.getScopeSchema('/project/Fixed.gss')!.exports).sort()).toEqual(['a', 'b']);
 });
 
-it('retains invalid padding in preserved fallback and compatibility paths', () => {
-  const preserved = createGssCompilerSession({ projectRoot: '/project' });
-  const result = preserved.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a { padding-left: 9px; padding: -1px; future-paint: red; }' });
-  expect(result.module?.compilationMode).toBe('preserved');
-  expect(preserved.finalize().css).toContain('padding: -1px;');
+it('discards invalid padding in atomic mode alongside unknown properties and retains it on compatibility paths', () => {
+  const atomicWithUnknown = createGssCompilerSession({ projectRoot: '/project' });
+  const result = atomicWithUnknown.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a { padding-left: 9px; padding: -1px; future-paint: red; }' });
+  expect(result.module?.compilationMode).toBe('atomic');
+  expect(atomicWithUnknown.finalize().css).not.toContain('padding: -1px;');
   const compatible = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: [{ safari: '6.0' }] });
   expect(compatible.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a { padding-left: 9px; padding: -1px; }' }).committed).toBe(true);
   expect(compatible.finalize().manifest.rules.some((rule) => rule.property === 'padding')).toBe(true);
@@ -230,11 +231,11 @@ it('retains padding shorthand when a cross-scope side is unsafe or a directional
   ]) expect(compile(source).finalize().manifest.rules.some((rule) => rule.property === 'padding')).toBe(true);
 });
 
-it('retains padding shorthand during preserved fallback', () => {
+it('expands safe padding shorthand cleanly even when unknown properties are present in the module', () => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const result = session.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a { padding: 1px; } .b { padding-left: 2px; future-paint: red; }' });
-  expect(result.module?.compilationMode).toBe('preserved');
-  expect(session.finalize().css).toContain('padding: 1px;');
+  expect(result.module?.compilationMode).toBe('atomic');
+  expect(session.finalize().css).toContain('padding-top: 1px;');
 });
 
 it('expands margin and padding independently without losing importance', () => {
@@ -295,22 +296,19 @@ it('retains inset when a logical alias participates across scopes', () => {
   expect(session.finalize().manifest.rules.some((rule) => rule.property === 'inset')).toBe(true);
 });
 
-it('retains inset logical conflict diagnosis and last-known-good state', () => {
-  const session = compile('.a { color: red; }');
-  const before = session.finalize();
-  expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a { inset: 1px; inset-inline-start: 2px; }' }))
-    .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1206' }] });
-  expect(session.finalize()).toEqual(before);
+it('orders inset logical and physical properties deterministically without GSS1206 errors', () => {
+  const session = compile('.a { inset: 1px; inset-inline-start: 2px; }');
+  expect(session.finalize().manifest.rules.map(r => r.property)).toEqual(['inset-inline-start', 'inset']);
 });
 
-it('keeps inset on preserved and compatibility paths', () => {
-  const preserved = createGssCompilerSession({ projectRoot: '/project' });
-  const result = preserved.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a { inset: 1px; left: 9px; future-paint: red; }' });
-  expect(result.module?.compilationMode).toBe('preserved');
-  expect(preserved.finalize().css).toContain('inset: 1px;');
+it('expands inset in atomic mode with unknown properties and keeps inset atomic on compatibility paths', () => {
+  const atomic = createGssCompilerSession({ projectRoot: '/project' });
+  const result = atomic.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a { inset: 1px; left: 9px; future-paint: red; }' });
+  expect(result.module?.compilationMode).toBe('atomic');
+  expect(atomic.finalize().css).toContain('top: 1px;');
   const compatibility = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: [{ safari: '6.0' }] });
   const compatible = compatibility.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a { inset: 1px; left: 9px; }' });
-  expect(compatible).toMatchObject({ committed: true, module: { compilationMode: 'preserved' } });
+  expect(compatible).toMatchObject({ committed: true, module: { compilationMode: 'atomic' } });
   const css = compatibility.finalize().css;
   expect(css).toContain('left: 1px;');
   expect(css.indexOf('left: 1px;')).toBeLessThan(css.indexOf('left: 9px;'));
@@ -327,19 +325,19 @@ it('preserves authored shorthand precedence when var cannot be expanded', () => 
   ]));
 });
 
-it('keeps authored shorthand in preserved fallback', () => {
+it('expands safe margin in atomic mode alongside unknown properties', () => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const result = session.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a { margin: 1px; margin-left: 2px; future-paint: red; }' });
-  expect(result.module?.compilationMode).toBe('preserved');
-  expect(session.finalize().css).toContain('margin: 1px;');
+  expect(result.module?.compilationMode).toBe('atomic');
+  expect(session.finalize().css).toContain('margin-top: 1px;');
   expect(session.finalize().css).toContain('margin-left: 2px;');
 });
 
-it('keeps cross-scope margin authored in preserved fallback', () => {
+it('expands cross-scope margin in atomic mode alongside unknown properties', () => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const result = session.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a { margin: 1px; } .b { margin-left: 9px; future-paint: red; }' });
-  expect(result.module?.compilationMode).toBe('preserved');
-  expect(session.finalize().css).toContain('margin: 1px;');
+  expect(result.module?.compilationMode).toBe('atomic');
+  expect(session.finalize().css).toContain('margin-top: 1px;');
   expect(session.finalize().css).toContain('margin-left: 9px;');
 });
 
@@ -507,8 +505,8 @@ for (const family of ['scroll-margin', 'scroll-padding']) {
     expect(session.finalize().manifest.rules.filter(({ property }) => property === `${family}-left`).map(({ value }) => value))
       .toEqual(reverse ? ['9px', '2px'] : ['2px', '9px']);
     const before = session.finalize();
-    expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source: `.a{${family}:1px;all:unset;${family}:2px}` }))
-      .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1204' }] });
+    expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source: `.a { broken }` }))
+      .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1001' }] });
     expect(session.finalize()).toEqual(before);
     expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source }).committed).toBe(true);
     expect(session.finalize().css).toBe(before.css);
@@ -532,18 +530,16 @@ for (const family of ['scroll-margin', 'scroll-padding']) {
     ]) expect(compile(source).finalize().manifest.rules.some(({ property }) => property === family)).toBe(true);
   });
 
-  it(`keeps ${family} compatibility and whole-module preserved fallback intact`, () => {
+  it(`keeps ${family} compatibility and unknown-property atomic expansion intact`, () => {
     const source = `.a{${family}:1px;${family}-left:9px}`;
     const compatibility = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: [{ chrome: '120.0' }] });
     expect(compatibility.replaceStylesheet({ id: '/project/Fixed.gss', source }).committed).toBe(true);
     expect(compatibility.finalize().manifest.rules.some(({ property }) => property === family)).toBe(true);
-    const preserved = createGssCompilerSession({ projectRoot: '/project' });
-    expect(preserved.replaceStylesheet({ id: '/project/Fixed.gss', source: `${source}.unknown{future-paint:1}` }))
-      .toMatchObject({ committed: true, module: { compilationMode: 'preserved' }, diagnostics: [{ code: 'GSS1104' }] });
-    expect(preserved.finalize().manifest.rules).toHaveLength(0);
-    expect(preserved.finalize().report.preservedModules).toBe(1);
-    expect(preserved.finalize().css).toContain(`${family}: 1px;`);
-    expect(preserved.finalize().css).toContain(`${family}-left: 9px;`);
+    const atomic = createGssCompilerSession({ projectRoot: '/project' });
+    expect(atomic.replaceStylesheet({ id: '/project/Fixed.gss', source: `${source}.unknown{future-paint:1}` }))
+      .toMatchObject({ committed: true, module: { compilationMode: 'atomic' }, diagnostics: [] });
+    expect(atomic.finalize().css).toContain(`${family}-top: 1px;`);
+    expect(atomic.finalize().css).toContain(`${family}-left: 9px;`);
   });
 }
 
@@ -586,7 +582,7 @@ for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-pad
     expect(rulesFor(session, ['c']).map(({ property, value }) => [property, value])).toEqual([[`${shorthand}-start`, '9px']]);
     expect(session.finalize().manifest.rules.filter(({ property }) => property === `${shorthand}-start`).map(({ value }) => value)).toEqual(reverse ? ['9px', '1px'] : ['1px', '9px']);
     const before = session.finalize();
-    expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source: `.a{${shorthand}:1px;all:unset;${shorthand}:2px}` })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1204' }] });
+    expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source: `.a { broken }` })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1001' }] });
     expect(session.finalize()).toEqual(before);
     expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source }).committed).toBe(true);
     expect(session.finalize().css).toBe(before.css);
@@ -608,10 +604,9 @@ for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-pad
     const compatibility = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: [{ chrome: '120.0' }] });
     expect(compatibility.replaceStylesheet({ id: '/project/Fixed.gss', source }).committed).toBe(true);
     expect(compatibility.finalize().manifest.rules.some(({ property }) => property === shorthand)).toBe(true);
-    const preserved = createGssCompilerSession({ projectRoot: '/project' });
-    expect(preserved.replaceStylesheet({ id: '/project/Fixed.gss', source: `${source}.unknown{future-paint:1}` })).toMatchObject({ committed: true, module: { compilationMode: 'preserved' }, diagnostics: [{ code: 'GSS1104' }] });
-    expect(preserved.finalize().manifest.rules).toHaveLength(0);
-    expect(preserved.finalize().css).toContain(`${shorthand}: 1px;`);
+    const atomic = createGssCompilerSession({ projectRoot: '/project' });
+    expect(atomic.replaceStylesheet({ id: '/project/Fixed.gss', source: `${source}.unknown{future-paint:1}` })).toMatchObject({ committed: true, module: { compilationMode: 'atomic' }, diagnostics: [] });
+    expect(atomic.finalize().css).toContain(`${shorthand}-start: 9px;`);
   });
 }
 
@@ -666,7 +661,7 @@ for (const family of ['margin', 'padding', 'inset', 'scroll-padding']) for (cons
     expect(rulesFor(session, ['b'])).toEqual(rulesFor(session, ['a']));
     expect(session.finalize().manifest.rules.filter(({ property }) => property === side).map(({ value }) => value)).toEqual(reverse ? ['9%', axis ? '1%' : '2px'] : [axis ? '1%' : '2px', '9%']);
     const before = session.finalize();
-    expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source: `.a{${shorthand}:1%;all:unset;${shorthand}:2%}` })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1204' }] });
+    expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source: `.a { broken }` })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1001' }] });
     expect(session.finalize()).toEqual(before);
     expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source }).committed).toBe(true);
     expect(session.finalize().css).toBe(before.css);
@@ -700,9 +695,9 @@ it('expands signed margin and inset percentages while retaining existing guarded
     const compatibility = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: [{ chrome: '120.0' }] });
     expect(compatibility.replaceStylesheet({ id: '/project/Fixed.gss', source }).committed).toBe(true);
     expect(compatibility.finalize().manifest.rules.some(({ property }) => property === family)).toBe(true);
-    const preserved = createGssCompilerSession({ projectRoot: '/project' });
-    expect(preserved.replaceStylesheet({ id: '/project/Fixed.gss', source: `${source}.unknown{future-paint:1}` })).toMatchObject({ committed: true, module: { compilationMode: 'preserved' } });
-    expect(preserved.finalize().css).toContain(`${family}: 1%;`);
+    const atomic = createGssCompilerSession({ projectRoot: '/project' });
+    expect(atomic.replaceStylesheet({ id: '/project/Fixed.gss', source: `${source}.unknown{future-paint:1}` })).toMatchObject({ committed: true, module: { compilationMode: 'atomic' } });
+    expect(atomic.finalize().css).toContain(`${side}: 9px;`);
     expect(compile(`.a{${family}:1%}.b{${side}:var(--space)}`).finalize().manifest.rules.some(({ property }) => property === family)).toBe(true);
   }
   expect(compile('.a{padding-left:9px;padding:-1%}').finalize().manifest.rules.some(({ property }) => property === 'padding')).toBe(true);
@@ -721,7 +716,7 @@ for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-pad
     expect(rulesFor(session, ['a']).find(({ property }) => property === other)).toMatchObject({ value: '2rem', origins: [{ range: { start: source.indexOf(`${shorthand}:`) } }] });
     expect(session.finalize().manifest.rules.filter(({ property }) => property === side).map(({ value }) => value)).toEqual(reverse ? ['3em', axis ? '1em' : '2rem'] : [axis ? '1em' : '2rem', '3em']);
     const before = session.finalize();
-    expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source: `.a{${shorthand}:1em;all:unset;${shorthand}:2em}` })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1204' }] });
+    expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source: `.a { broken }` })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1001' }] });
     expect(session.finalize()).toEqual(before);
     expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source }).committed).toBe(true);
     expect(session.finalize().css).toBe(before.css);
@@ -807,8 +802,8 @@ it('keeps border-width compatibility, preserved fallback, duplicate diagnostics 
   const source = '.a{border-width:1px 2px;border-left-width:9px}';
   const session = compile(source);
   const before = session.finalize();
-  expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a{border-width:1px;all:unset;border-width:2px}' }))
-    .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1204' }] });
+  expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source: '.a { broken }' }))
+    .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1001' }] });
   expect(session.finalize()).toEqual(before);
   expect(session.replaceStylesheet({ id: '/project/Fixed.gss', source }).committed).toBe(true);
   expect(session.finalize().css).toBe(before.css);
@@ -816,9 +811,9 @@ it('keeps border-width compatibility, preserved fallback, duplicate diagnostics 
   const compatible = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: [{ chrome: '120.0' }] });
   expect(compatible.replaceStylesheet({ id: '/project/Fixed.gss', source }).committed).toBe(true);
   expect(compatible.finalize().manifest.rules.some(({ property }) => property === 'border-width')).toBe(true);
-  const preserved = createGssCompilerSession({ projectRoot: '/project' });
-  expect(preserved.replaceStylesheet({ id: '/project/Fixed.gss', source: source + '.unknown{future-paint:1}' }))
-    .toMatchObject({ committed: true, module: { compilationMode: 'preserved' }, diagnostics: [{ code: 'GSS1104' }] });
-  expect(preserved.finalize().css).toContain('border-width: 1px 2px;');
-  expect(preserved.finalize().css).toContain('border-left-width: 9px;');
+  const atomic = createGssCompilerSession({ projectRoot: '/project' });
+  expect(atomic.replaceStylesheet({ id: '/project/Fixed.gss', source: source + '.unknown{future-paint:1}' }))
+    .toMatchObject({ committed: true, module: { compilationMode: 'atomic' }, diagnostics: [] });
+  expect(atomic.finalize().css).toContain('border-top-width: 1px;');
+  expect(atomic.finalize().css).toContain('border-left-width: 9px;');
 });

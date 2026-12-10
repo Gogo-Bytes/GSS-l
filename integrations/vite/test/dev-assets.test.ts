@@ -122,7 +122,7 @@ it('recovers a missing asset from an initial failed import without a stylesheet 
   await writeFile(join(root, 'missing.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
   server.watcher.emit('add', `${root}/missing.svg`);
   await vi.waitFor(async () => expect(await css(server)).toContain('missing.svg'));
-  expect((await server.transformRequest('/Card.tsx'))?.code).toContain('s.card.$class');
+  expect((await server.transformRequest('/Card.tsx'))?.code).toContain('g-background-image-');
 });
 
 it('keeps native host/CORS checks and rechecks file permissions on snapshot requests', async () => {
@@ -222,7 +222,7 @@ it('invalidates virtual scope JS when an asset symlink changes logical identity'
   });
   await symlink(join(root, 'icon.svg'), join(root, 'alias.svg'));
   const source = (await server.transformRequest('/Card.tsx'))!.code;
-  const moduleUrl = source.match(/from\s+["']([^"']+)/)![1]!;
+  const moduleUrl = source.match(/import\s+["']([^"']+)/)![1]!;
   const before = await (await fetch(new URL(moduleUrl, origin))).text();
   const beforeCss = await css(server);
   await rm(join(root, 'alias.svg'));

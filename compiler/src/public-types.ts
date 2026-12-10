@@ -37,7 +37,6 @@ export type StyleModuleArtifact = {
   id: string;
   scopeSchema: ScopeSchema;
   moduleCode: string;
-  declarationCode: string;
   dependencies: readonly string[];
   compilationMode: 'atomic' | 'preserved';
   fallbackReasons: readonly GssFallbackReason[];
@@ -91,8 +90,6 @@ export type FinalizedGssSnapshot = {
     rules: readonly {
       kind: 'pure-atom' | 'contextual-atom';
       className: string;
-      /** Present only for unconditional, unlayered self atoms eligible for bounded dev handoff. */
-      flatAtom?: { atomRank?: number; orderSlot?: number };
       selector: string;
       property: string;
       value: string;

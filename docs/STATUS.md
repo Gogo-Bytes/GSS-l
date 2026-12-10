@@ -1,6 +1,13 @@
 # GSS 支持范围与验证记录
 
-GSS-l 是未发布的 MVP。已验证的 Vite、Rspack、Rsbuild 和 webpack 版本、配置及限制见[宿主支持清单](HOST-SUPPORT.md)。Compiler 负责样式语义，React Adapter 转换静态 JSX 引用，宿主负责模块失效、CSS 与资源交付。选择器、排序和回退遵循[架构契约](ARCHITECTURE-DIRECTION.md)和[属性设计](PROPERTY-ORDER-DESIGN.md)。
+GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECTURE.md)）。当前工作区聚焦 `@gss-l/compiler`（零阻断全量合法 CSS 原子化与跨文件复用）、`@gss-l/react`（构建期零运行时静态路径字符串折叠）与 `@gss-l/vite` 宿主闭环；`integrations/{webpack,rspack,rsbuild,shared}` 暂时冻结，待 V2 核心稳定后通过统一宿主插件层恢复扩展。历史架构演进背景见[架构方向](ARCHITECTURE-DIRECTION.md)与[属性排序设计](PROPERTY-ORDER-DESIGN.md)。
+
+## V2 核心契约概览
+
+- **零阻断合法 CSS 原子化与跨文件复用**：废除旧版白名单门卫错误（`GSS1101`、`GSS1105`、`GSS1204`、`GSS1205`、`GSS1206`）与整文件非原子化回退（`GSS1104`）。未登记属性、厂商前缀、未来新属性、共存等权重状态（`:hover` vs `:focus`）、跨 `all: unset` 重置与兼容展开序列全部通过 `Bucket + OrderSlot` 机制直接原子化并支持跨文件去重复用；仅真实 CSS 语法错误（`GSS1001`）、全局资源冲突（`GSS1301`）、工程路径／哈希冲突／非法兼容目标（`GSS1401`–`GSS1403`）与非法显式资产绑定（`GSS1501`）拒绝提交。
+- **自然选择器与 `:global` 语义**：`.class` 默认本地作用域路径；裸标签／属性／伪类（如 `.card p`、`.card > ul > li:first-child`）无需包裹 `:global()`；`:global(.cls)` 仅用于引用外部全局类名；不含本地类的纯全局规则（如 `body`、`*, *::before`、`:root`）原样作为全局样式输出。
+- **零配置条件与层叠层**：`@media`、`@supports`、`@container`、`@layer` 开箱即用（内置 Mobile-first `min-width` 升序、Desktop-first `max-width` 降序及稳定字典序，无 `GSS1102`/`GSS1103` 警告），`config.layers` 与 `config.conditions` 仅作可选顺序偏好覆盖。
+- **纯零运行时构建期替换**：`styles.card.title`、`styles['card-header']` 与不可变别名在编译期直接折叠为类名字符串字面量，生产包 `.gss` 运行时对象体积为 0；未知静态路径替换为空串 `""` 并打终端警告 `GSS2001`，动态下标（`styles[key]`）或裸对象逃逸报错 `GSS2002`，跨模块同元素组合保留警告 `GSS2107`。
 
 ## 怎样读验证记录
 

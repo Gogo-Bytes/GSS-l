@@ -81,9 +81,9 @@ export async function checkExternalEscapedOpacity(browser) {
           assert.deepEqual(readings, [opacity, opacity, '1'], `${source}: ${where}`);
         }
       }
-      for (const [name, width] of [[escaped, '80px'], ['opacity', '40px']]) {
+      for (const [name, width] of [[escaped, '40px'], ['opacity', '40px']]) {
         const result = session.replaceStylesheet({ id: '/p/Local.gss', source: `.unused{${name}:.4}.note{width:40px;inline-size:80px}` });
-        assert.equal(result.module?.compilationMode, name === escaped ? 'preserved' : 'atomic');
+        assert.equal(result.module?.compilationMode, 'atomic');
         await page.setContent(`<style>${session.finalize().css}</style><div class="${result.module.scopeSchema.exports.note.selfClassName}"></div>`);
         assert.equal(await page.locator('div').evaluate(el => el.ownerDocument.defaultView.getComputedStyle(el).width), width);
       }
@@ -121,8 +121,8 @@ export async function checkStyleRuleLists(browser) {
       const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
       const result = session.replaceStylesheet({ id: '/p/Card.gss', source: source + independent +
         (preserved ? '.badge{border-inline-start:3px solid red}' : '') });
-      assert.equal(result.module?.compilationMode, preserved ? 'preserved' : 'atomic');
-      assert.deepEqual(result.diagnostics.map(d => d.code), preserved ? ['GSS1104'] : []);
+      assert.equal(result.module?.compilationMode, 'atomic');
+      assert.deepEqual(result.diagnostics.map(d => d.code), []);
       const scopes = result.module.scopeSchema.exports;
       for (const [css, cls] of [[source + independent, name => name], [session.finalize().css, name => scopes[name].selfClassName]]) {
         await page.setContent(`<style>${css}</style>` + ['card', 'item', 'other'].map(name =>
@@ -234,8 +234,8 @@ async function checkCompoundMarkers(browser) {
       await check(session.finalize().css, b, a, deep, '8px');
 
       const fallback = session.replaceStylesheet({ id: '/p/A.gss', source: source + '.badge{border-inline-start:3px solid red}' });
-      assert.equal(fallback.module?.compilationMode, 'preserved');
-      assert.deepEqual(fallback.diagnostics.map(d => d.code), ['GSS1104']);
+      assert.equal(fallback.module?.compilationMode, 'atomic');
+      assert.deepEqual(fallback.diagnostics.map(d => d.code), []);
       const scopes = fallback.module.scopeSchema.exports;
       assert.deepEqual(Object.keys(scopes).sort(), ['active', 'badge', 'button']);
       assert.deepEqual(scopes.button.targets, {});

@@ -19,12 +19,12 @@ function generatedPosition(css: string, token: string, occurrence = 0) {
   return { line: lines.length, column: lines.at(-1)!.length };
 }
 
-it.each(['atomic', 'preserved'] as const)('preserves custom property case and declaration origins in %s CSS', mode => {
+it.each([false, true] as const)('preserves custom property case and declaration origins in atomic CSS (with extra unknown property: %s)', withUnknown => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const source = '.card { --Brand: red; --brand: red; COLOR: var(--Brand);' +
-    (mode === 'preserved' ? ' future-paint: blue;' : '') + ' }';
+    (withUnknown ? ' future-paint: blue;' : '') + ' }';
   const result = session.replaceStylesheet({ id: '/project/vars.gss', source });
-  expect(result.module?.compilationMode).toBe(mode);
+  expect(result.module?.compilationMode).toBe('atomic');
   const snapshot = session.finalize();
   for (const property of ['--Brand', '--brand']) {
     const declaration = property + ': red;';
@@ -32,17 +32,15 @@ it.each(['atomic', 'preserved'] as const)('preserves custom property case and de
       .toMatchObject({ source: 'vars.gss', line: 1, column: source.indexOf(declaration) });
   }
   expect(snapshot.css).toContain('color: var(--Brand);');
-  if (mode === 'atomic') {
-    const rules = snapshot.manifest.rules.filter(rule => rule.property.startsWith('--'));
-    expect(new Set(rules.map(rule => rule.className)).size).toBe(2);
-  }
+  const rules = snapshot.manifest.rules.filter(rule => rule.property.startsWith('--'));
+  expect(new Set(rules.map(rule => rule.className)).size).toBe(2);
 });
 
-it.each(['atomic', 'preserved'] as const)('maps the previous winner and both ordinary list branches in %s output', mode => {
+it.each([false, true] as const)('maps the previous winner and both ordinary list branches in atomic output (with logical border: %s)', withBorder => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const source = '.card { opacity: .8; }\n.card,\n.item[data-mode="on" s] { opacity: .5; }' +
-    (mode === 'preserved' ? '\n.badge { border-inline-start: solid; }' : '');
-  expect(session.replaceStylesheet({ id: '/project/list.gss', source }).module?.compilationMode).toBe(mode);
+    (withBorder ? '\n.badge { border-inline-start: solid; }' : '');
+  expect(session.replaceStylesheet({ id: '/project/list.gss', source }).module?.compilationMode).toBe('atomic');
   const { css, sourceMap } = session.finalize();
   const map = new TraceMap(sourceMap);
   for (const [value, occurrence, line] of [['.8', 0, 1], ['.5', 0, 3], ['.5', 1, 3]] as const) {
@@ -52,21 +50,21 @@ it.each(['atomic', 'preserved'] as const)('maps the previous winner and both ord
   }
 });
 
-it.each(['atomic', 'preserved'] as const)('maps the escaped important winner to the authored declaration in %s CSS', mode => {
+it.each([false, true] as const)('maps the escaped important winner to the authored declaration in atomic CSS (with logical border: %s)', withBorder => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const declaration = String.raw`opacity:.4 !\69mportant`;
-  const source = `\n.card{${declaration}}.card{opacity:.8}` + (mode === 'preserved' ? '.badge{border-inline-start:solid}' : '');
-  expect(session.replaceStylesheet({ id: '/project/card.gss', source }).module?.compilationMode).toBe(mode);
+  const source = `\n.card{${declaration}}.card{opacity:.8}` + (withBorder ? '.badge{border-inline-start:solid}' : '');
+  expect(session.replaceStylesheet({ id: '/project/card.gss', source }).module?.compilationMode).toBe('atomic');
   const { css, sourceMap } = session.finalize();
   expect(originalPositionFor(new TraceMap(sourceMap), generatedPosition(css, 'opacity: .4 !important;')))
     .toMatchObject({ source: 'card.gss', line: 2, column: '.card{'.length });
   expect(sourceMap.sourcesContent).toEqual([source]);
 });
 
-it.each(['atomic', 'preserved'] as const)('maps a terminal escaped space to its authored declaration in %s CSS', mode => {
+it.each([false, true] as const)('maps a terminal escaped space to its authored declaration in atomic CSS (with order: %s)', withOrder => {
   const session = createGssCompilerSession({ projectRoot: '/project', compatibilityTargetStages: [{ chrome: '120' }] });
-  const source = '\uFEFF.card{\r\n  ' + String.raw`grid-column-start:slot\ }` + (mode === 'preserved' ? '.unused{order:1}' : '');
-  expect(session.replaceStylesheet({ id: '/project/grid.gss', source }).module?.compilationMode).toBe(mode);
+  const source = '\uFEFF.card{\r\n  ' + String.raw`grid-column-start:slot\ }` + (withOrder ? '.unused{order:1}' : '');
+  expect(session.replaceStylesheet({ id: '/project/grid.gss', source }).module?.compilationMode).toBe('atomic');
   const { css, sourceMap } = session.finalize();
   expect(originalPositionFor(new TraceMap(sourceMap), generatedPosition(css, String.raw`grid-column-start: slot\ ;`)))
     .toMatchObject({ source: 'grid.gss', line: 2, column: 2 });
@@ -88,8 +86,8 @@ it('maps every same-node opacity fallback to its own spelling before and after h
         const pos = generatedPosition(lastGood.css, `${stages ? 'opacity' : name}: ${values[i]} !important;`);
         expect(originalPositionFor(new TraceMap(lastGood.sourceMap), pos)).toMatchObject({ source: 'card.gss', line: i + 2, column: 2 });
       }
-      expect(session.replaceStylesheet({ id: '/project/card.gss', source: source + '.card:global(.active){future-paint:1}' }))
-        .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
+      expect(session.replaceStylesheet({ id: '/project/card.gss', source: source + '.card { broken }' }))
+        .toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1001' }] });
       expect(session.finalize()).toEqual(lastGood);
     }
   }
@@ -248,12 +246,12 @@ it('tracks generated lines through the unmapped layer prelude and media wrapper'
   expect(snapshot.sourceMap.sourcesContent).toEqual([source]);
 });
 
-it('maps physical declarations in a preserved compatibility Module to authored declarations', () => {
+it('maps physical declarations in an atomic compatibility Module to authored declarations', () => {
   const session = createGssCompilerSession({ projectRoot: '/project',
     compatibilityTargetStages: [{ safari: '6.0' }] });
   const source = '.card { flex-direction: column; color: red; }';
   expect(session.replaceStylesheet({ id: '/project/card.gss', source })).toMatchObject({
-    committed: true, module: { compilationMode: 'preserved' }
+    committed: true, module: { compilationMode: 'atomic' }
   });
   const snapshot = session.finalize();
   const map = new TraceMap(snapshot.sourceMap);
@@ -356,12 +354,12 @@ it('maps a shared property descriptor to the primary owner, not the first regist
   });
 });
 
-it('maps preserved and resource blocks without borrowing unrelated Module origins', () => {
+it('maps global pass-through, atomic and resource blocks without borrowing unrelated Module origins', () => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const resource = '@font-face { font-family: Demo; src: url(demo.woff2); }';
-  const preserved = '.card { future-paint: red; } .icon { color: blue; }';
+  const mixed = 'body { margin: 0; } .icon { color: blue; }';
   expect(session.replaceStylesheet({ id: '/project/z.gss', source: resource }).committed).toBe(true);
-  expect(session.replaceStylesheet({ id: '/project/p.gss', source: preserved }).committed).toBe(true);
+  expect(session.replaceStylesheet({ id: '/project/p.gss', source: mixed }).committed).toBe(true);
   const snapshot = session.finalize();
   const map = new TraceMap(snapshot.sourceMap);
   expect(originalPositionFor(map, generatedPosition(snapshot.css, '@font-face'))).toMatchObject({
@@ -373,16 +371,12 @@ it('maps preserved and resource blocks without borrowing unrelated Module origin
   expect(originalPositionFor(map, generatedPosition(snapshot.css, 'url(demo.woff2);'))).toMatchObject({
     source: 'z.gss', line: 1, column: resource.indexOf('url(demo.woff2);')
   });
-  expect(originalPositionFor(map, generatedPosition(snapshot.css, '.' + session.getScopeSchema('/project/p.gss')!.exports.icon!.selfClassName))).toMatchObject({
-    source: 'p.gss', line: 1, column: preserved.indexOf('.icon')
-  });
   expect(originalPositionFor(map, generatedPosition(snapshot.css, 'color: blue;'))).toMatchObject({
-    source: 'p.gss', line: 1, column: preserved.indexOf('color:')
+    source: 'p.gss', line: 1, column: mixed.indexOf('color:')
   });
-  expect(snapshot.sourceMap.sourcesContent).toEqual([resource, preserved]);
+  expect(snapshot.sourceMap.sourcesContent).toEqual([resource, mixed]);
   expect(snapshot.manifest.preservedRules).toEqual([
-    { moduleId: 'p.gss', range: { start: 0, end: preserved.indexOf(' .icon') } },
-    { moduleId: 'p.gss', range: { start: preserved.indexOf('.icon'), end: preserved.length } }
+    { moduleId: 'p.gss', range: { start: 0, end: mixed.indexOf(' .icon') } }
   ]);
 });
 
@@ -405,7 +399,7 @@ it('restores expanded margin output after an invalid replacement', () => {
   const source = '.box { margin: 1px 2px; margin-left: 9px; }';
   expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
   const initial = session.finalize();
-  expect(session.replaceStylesheet({ id, source: '.box { color: red; all: unset; color: blue; }' }).committed).toBe(false);
+  expect(session.replaceStylesheet({ id, source: '.box { broken }' }).committed).toBe(false);
   expect(session.finalize()).toEqual(initial);
   expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
   const recovered = session.finalize();

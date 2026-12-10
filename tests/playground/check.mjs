@@ -112,8 +112,8 @@ async function explorerChecks() {
   await page.getByTestId('nav-compiler').click();
   await page.getByTestId('compiler-status').waitFor();
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'Section changes start at their heading');
-  await page.getByLabel('搜索编译案例').fill('重复属性');
-  await page.getByTestId('compiler-select').selectOption('duplicate-property');
+  await page.getByLabel('搜索编译案例').fill('语法错误');
+  await page.getByTestId('compiler-select').selectOption('syntax-error-rollback');
   for (const [key, expected] of Object.entries({ expected: 'rejected', committed: 'false', rollback: 'true', state: 'passed' })) {
     assert.equal(await page.getByTestId('compiler-status').getAttribute(`data-${key}`), expected);
   }
@@ -124,13 +124,13 @@ async function explorerChecks() {
   }
   await page.getByTestId('nav-adapter').click();
   await page.getByTestId('adapter-status').waitFor();
-  await page.getByTestId('adapter-select').selectOption('mutable-alias');
-  assert.match(await page.getByTestId('adapter-diagnostics').textContent(), /GSS2103/);
+  await page.getByTestId('adapter-select').selectOption('dynamic-index-error');
+  assert.match(await page.getByTestId('adapter-diagnostics').textContent(), /GSS2002/);
   await page.getByTestId('adapter-select').selectOption('cross-module-warning');
   assert.match(await page.getByTestId('adapter-diagnostics').textContent(), /warning · GSS2107/);
-  assert.match(await page.getByTestId('adapter-mixing-note').textContent(), /动态字符串/);
+  assert.match(await page.getByTestId('adapter-mixing-note').textContent(), /动态下标/);
   assert.equal(await page.getByTestId('adapter-status').getAttribute('data-state'), 'passed');
-  await page.getByTestId('adapter-select').selectOption('alias-member');
+  await page.getByTestId('adapter-select').selectOption('conditional-alias');
   assert.equal(await page.getByTestId('adapter-status').getAttribute('data-state'), 'passed');
   await page.getByTestId('nav-live').click();
   return { sweep, phaseSelection: true, negativeRollback: true, compilerOnlyLabel: true, adapterDiagnosticsAndBoundary: true, chineseSearch: true, filterRetention: true, navigationScrollReset: true };
@@ -216,7 +216,7 @@ try {
   await writeFile(sourcePath, changed);
   await color('live-title', 'rgb(255, 165, 0)');
   expectedError = true;
-  await writeFile(sourcePath, changed + '\n.invalid { color: red; all: unset; color: blue; }\n');
+  await writeFile(sourcePath, changed + '\n.invalid { broken }\n');
   await page.locator('vite-error-overlay').waitFor({ state: 'attached' });
   await color('live-title', 'rgb(255, 165, 0)');
   await writeFile(sourcePath, original);

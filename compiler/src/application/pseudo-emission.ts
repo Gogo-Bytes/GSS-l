@@ -1,56 +1,148 @@
 import { getOwnershipPath } from '../domain/ownership-path.js';
 import type { ParsedStyleRule } from '../domain/parsed-stylesheet.js';
-import type { PureDeclarationIdentity } from '../domain/readable-name.js';
 import type { DescendantInstance } from '../domain/plan-descendant-conditions.js';
+import { sameStringArray } from '../domain/plan-structural-relations.js';
+import type { ContextualRelationIdentity, PureDeclarationIdentity } from '../domain/readable-name.js';
 import { isPseudoElementRule } from '../domain/rule-classification.js';
-import { ruleCondition, selectorListBranch } from './condition-context.js';
-import { renderStateSuffix } from './selector-rendering.js';
-import { ensureScopePath } from './scope-exports.js';
+import { boundPredicates } from '../domain/selector-bindings.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
+import { ruleCondition, selectorListBranch } from './condition-context.js';
+import { ensureScopePath } from './scope-exports.js';
+import { renderNodeQualifiers, renderWitnessSelector } from './selector-rendering.js';
 
-/** Preserve declared pseudo scope paths and the authored subject specificity. */
-export function emitPseudoRules(input: AtomicEmissionContext & {
-  localRules: readonly ParsedStyleRule[];
-  instances: readonly DescendantInstance<ParsedStyleRule>[];
-}): void {
-  const { rules, localRules, instances, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
-  // Declared pseudo paths remain public scopes even when no declarations survive planning.
-  for (const rule of localRules) {
-    if (isPseudoElementRule(rule)) ensureScopePath(roots, getOwnershipPath(rule.nodes));
+export function emitPseudoRules(
+  input: AtomicEmissionContext & {
+    localRules: readonly ParsedStyleRule[];
+    instances: readonly DescendantInstance<ParsedStyleRule>[];
   }
+): void {
+  const {
+    rules,
+    localRules,
+    instances,
+    moduleId,
+    declarationFor,
+    nameAllocator,
+    roots,
+    moduleOrder
+  } = input;
+
+  for (const rule of localRules) {
+    if (isPseudoElementRule(rule)) {
+      ensureScopePath(roots, getOwnershipPath(rule.nodes));
+    }
+  }
+
   for (const instance of instances) {
-    const { rule, targetPath, declarations, relationRank } = instance;
-    const node = rule.nodes.at(-1)!;
-    const pseudoElement = node.pseudoElement!;
-    const state = node.states.join(':') || 'self';
+    const { rule, targetPath, declarations, relationRank, witnesses } = instance;
+    if (declarations.length === 0) continue;
+
     const wrappers = rule.conditions;
     const condition = ruleCondition(rule);
     const layer = rule.layer;
     const scope = ensureScopePath(roots, targetPath);
-    if (declarations.length === 0) continue;
+
+    // Multi-witness ancestor-conditioned pseudo-element (e.g. `.card:hover .title::before`)
+    if (witnesses.length > 1) {
+      const sourcePath = witnesses[0]!.path;
+      const authoredPath = getOwnershipPath(rule.nodes);
+      const renderedWitnesses = witnesses.map(({ nodeIndex }) =>
+        renderNodeQualifiers(rule.nodes[nodeIndex]!, moduleId, nameAllocator, roots)
+      );
+      const relationIdentity: ContextualRelationIdentity = {
+        moduleId,
+        layer,
+        condition,
+        sourcePath,
+        targetPath,
+        relations: rule.relations.slice(instance.sourceIndex),
+        witnessKey: [
+          ...boundPredicates(instance),
+          `::${rule.nodes.at(-1)!.pseudoElement!}`
+        ].join('|'),
+        ...(!sameStringArray(authoredPath, targetPath) ? { authoredPath } : {})
+      };
+      const targetMarker = nameAllocator.createTargetMarker(relationIdentity);
+      const selector = renderWitnessSelector(witnesses, ({ path }, i) => {
+        const marker =
+          i === witnesses.length - 1
+            ? targetMarker
+            : nameAllocator.createContextMarker(relationIdentity, i, path);
+        ensureScopePath(roots, path).classNames.add(marker);
+        return {
+          prefix: renderedWitnesses[i]!.prefix,
+          marker,
+          suffix: renderedWitnesses[i]!.suffix
+        };
+      });
+      for (const declaration of declarations) {
+        const write = declarationFor(declaration);
+        if (!write) continue;
+        rules.push({
+          kind: 'contextual-atom',
+          className: targetMarker,
+          selector: selectorListBranch(rule, selector),
+          wrappers,
+          layer,
+          relationRank,
+          source: declaration.source,
+          identity: {
+            ...relationIdentity,
+            ...(moduleOrder.get(declaration, instance) ?? {}),
+            ...write
+          }
+        });
+      }
+      continue;
+    }
+
+    const node = rule.nodes.at(-1)!;
+    const pseudoElement = node.pseudoElement!;
     const localMarkers = new Set<string>();
-    const suffix = renderStateSuffix([state], moduleId, nameAllocator, roots, localMarkers);
+    const nodeWithoutPseudo = { ...node, pseudoElement: null };
+    const { prefix, suffix } = renderNodeQualifiers(
+      nodeWithoutPseudo,
+      moduleId,
+      nameAllocator,
+      roots,
+      localMarkers
+    );
+    const hasExtraTests = Boolean(
+      node.attributes.length > 0 || node.tagPrefix || node.externalQualifiers?.length
+    );
+    const state = hasExtraTests
+      ? `compound:${prefix}|${suffix}`
+      : node.states.join(':') || 'self';
     const stateMarkers = [...localMarkers];
+
     for (const declaration of declarations) {
       const write = declarationFor(declaration);
       if (!write) continue;
       const identity: PureDeclarationIdentity = {
-        layer, condition, state, pseudoElement,
-        ...(stateMarkers.length ? { stateMarkers } : {}),
+        layer,
+        condition,
+        state,
+        pseudoElement,
+        ...(stateMarkers.length > 0 ? { stateMarkers } : {}),
         ...(moduleOrder.get(declaration, instance) ?? {}),
         ...write,
-        ...(rule.nodes.length > 1 ? { ownership: { moduleId, path: targetPath, specificity: rule.nodes.length } } : {})
+        ...(rule.nodes.length > 1
+          ? { ownership: { moduleId, path: targetPath, specificity: rule.nodes.length } }
+          : {})
       };
       const className = nameAllocator.createAtomicName(identity);
       scope.classNames.add(className);
+      const fullSelector = `${prefix}${`.${className}`.repeat(rule.nodes.length)}${suffix}::${pseudoElement}`;
       rules.push({
         kind: state === 'self' ? 'pure-atom' : 'contextual-atom',
-        identity, className,
-        // Keep authored class specificity on this target-qualified atom, not a shared weaker atom.
-        selector: selectorListBranch(rule, `${`.${className}`.repeat(rule.nodes.length)}${suffix}::${pseudoElement}`),
-        wrappers, layer, relationRank, source: declaration.source
+        identity,
+        className,
+        selector: selectorListBranch(rule, fullSelector),
+        wrappers,
+        layer,
+        relationRank,
+        source: declaration.source
       });
     }
   }
-
 }

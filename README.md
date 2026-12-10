@@ -2,7 +2,7 @@
 
 GSS-l 把 `.gss` 样式表编译成 CSS，让 React 组件按静态路径选类名：`styles.card.title` 是卡片标题的 class 字符串，可以直接传给 `className`。如果你想用联级写法组织组件样式，又不希望一个元素只因放进某张卡片就自动换样式，可以先试下面的 Playground。
 
-**当前是未发布的 MVP。** 从源码即可试用；已有 Vite、Rspack、Rsbuild 和 webpack 集成，但不保证任意 CSS 都能原子化，也不保证所有宿主配置都能接入。[查看已验证的宿主和版本](docs/HOST-SUPPORT.md)。
+**当前为未发布的 V2 零运行时架构基线。** 从源码即可试用：提供无阻断合法 CSS 原子化编译、跨文件原子类复用、构建期零运行时字符串内联与 Vite 集成；Rspack、Rsbuild 与 webpack 宿主集成当前冻结，待 V2 核心稳定后通过统一宿主内核扩展。[查看 V2 架构说明](docs/ARCHITECTURE.md)。
 
 ## 快速开始
 
@@ -55,19 +55,20 @@ export function Card() {
 
 ## 接入项目
 
-- **React + Vite：** 在现有 Vite React 插件旁配置 `gss({ adapter: gssReact() })`。包尚未发布；要在仓库外试用，按 [React TS 模板接入指南](docs/VITE-TEMPLATE-ACCEPTANCE.md) 从本地 tarball 安装。服务端渲染另见 [React Router Framework SSR](docs/FRAMEWORK-SSR-ACCEPTANCE.md)。
-- **Rspack、Rsbuild、webpack：** 使用各自的 [Rspack](integrations/rspack/README.md)、[Rsbuild](integrations/rsbuild/README.md)、[webpack](integrations/webpack/README.md) 配置。不要把 Vite 专属的虚拟 CSS URL 搬到其他宿主。
-- **TypeScript：** 消费项目直接声明开发依赖 `@gss-l/types`，在环境声明文件中添加 `/// <reference types="@gss-l/types/client" />`。已有 Vite 项目也可用 `@gss-l/vite/client`。这是通用声明，不提供逐文件路径补全或拼写诊断。
+- **React + Vite：** 在现有 Vite React 插件旁配置 `gss({ adapter: gssReact() })`。构建期静态内联会将 `styles.card.title`、`styles['card-header']` 及局部不可变别名直接替换为类名字符串，生产包零 `.gss` JS 运行时对象。包尚未发布；要在仓库外试用，按 [React TS 模板接入指南](docs/VITE-TEMPLATE-ACCEPTANCE.md) 从本地 tarball 安装。服务端渲染另见 [React Router Framework SSR](docs/FRAMEWORK-SSR-ACCEPTANCE.md)。
+- **Rspack、Rsbuild、webpack：** 当前在 V2 重构阶段冻结（未纳入默认工作区验证），待 Vite + Compiler V2 稳定后统一接入。
+- **TypeScript：** 消费项目直接声明开发依赖 `@gss-l/types`，在环境声明文件中添加 `/// <reference types="@gss-l/types/client" />`。已有 Vite 项目也可用 `@gss-l/vite/client`。`styles.xx.xx` 在用户侧纯作字符串使用，不生成逐文件 `.d.ts` 补全；未知静态路径在构建期替换为空串 `""` 并输出终端警告 `GSS2001`，动态计算属性（如 `styles[key]`）报错 `GSS2002`。
 
 ## 了解设计
 
 | 想了解什么 | 从这里读起 |
 | --- | --- |
-| 样式如何变成 CSS？ | [Compiler 设计入口](compiler/src/domain/README.md)：框架无关的核心绑定路径、处理声明；[排序与复用](docs/PROPERTY-ORDER-DESIGN.md)解释哪些声明可以共享 atom，哪些必须保留顺序。 |
+| 整体 V2 架构与契约？ | [V2 架构文档](docs/ARCHITECTURE.md)：无阻断全量 CSS 原子化、自然选择器与 `:global` 语义、零配置 `@media` / `@layer` 排序与零运行时编译替换。 |
+| 样式如何变成 CSS？ | [Compiler 设计入口](compiler/src/domain/README.md)：框架无关的核心绑定路径、处理声明；[排序与复用](docs/PROPERTY-ORDER-DESIGN.md)解释哪些声明可以共享 atom，哪些通过 `orderSlot` 保留顺序。 |
 | 动画也会原子化吗？ | class 上相同的 `animation` 或 `animation-name` 声明可以共享原子类；`@keyframes fade` 仍叫 `fade`，帧内声明不拆成类。[跨文件同名时不保证哪份定义生效](docs/ARCHITECTURE-DIRECTION.md#authored-animation-names)。需要不同效果请用不同名字。 |
-| 哪些 CSS 能写？ | [CSS 能力边界](docs/CSS-CAPABILITY-AUDIT.md)和[回退策略](docs/ARCHITECTURE-DIRECTION.md#preserved-fallback-贡献边界)：区分已支持的转换、保留原声明和无法保证语义时的拒绝。 |
-| JSX 为什么能直接传字符串？ | [React 引用契约](docs/ARCHITECTURE-DIRECTION.md#react-引用与-typescript-契约)：适配器在引用所在文件转换静态路径，不跨组件追踪样式节点，也不支持用 `styles[variant]` 动态选路径。 |
-| 生成的 CSS 如何加载？ | [宿主支持清单](docs/HOST-SUPPORT.md)：开发更新、生产提取和资源加载由宿主集成处理。开发与生产类名不同，SSR 与客户端应使用一致的命名模式。 |
+| 哪些 CSS 能写？ | 合法 CSS 零阻断编译：`.class` 默认本地作用域路径，`.card p` 等裸标签／属性无需 `:global()`，`:global(.ext)` 仅用于转义外部类名，纯全局规则（如 `body {}`、`:root {}`）原样透传；未知或未来 CSS 属性直接单声明原子化并跨文件复用。 |
+| JSX 为什么能直接传字符串？ | [V2 零运行时转换契约](docs/ARCHITECTURE.md)：`@gss-l/react` 在编译期将静态路径折叠为字符串字面量，跨组件直接作为普通 `string` 传递，不支持 `styles[variant]` 动态选路径（`GSS2002`）。 |
+| 生成的 CSS 如何加载？ | [Vite 宿主集成](integrations/vite/src/index.ts)：开发态 HMR 与生产态单 CSS 资源提取、资源 URL 绑定由宿主处理。开发与生产类名不同，SSR 与客户端应使用一致的命名模式。 |
 
 同一模块的多个类名可以组合；不保证同一元素上不同 GSS 模块之间的覆盖顺序。更多完整页面可用 `corepack pnpm task-board` 或 `corepack pnpm article` 启动。
 

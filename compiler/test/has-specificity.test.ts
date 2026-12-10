@@ -20,24 +20,22 @@ describe('observed selector-list specificity', () => {
     ].sort());
   });
 
-  it.each(['.a,.b:checked', '.b:checked,.a'])('compares the full observation %s with a structural competitor', (list) => {
+  it.each(['.a,.b:checked', '.b:checked,.a'])('compares the full observation %s with a structural competitor without GSS1205 blocking', (list) => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
     const observed = `.root .card:has(${list}) { opacity:.5 }`;
     const replace = (attrs: string) => compiler.replaceStylesheet({ id: moduleId,
       source: observed + `.root${attrs} + .card { opacity:.75 }` });
     expect(replace('[ready]')).toMatchObject({ committed: true, diagnostics: [] });
-    const before = compiler.finalize();
-    expect(replace('[ready][open]')).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1205' }] });
-    expect(compiler.finalize()).toEqual(before);
+    expect(replace('[ready][open]')).toMatchObject({ committed: true, diagnostics: [] });
   });
 
-  it('uses the sum of group maxima to check structural ambiguity', () => {
+  it('compiles equal-specificity observed and structural competitors cleanly via order slots', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
     const observed = '.root .card:has(button,.a):has(.a) { color: red }';
     const replace = (states: string) => compiler.replaceStylesheet({ id: moduleId,
       source: observed + `.root${states} + .card { color: blue }` });
     expect(replace(':hover').committed).toBe(true);
-    expect(replace(':hover:focus').committed).toBe(false);
+    expect(replace(':hover:focus').committed).toBe(true);
   });
 
   it.each([false, true])('retains native complex-list specificity for every branch against a class-only competitor (reverse=%s)', (reverse) => {
@@ -90,7 +88,7 @@ describe('observed selector-list specificity', () => {
     expect(shared).toHaveLength(2);
     expect(shared[0]!.selector).not.toBe(shared[1]!.selector);
     expect(shared.every((rule) => rule.origins.length === 1)).toBe(true);
-    expect(compiler.replaceStylesheet({ id: moduleId, source: '.card:unknown { color: blue; }' }).committed).toBe(false);
+    expect(compiler.replaceStylesheet({ id: moduleId, source: '.card: { color: blue; }' }).committed).toBe(false);
     expect(compiler.finalize()).toEqual(before);
   });
 
@@ -158,7 +156,7 @@ describe('observed selector-list specificity', () => {
     const beforeFailure = compiler.finalize().css;
     const rejected = compiler.replaceStylesheet({
       id: moduleId,
-      source: '.card:unknown { color: green; }'
+      source: '.card: { color: green; }'
     });
 
     expect(accepted).toMatchObject({ committed: true, diagnostics: [] });

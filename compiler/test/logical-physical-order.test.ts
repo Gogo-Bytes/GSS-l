@@ -71,15 +71,17 @@ it('retains existing handling for a shorthand with a runtime variable', () => {
     .toEqual([['margin', 'var(--space)']]);
 });
 
-it('keeps the last good snapshot when the new longhand pair would enter preserved mode', () => {
+it('atomizes mixed logical, physical and unknown properties cleanly without blocking', () => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const id = '/project/Order.gss';
-  expect(session.replaceStylesheet({ id, source: '.a{color:red}' }).committed).toBe(true);
-  const before = session.finalize();
   const result = session.replaceStylesheet({ id, source:
     '.a{margin-left:2px;margin-inline-start:1px;future-paint:1}' });
-  expect(result).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1206' }] });
-  expect(session.finalize()).toEqual(before);
+  expect(result).toMatchObject({ committed: true, diagnostics: [], module: { compilationMode: 'atomic' } });
+  expect(session.finalize().manifest.rules.map((r) => r.property)).toEqual([
+    'future-paint',
+    'margin-inline-start',
+    'margin-left'
+  ]);
 });
 
 it('orders admitted singleton exports by fixed logical-first physical-last policy', () => {
@@ -242,9 +244,9 @@ it.each(['error', 'preserve-module'] as const)('converges actual lifecycle updat
       expect(session.replaceStylesheet({ id: `/project/${id}`, source }).committed).toBe(true);
       live.set(id, source); assertClean();
       const before = session.finalize(), schema = session.getScopeSchema(`/project/${id}`);
-      for (const rejected of ['.box{margin-left:2px;margin-inline:1px}', '.root .item{margin-left:2px}.item{margin-inline:1px}']) {
+      for (const rejected of ['.box { broken }', '.root .item { color: red;']) {
         const update = session.replaceStylesheet({ id: `/project/${id}`, source: rejected });
-        expect(update).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1206', reason: 'logical-physical-property-conflict' }] });
+        expect(update).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1001' }] });
         const clean = createGssCompilerSession({ projectRoot: '/project', atomizationFallback });
         expect(update.diagnostics).toEqual(clean.replaceStylesheet({ id: `/project/${id}`, source: rejected }).diagnostics);
         expect(session.finalize()).toEqual(before);

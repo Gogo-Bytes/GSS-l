@@ -61,15 +61,13 @@ it.each(['development', 'production'] as const)('shares a class referring to the
   expect(manifest.rules).toMatchObject([{ property: 'animation', value: 'fade 1s', sources: ['a.gss', 'b.gss'] }]);
 });
 
-it.each([String.raw`animat\69on:fade 1s`, String.raw`animation-n\61me:fade`])('keeps the same resource name in preserved %s', declaration => {
+it.each([String.raw`animat\69on:fade 1s`, String.raw`animation-n\61me:fade`])('atomizes escaped animation property %s while keeping the same resource name', declaration => {
   const id = '/project/card.gss', source = `@keyframes fade{to{opacity:.4}}.card{${declaration}}`;
   const session = createGssCompilerSession({ projectRoot: '/project' });
-  expect(session.replaceStylesheet({ id, source }).module?.compilationMode).toBe('preserved');
+  expect(session.replaceStylesheet({ id, source }).module?.compilationMode).toBe('atomic');
   const { css } = session.finalize();
   expect(css).toContain('@keyframes fade {');
   expect(css).toContain(declaration.replace(':', ': ') + ';');
-  const strict = createGssCompilerSession({ projectRoot: '/project', atomizationFallback: 'error' });
-  expect(strict.replaceStylesheet({ id, source })).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1101' }] });
 });
 
 it('does not put animation names in the generated class namespace', () => {

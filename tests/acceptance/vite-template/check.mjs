@@ -248,7 +248,7 @@ try {
   await page.getByRole('button', { name: 'Count 2', exact: true }).waitFor();
   await page.evaluate(() => { window.__consumerDocument = 'invalid-lkg'; });
   expectedError = true;
-  await writeFile(sheet, changed + '\n.invalid { color: red; all: unset; color: blue; }\n');
+  await writeFile(sheet, changed + '\n.invalid { broken }\n');
   await page.locator('vite-error-overlay').waitFor({ state: 'attached' });
   await color('rgb(30, 60, 180)');
   assert.equal(await page.evaluate(() => window.__consumerDocument), 'invalid-lkg');
@@ -300,7 +300,7 @@ try {
   assert.notEqual(scopeAdded.className, initial.className);
   report.addedScope = addedScope;
   expectedError = true;
-  await writeFile(sheet, reshaped + '\n.invalid { color: red; all: unset; color: blue; }\n');
+  await writeFile(sheet, reshaped + '\n.invalid { broken }\n');
   await page.locator('vite-error-overlay').waitFor({ state: 'attached' });
   await color('rgb(180, 20, 30)');
   assert.equal(await page.evaluate((className) => {
@@ -334,8 +334,8 @@ try {
   await cp(join(app, 'dist'), join(evidence, 'dist'), { recursive: true });
   const manifest = JSON.parse(await readFile(join(app, 'dist/gss-manifest.json'), 'utf8'));
   assert.deepEqual(manifest.compiler.modules, ['src/App.gss', 'src/Card.gss', 'src/Detail.gss', 'src/Edge.gss']);
-  assert.deepEqual([...new Set(manifest.compiler.preservedRules.map(r => r.moduleId))], ['src/Card.gss']);
-  assert.deepEqual(manifest.compiler.moduleDetails.map(m => m.compilationMode), ['atomic', 'preserved', 'atomic', 'atomic']);
+  assert.deepEqual(manifest.compiler.preservedRules, []);
+  assert.deepEqual(manifest.compiler.moduleDetails.map(m => m.compilationMode), ['atomic', 'atomic', 'atomic', 'atomic']);
   assert.ok(manifest.compiler.rules.some((rule) => rule.sources.includes('src/Detail.gss') &&
     rule.property === 'color' && rule.value === 'rgb(20, 100, 40)'), 'Lazy detail CSS must be in initial census');
   await serve('preview');

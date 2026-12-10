@@ -23,7 +23,7 @@ const sources = {
 
 type ModuleId = keyof typeof sources;
 const ids = Object.keys(sources).sort() as ModuleId[];
-const invalid = '.broken { color: red; all: unset; color: blue; }';
+const invalid = '.broken { broken }';
 
 function random(seed: number): () => number {
   let state = seed;
@@ -37,14 +37,14 @@ function withoutGeneration(snapshot: ReturnType<ReturnType<typeof createGssCompi
   return { css: snapshot.css, manifest: snapshot.manifest, report: snapshot.report };
 }
 
-it('keeps Unicode-distinct resource and preserved Module order independent of registration', () => {
+it('keeps Unicode-distinct resource and global pass-through Module order independent of registration', () => {
   const ids = ['caf\u00e9.gss', 'cafe\u0301.gss'] as const;
   const compile = (order: readonly string[]) => {
     const session = createGssCompilerSession({ projectRoot: root });
     for (const id of order) {
       expect(session.replaceStylesheet({ id: `${root}/${id}`, source:
-        '@keyframes pulse { to { opacity: 1; } } .card { future-paint: red; animation-name: pulse; }' }))
-        .toMatchObject({ committed: true, module: { compilationMode: 'preserved' } });
+        '@keyframes pulse { to { opacity: 1; } } body { margin: 0; } .card { future-paint: red; animation-name: pulse; }' }))
+        .toMatchObject({ committed: true, module: { compilationMode: 'atomic' } });
     }
     const snapshot = session.finalize();
     return { css: snapshot.css, sourceMap: snapshot.sourceMap,
@@ -123,7 +123,7 @@ describe.each(targetCases)('target-aware bound resource census: $name', ({ stage
             { url: 'bad.svg', identity: 'bad-one.svg' }, { url: 'bad.svg', identity: 'bad-two.svg' }
           ] });
         expect(failed).toMatchObject({ committed: false, generation,
-          diagnostics: [{ code: action === 1 ? 'GSS1204' : 'GSS1501' }] });
+          diagnostics: [{ code: action === 1 ? 'GSS1001' : 'GSS1501' }] });
         expect(session.finalize({ resolveAssetUrl: (identity) => `/one/${identity}` })).toEqual(previous);
       } else {
         const variant = (next() >>> 16) % 2;
@@ -190,12 +190,11 @@ describe('full-census snapshot convergence through the public session', () => {
         const source = action === 1 ? invalid : sources[name][(next() >>> 16) % sources[name].length]!;
         const result = session.replaceStylesheet({ id, source });
         if (source === invalid) {
-          expect(result).toMatchObject({ committed: false, generation, diagnostics: [{ code: 'GSS1204' }] });
+          expect(result).toMatchObject({ committed: false, generation, diagnostics: [{ code: 'GSS1001' }] });
         } else {
           expect(result).toMatchObject({
             committed: true,
-            diagnostics: source.includes('unregistered-shorthand')
-              ? [{ code: 'GSS1104', reason: 'module-preserved-fallback' }] : []
+            diagnostics: []
           });
           live.set(name, source);
           generation++;

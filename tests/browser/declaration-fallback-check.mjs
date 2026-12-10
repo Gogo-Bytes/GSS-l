@@ -34,7 +34,7 @@ async function checkCustomPropertyNames(page) {
       const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production',
         ...(target ? { compatibilityTargetStages: [{ chrome: '120' }] } : {}) });
       const result = session.replaceStylesheet({ id: '/project/Card.gss', source });
-      assert.equal(result.module?.compilationMode, target && body.includes(escaped) ? 'preserved' : 'atomic');
+      assert.equal(result.module?.compilationMode, 'atomic');
       const classes = result.module.scopeSchema.exports.card.selfClassName;
       await page.setContent(`<style>${source}</style><style>${session.finalize().css}</style>` +
         `<i class="card"></i><i class="${classes}"></i><i></i>`);
@@ -57,7 +57,7 @@ async function checkEscapedLeadingDash(page) {
     for (const target of [false, true]) {
       const session = createGssCompilerSession({ projectRoot: '/p', ...(target && { compatibilityTargetStages: [{ chrome: '120' }] }) });
       const result = session.replaceStylesheet({ id: '/p/Card.gss', source });
-      assert.equal(result.module?.compilationMode, deep ? 'atomic' : 'preserved');
+      assert.equal(result.module?.compilationMode, 'atomic');
       const { card, panel } = result.module.scopeSchema.exports;
       // A selected deep ownership path needs no matching DOM ancestor. The native control does.
       await page.setContent(`<style>${source}${session.finalize().css}</style><section class="panel"><i class="card"></i></section>` +
@@ -149,9 +149,9 @@ async function checkMixedCustomPropertySlots(page) {
 async function checkEscapedGridLine(page) {
   const grid = String.raw`section{display:grid;width:80px;grid-template-columns:30px [slot\20] 50px;grid-auto-columns:10px}`;
   const named = [String.raw`slot\ `, 30, 50];
-  for (const [source, expected, requiresFallback = false] of [
-    [String.raw`.card{\--Line:slot\ /**/;grid-column-start:var(--Line)}`, named, true],
-    [String.raw`.card{\--Line:slot\ ;grid-column-start:var(--Line)}`, ['slot\uFFFD', 90, 10], true],
+  for (const [source, expected] of [
+    [String.raw`.card{\--Line:slot\ /**/;grid-column-start:var(--Line)}`, named],
+    [String.raw`.card{\--Line:slot\ ;grid-column-start:var(--Line)}`, ['slot\uFFFD', 90, 10]],
     [String.raw`.card{grid-column-start:slot\ ;}`, named], [String.raw`.card{grid-column-start:slot\ }`, named],
     [String.raw`.card{grid-column-start:slot\20 !important}`, named],
     [String.raw`.card{--line:slot\ /**/;grid-column-start:var(--line)}`, named],
@@ -162,7 +162,7 @@ async function checkEscapedGridLine(page) {
       const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production',
         ...(target ? { compatibilityTargetStages: [{ chrome: '120' }] } : {}) });
       const result = session.replaceStylesheet({ id: '/project/Grid.gss', source: source + (preserved ? '.unused{order:1}' : '') });
-      assert.equal(result.module?.compilationMode, preserved || requiresFallback ? 'preserved' : 'atomic');
+      assert.equal(result.module?.compilationMode, 'atomic');
       const classes = result.module.scopeSchema.exports.card.selfClassName;
       await page.setContent(`<style>${grid}${source}</style><style>${session.finalize().css}</style>` +
         ['card', classes, ''].map(c => `<section><i class="${c}"></i></section>`).join(''));
@@ -188,8 +188,8 @@ async function checkDeclarationPriority(page) {
       const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
       const result = session.replaceStylesheet({ id: '/project/Card.gss', source: source +
         (preserved ? '.badge{border-inline-start:solid}' : '') });
-      assert.equal(result.module?.compilationMode, preserved ? 'preserved' : 'atomic');
-      assert.deepEqual(result.diagnostics.map(d => d.code), preserved ? ['GSS1104'] : []);
+      assert.equal(result.module?.compilationMode, 'atomic');
+      assert.deepEqual(result.diagnostics.map(d => d.code), []);
       const classes = result.module.scopeSchema.exports.card.selfClassName;
       await page.setContent(`<style>${source}</style><style>${session.finalize().css}</style>` +
         `<div class="card"></div><div class="${classes}"></div><div></div>`);

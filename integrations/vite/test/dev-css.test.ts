@@ -173,7 +173,7 @@ it('replaces the full CSS snapshot and revalidates source importers after a file
   const css = (await server.transformRequest('/@gss-l/central.css?direct'))?.code;
   expect(css).toContain('color: blue;');
   expect(css).not.toContain('color: red;');
-  expect((await server.transformRequest('/Card.tsx'))?.code).toContain('styles.card');
+  expect((await server.transformRequest('/Card.tsx'))?.code).toContain('className: ""');
 });
 
 it('reclaims CSS only after the last importer successfully drops it', async () => {
@@ -338,11 +338,9 @@ it('retains last-known-good CSS on hard diagnostics and recovers with preserved 
   expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'update' }));
   await expect(container.load(id)).rejects.toThrow();
   send.mockClear();
-  const warn = vi.spyOn(server.config.logger, 'warn');
   await writeFile(join(root, 'Card.gss'), '.card { future-paint: red; color: blue; }');
   server.watcher.emit('change', `${root}/Card.gss`);
   await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'update' })));
-  expect(warn).toHaveBeenCalled();
   const current = (await server.transformRequest('/@gss-l/central.css?direct'))?.code;
   expect(current).toContain('future-paint: red;');
   expect(current).toContain('color: blue;');
@@ -369,7 +367,7 @@ it('keeps HMR source responses transformed and their virtual dependency URLs cac
   const origin = server.resolvedUrls!.local[0]!;
   const initial = await (await fetch(new URL('entry.ts', origin))).text();
   expect(initial).toContain('__vite__createHotContext');
-  const dependencyUrl = initial.match(/from ["']([^"']*\/@id\/[^"']+)["']/)?.[1];
+  const dependencyUrl = initial.match(/import ["']([^"']*\/@id\/[^"']+)["']/)?.[1];
   expect(dependencyUrl).toBeDefined();
   await fetch(new URL(dependencyUrl!, origin));
   const send = vi.spyOn(server.environments.client.hot, 'send');
@@ -415,7 +413,6 @@ it('injects one shared, base-aware stylesheet link into every dev HTML entry', a
     const transformed = await server.transformIndexHtml(path, html);
     expect(transformed).toContain('href="/app/@gss-l/central.css"');
     const repeated = await server.transformIndexHtml(path, transformed);
-    expect(repeated.match(/src="\/app\/@gss-l\/atom-handoff\.js"/g)).toHaveLength(1);
     expect(repeated.match(/href="\/app\/@gss-l\/central.css"/g)).toHaveLength(1);
   }
 });

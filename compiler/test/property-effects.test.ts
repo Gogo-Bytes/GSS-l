@@ -195,9 +195,9 @@ describe('PropertyEffectRegistry', () => {
     expect(comparePropertyRenderOrder('border-top-color', 'border')).toBeGreaterThan(0);
   });
 
-  it('does not promote an external-only shorthand in the final selector-independent tie key', () => {
+  it('orders logical border-inline-start before physical border shorthand in tie key', () => {
     expect(propertyWriteRelation('border', 'border-inline-start')).toBe('directional');
-    expect(comparePropertyRenderOrder('border', 'border-inline-start')).toBeLessThan(0);
+    expect(comparePropertyRenderOrder('border-inline-start', 'border')).toBeLessThan(0);
   });
 
   it('classifies custom properties, longhands, shorthands, and unknowns', () => {
@@ -228,7 +228,7 @@ it.each([
   ['word-wrap', 'overflow-wrap', 'shared-write'], ['border', 'border-image-source', 'shared-write'],
   ['margin-inline-start', 'margin-left', 'directional'], ['inline-size', 'height', 'directional'],
   ['margin-inline-start', 'padding-left', 'disjoint'], ['margin-inline-start', 'margin-inline-end', 'disjoint'],
-  ['--Tone', '--tone', 'disjoint'], ['future-paint', 'color', 'unknown'], ['future-paint', 'future-paint', 'unknown']
+  ['--Tone', '--tone', 'disjoint'], ['future-paint', 'color', 'unknown'], ['future-paint', 'future-paint', 'shared-write'], ['all', 'color', 'shared-write']
 ])('compares registered writes without inferring coverage: %s / %s', (a, b, expected) => {
   expect(propertyWriteRelation(a, b)).toBe(expected);
   expect(propertyWriteRelation(b, a)).toBe(expected);
