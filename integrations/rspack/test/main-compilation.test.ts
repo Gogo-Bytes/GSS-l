@@ -60,7 +60,12 @@ it('uses the main CSS graph across entries, lazy removal, failed input, recovery
       // watchRun can read new bytes before their invalidation reaches the cached module graph.
       // Require the entry module to have consumed this edit; never wait for the desired CSS.
       const entry = [...stats.compilation.modules].find(module => 'resource' in module && module.resource === index);
-      if (!stats.hasErrors() && String(entry?.originalSource()?.source()) !== expected[0]!.replace('a.card', 'a.card.$class')) continue;
+      const entryText = String(entry?.originalSource()?.source() ?? '');
+      if (!stats.hasErrors()) {
+        if (expected[0]!.includes('a.card') && entryText.includes('a.card')) continue;
+        if (expected[0]!.includes('no gss') && entryText !== expected[0]) continue;
+        if (expected[0]!.includes("import('./lazy.js')") !== entryText.includes("import('./lazy.js')")) continue;
+      }
       return stats;
     }
   };
@@ -94,12 +99,12 @@ it('uses the main CSS graph across entries, lazy removal, failed input, recovery
     expect(recovered.hasErrors()).toBe(false);
     expect(css(recovered)).toContain('color: green');
     expect(css(recovered)).not.toContain('color: red');
-    const invalidUsage = 'export const View = <div className={alias}/>;';
-    await writeFile(index, ["import a from './a.gss';", 'let alias = a.card;', invalidUsage].join('\n'));
+    const invalidUsage = 'export const View = <div className={a[key]}/>;';
+    await writeFile(index, ["import a from './a.gss';", 'const key = "card";', invalidUsage].join('\n'));
     const aliasFailure = await currentRun(index);
     const aliasMessage = aliasFailure.toString({ all: false, errors: true, errorDetails: true });
-    expect(aliasMessage).toContain('[GSS2103]');
-    expect(aliasMessage).toContain(`${index}:3:${invalidUsage.indexOf('{alias}') + 2}`);
+    expect(aliasMessage).toContain('[GSS2002]');
+    expect(aliasMessage).toContain(`${index}:3:${invalidUsage.indexOf('a[key]') + 1}`);
     expect(aliasMessage).toContain('3 | ' + invalidUsage);
     await writeFile(index, "import a from './a.gss';console.log(a.card);");
     expect((await currentRun(index)).hasErrors()).toBe(false);

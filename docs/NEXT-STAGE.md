@@ -1,12 +1,17 @@
 # 当前计划
 
-## 当前阶段（V2 核心闭环与后续方向）
+## 当前阶段（V2 四宿主闭环与后续方向）
 
-仓库已完成 **V2 架构重构（Milestones 1–4）** 与 **阶段一工程加固（[#72](https://github.com/Gogo-Bytes/GSS-l/issues/72)）**：工程基建整顿与死代码清理、无阻断 CSS 解析与自然选择器绑定、`Bucket + OrderSlot` 原子排序与跨文件去重引擎、`@gss-l/react` + `@gss-l/vite` 零运行时静态字符串内联闭环、核心解析器/适配器模块拆解、25 模块真实业务样式压测及 GitHub Actions CI（`.github/workflows/ci.yml`）。权威架构契约见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+仓库已完成 **V2 架构重构（Milestones 1–5）** 与 **阶段一工程加固（[#72](https://github.com/Gogo-Bytes/GSS-l/issues/72)）**：
+- 零阻断全量 CSS 原子化与 `Bucket + OrderSlot` 跨文件去重引擎（`@gss-l/compiler`）；
+- 构建期零运行时静态字符串折叠（`@gss-l/react`）；
+- 基于 `@gss-l/integration-preparation` 共享宿主核心层统一的四大构建工具闭环（`@gss-l/vite`、`@gss-l/webpack`、`@gss-l/rspack`、`@gss-l/rsbuild`）；
+- 25 样式表设计系统压测与 GitHub Actions CI（`.github/workflows/ci.yml`）。
+
+权威架构契约见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 后续里程碑（须经负责人明确启动后推进）：
-- **阶段二（Milestone 5）**：基于 `unplugin` 或统一宿主核心层恢复并重写 Webpack / Rspack / Rsbuild 集成（当前 `integrations/{webpack,rspack,rsbuild,shared}` 已在 `pnpm-workspace.yaml` 冻结）。
-- **阶段三**：对外开源试用与 `0.1.0-alpha` 打包/文档发布准备。
+- **阶段三**：对外开源试用与 `0.1.0-alpha` 打包、导出校验与面向用户的文档准备。
 
 收到真实组件的层叠反例或构建问题时，先记录最小 `.gss`、实际使用的 React 路径、宿主版本和预期效果。能按 [ARCHITECTURE.md](ARCHITECTURE.md) 既有契约判断对错的缺陷，在现有测试载体中复现、修复并验证；若涉及系统方向或产品契约变更，带上反例交负责人决定。
 

@@ -2,7 +2,7 @@ packages:
   - compiler
   - types
   - adapters/*
-  - integrations/vite
+  - integrations/*
   - examples/*
   - tests
   - integrations/vite/test/consumer

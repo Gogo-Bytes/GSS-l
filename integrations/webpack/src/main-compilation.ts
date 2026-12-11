@@ -3,8 +3,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { GssCompilerConfig, GssSourceAdapter, ReplaceStylesheetInput, FinalizeGssOptions } from '@gss-l/compiler';
 import type { Compilation, Compiler, Module } from 'webpack';
-import { prepareCandidateSnapshot } from '@gss-l/integration-preparation';
-import { createStylesheetPreparation, StylesheetPreparationError } from '@gss-l/integration-preparation';
+import {
+  createStylesheetPreparation,
+  encodeAggregatePayload,
+  prepareCandidateSnapshot,
+  StylesheetPreparationError
+} from '@gss-l/integration-preparation';
 import { createSourceLoaderPreparation, SourceDiagnosticError, type GssLoaderContext } from './source-loader.js';
 import { installPublication } from './publication.js';
 
@@ -50,7 +54,9 @@ export function installMainCompilation(compiler: Compiler, options: {
   compiler.hooks.thisCompilation.tap(name, compilation => {
     const prepare = createStylesheetPreparation(options.config, id => options.read(id, compilation));
     rounds.set(compilation, { prepare });
-    const prepareSource = createSourceLoaderPreparation(options.adapter, prepare);
+    const prepareSource = createSourceLoaderPreparation(options.adapter, prepare, {
+      zeroRuntime: options.config.namingMode === 'production'
+    });
     compiler.webpack.NormalModule.getCompilationHooks(compilation).loader.tap(name, context => {
       (context as GssLoaderContext).gssPrepareSource = prepareSource;
     });
@@ -80,9 +86,13 @@ export function installMainCompilation(compiler: Compiler, options: {
       const candidate = await prepareCandidateSnapshot(options.config, ids, round.prepare, options.finalize);
       publication.stage(compilation, candidate);
       const { css, sourceMap } = candidate.snapshot;
-      const payload = JSON.stringify({ css, sourceMap: { ...structuredClone(sourceMap),
-        sources: sourceMap.sources.map(id => path.resolve(options.config.projectRoot, id)) } });
-      const request = `${aggregateId}?gss=${Buffer.from(payload).toString('base64url')}`;
+      const request = `${aggregateId}?gss=${encodeAggregatePayload({
+        css,
+        sourceMap: {
+          ...structuredClone(sourceMap),
+          sources: sourceMap.sources.map((id) => path.resolve(options.config.projectRoot, id))
+        }
+      })}`;
       round.request = request;
       // Attach the same aggregate to every current entry; do not partition global ordering by lazy chunk.
       for (const entryName of [...compilation.entries.keys()]) {

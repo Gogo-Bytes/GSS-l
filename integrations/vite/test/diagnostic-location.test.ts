@@ -303,7 +303,7 @@ it('locates a failed cached production refresh and recovers on a later watch bui
     logLevel: 'silent',
     build: {
       write: false,
-      watch: { buildDelay: 20 },
+      watch: { buildDelay: 20, chokidar: { usePolling: process.platform === 'linux', interval: 40 } },
       rollupOptions: { input: `${root}/Card.tsx` }
     }
   });

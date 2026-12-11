@@ -92,10 +92,10 @@ it('retains asset identity and uses the final host URL resolver', async () => {
   expect(result.stylesheets[0]?.input.assetReferences).toEqual([{ url: './image.png', identity: 'image-1' }]);
 });
 
-it('retains preserved mode and warnings through global replay', async () => {
+it('atomizes unknown future properties cleanly through global replay', async () => {
   const prepare = createStylesheetPreparation(config, async () => ({ source: '.card { future-property: value; }' }));
   const result = await prepareCandidateSnapshot(config, [a], prepare);
-  expect(result.stylesheets[0]?.module.compilationMode).toBe('preserved');
+  expect(result.stylesheets[0]?.module.compilationMode).toBe('atomic');
   expect(result.snapshot.css).toContain('future-property: value');
-  expect(result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'GSS1104', id: a })]));
+  expect(result.diagnostics).toEqual([]);
 });

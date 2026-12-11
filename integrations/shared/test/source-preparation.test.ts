@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createGssCompilerSession, type GssSourceAdapter } from '@gss-l/compiler';
 import { react } from '@gss-l/react';
-import { createStylesheetPreparation, prepareSource, StylesheetPreparationError } from '../src/source-preparation.js';
+import {
+  createBundlerSourcePreparation,
+  createStylesheetPreparation,
+  prepareSource,
+  StylesheetPreparationError
+} from '../src/index.js';
 
 const config = { projectRoot: '/project' };
 const id = '/project/Card.gss';
@@ -51,12 +56,34 @@ describe('stylesheet input snapshots', () => {
     expect(Object.isFrozen(prepared.input.assetReferences?.[0])).toBe(true);
   });
 
-  it('keeps preserved fallback and its warning instead of treating it as a preparation error', async () => {
+  it('atomizes unknown future properties cleanly without preserved fallback', async () => {
     const prepared = await createStylesheetPreparation(config, async () => ({
       source: '.card { future-property: value; }'
     }))(id);
-    expect(prepared.module.compilationMode).toBe('preserved');
-    expect(prepared.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'GSS1104' })]));
+    expect(prepared.module.compilationMode).toBe('atomic');
+    expect(prepared.diagnostics).toEqual([]);
+  });
+
+  it('emits zero-byte runtime JS for .gss modules when zeroRuntime is enabled', async () => {
+    const prepare = createStylesheetPreparation(
+      { projectRoot: '/project', namingMode: 'production' },
+      async () => ({ source: '.card { color: red; }' })
+    );
+    const runLoader = createBundlerSourcePreparation(react(), prepare, { zeroRuntime: true });
+    const deps: string[] = [];
+    const output = await runLoader(
+      {
+        resourcePath: id,
+        addDependency: (file) => deps.push(file),
+        emitWarning: () => {},
+        getLogger: () => ({ info: () => {} }),
+        resolve: (_ctx, _req, cb) => cb(null, id)
+      },
+      '.card { color: red; }'
+    );
+    expect(deps).toEqual([id]);
+    expect(output?.code).toBe('export default {};\n');
+    expect(output?.code).not.toContain('$class');
   });
 });
 
@@ -69,7 +96,9 @@ describe('source preparation', () => {
     expect(resolve).toHaveBeenCalledWith('./Card.gss', '/project/Card.tsx');
     expect(watch).toHaveBeenCalledWith(id);
     expect(output?.dependencies).toEqual([id]);
-    expect(output?.transformed?.code).toContain('className={styles.card.$class}');
+    expect(output?.transformed?.code).toContain('import "./Card.gss";');
+    expect(output?.transformed?.code).toMatch(/className=\{"g-color-red-[A-Za-z0-9_-]+"\}/);
+    expect(output?.transformed?.code).not.toContain('.$class');
     expect(output?.transformed?.map?.sourcesContent).toEqual([source]);
     expect(output?.transformed?.diagnostics).toEqual([]);
   });
@@ -83,8 +112,12 @@ describe('source preparation', () => {
     });
     expect(read).toHaveBeenCalledTimes(1);
     expect(output?.dependencies).toEqual([id]);
-    expect(output?.transformed?.code).toContain('className={a.card.$class}');
-    expect(output?.transformed?.code).toContain('className={b.card.$class}');
+    expect(output?.transformed?.code).toContain('import "./Card.gss";');
+    expect(output?.transformed?.code).toContain('import "@/Card.gss";');
+    expect(output?.transformed?.code).toMatch(
+      /<div className=\{"g-color-red-[A-Za-z0-9_-]+"\}/
+    );
+    expect(output?.transformed?.code).not.toContain('.$class');
   });
 
   it('registers a failed dependency before preparation and never calls transform with an old schema', async () => {

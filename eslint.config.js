@@ -6,8 +6,7 @@ export default tseslint.config(
     ignores: [
       '**/dist/**',
       '**/coverage/**',
-      'artifacts/**',
-      'integrations/{webpack,rspack,rsbuild,shared}/**'
+      'artifacts/**'
     ]
   },
   eslint.configs.recommended,

@@ -1,6 +1,6 @@
 # GSS 支持范围与验证记录
 
-GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECTURE.md)）。当前工作区聚焦 `@gss-l/compiler`（零阻断全量合法 CSS 原子化与跨文件复用）、`@gss-l/react`（构建期零运行时静态路径字符串折叠）与 `@gss-l/vite` 宿主闭环；`integrations/{webpack,rspack,rsbuild,shared}` 暂时冻结，待 V2 核心稳定后通过统一宿主插件层恢复扩展。历史架构演进背景见[架构方向](ARCHITECTURE-DIRECTION.md)与[属性排序设计](PROPERTY-ORDER-DESIGN.md)。
+GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECTURE.md)）。全仓 12 个工作区包均已活跃，覆盖 `@gss-l/compiler`（零阻断全量合法 CSS 原子化与跨文件复用）、`@gss-l/react`（构建期零运行时静态路径字符串折叠）以及基于 `@gss-l/integration-preparation` 共享宿主核心层构建的四大宿主插件：`@gss-l/vite`、`@gss-l/webpack`、`@gss-l/rspack` 与 `@gss-l/rsbuild`（生产模式统一零运行时擦除）。历史架构演进背景见[架构方向](ARCHITECTURE-DIRECTION.md)与[属性排序设计](PROPERTY-ORDER-DESIGN.md)。
 
 ## V2 核心契约概览
 
