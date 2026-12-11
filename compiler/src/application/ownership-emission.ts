@@ -150,7 +150,7 @@ export function emitOwnershipRules(
             ...(moduleOrder.get(declaration, instance) ?? {}),
             ...(stateMarkers.length > 0 ? { stateMarkers } : {}),
             ...write,
-            ...(subjectMarker || rule.nodes.length > 1
+            ...(subjectMarker
               ? { ownership: { moduleId, path: targetPath, specificity: rule.nodes.length } }
               : {})
           };
