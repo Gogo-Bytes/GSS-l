@@ -80,9 +80,8 @@ async function image(page, target) {
   return page.locator(`[data-target="${target.name}"]`).screenshot({ animations: 'disabled', caret: 'hide' });
 }
 
-// A browser-matched external descendant can hit a ranked target even when its
-// owned anchor has a completely different path. Check rejection and last-good
-// behavior here, not parity for an input that must never be committed.
+// An external descendant can hit a ranked target under a different owned anchor.
+// V2 accepts the competition. A subsequent syntax error must retain that result.
 async function checkExternalTargetBoundary(native, atomic, engineReport) {
   const seed = '.button:hover { background-color: red; } .button[aria-pressed="true"] { background-color: blue; }';
   const nativeSeed = '.native-button:hover { background-color: red; } .native-button[aria-pressed="true"] { background-color: blue; }';
@@ -97,32 +96,36 @@ async function checkExternalTargetBoundary(native, atomic, engineReport) {
   }, className);
   for (const atomizationFallback of ['error', 'preserve-module']) {
     const session = createGssCompilerSession({ projectRoot: '/rank-acceptance', atomizationFallback });
-    assert.equal(session.replaceStylesheet({ id, source: seed + ' .root :global([aria-pressed="true"]) { color: green; }' }).committed, true);
-    const snapshot = session.finalize(), schema = session.getScopeSchema(id);
-    const fixture = { targets: [target], nativeCss: nativeSeed + ' .native-root [aria-pressed="true"] { color: green; }' };
-    await mount(native, fixture);
-    await wrapAnchor(native, 'native-root');
-    await mount(atomic, fixture, { snapshot, classes: { button: schema.exports.button.selfClassName } });
-    await wrapAnchor(atomic, schema.exports.root.selfClassName);
-    const reference = await sample(native, target, state), lastGood = await sample(atomic, target, state);
-    assert.equal(reference.background, 'rgb(0, 0, 255)');
-    assert.equal(reference.color, 'rgb(0, 128, 0)');
-    assert.deepEqual(lastGood, reference, 'Noncompeting external color remains accepted and browser-matched');
-    engineReport.externalTargetBoundaries.push({ atomizationFallback, property: 'color', committed: true, reference, lastGood });
-    for (const property of ['background-color', 'background']) {
-      const result = session.replaceStylesheet({ id, source: seed + ` .root :global([aria-pressed="true"]) { ${property}: green; }` });
-      assert.equal(result.committed, false);
-      assert.deepEqual(result.diagnostics, [{ code: 'GSS1205', severity: 'error', phase: 'resolve', id,
-        reason: 'ambiguous-coactive-state-conflict', message: 'Coactive descendant conditions assign ambiguous background-color on button.' }]);
+    for (const property of ['color', 'background-color', 'background']) {
+      const source = seed + ` .root :global([aria-pressed="true"]) { ${property}: green; }`;
+      const result = session.replaceStylesheet({ id, source });
+      assert.equal(result.committed, true);
+      assert.deepEqual(result.diagnostics, []);
+      assert.equal(result.module.compilationMode, 'atomic');
+      const fixture = { targets: [target], nativeCss: nativeSeed + ` .native-root [aria-pressed="true"] { ${property}: green; }` };
+      const readCompiled = async () => {
+        const { button, root } = session.getScopeSchema(id).exports;
+        await mount(atomic, fixture, { snapshot: session.finalize(), classes: { button: button.selfClassName } });
+        await wrapAnchor(atomic, root.selfClassName);
+        return sample(atomic, target, state);
+      };
+      await mount(native, fixture);
+      await wrapAnchor(native, 'native-root');
+      const reference = await sample(native, target, state), actual = await readCompiled();
+      assert.equal(reference.background, property === 'color' ? 'rgb(0, 0, 255)' : 'rgb(0, 128, 0)');
+      if (property === 'color') assert.equal(reference.color, 'rgb(0, 128, 0)');
+      assert.deepEqual(actual, reference, `External ${property} must match native cascade`);
+
+      const snapshot = session.finalize(), schema = session.getScopeSchema(id);
+      const broken = session.replaceStylesheet({ id, source: source + ' .broken {' });
+      assert.equal(broken.committed, false);
+      assert.deepEqual(broken.diagnostics.map(d => d.code), ['GSS1001']);
       assert.deepEqual(session.finalize(), snapshot);
       assert.deepEqual(session.getScopeSchema(id), schema);
-      await mount(native, { targets: [target], nativeCss: nativeSeed + ` .native-root [aria-pressed="true"] { ${property}: green; }` });
-      await wrapAnchor(native, 'native-root');
-      const rejectedNative = await sample(native, target, state), retainedCompiled = await sample(atomic, target, state);
-      assert.equal(rejectedNative.background, 'rgb(0, 128, 0)', 'Different anchor does not prove external target disjointness');
-      assert.deepEqual(retainedCompiled, lastGood, 'Rejected replacement leaves the last-good browser rendering unchanged');
-      engineReport.externalTargetBoundaries.push({ atomizationFallback, property, committed: false,
-        diagnostics: result.diagnostics, rejectedNative, retainedCompiled });
+      const retained = await readCompiled();
+      assert.deepEqual(retained, actual, 'Rejected replacement leaves the last-good browser rendering unchanged');
+      engineReport.externalTargetBoundaries.push({ atomizationFallback, property, committed: true,
+        reference, actual, rejectedDiagnostics: broken.diagnostics, retained });
     }
   }
 }
