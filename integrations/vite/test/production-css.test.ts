@@ -8,6 +8,7 @@ import { renderToString } from 'react-dom/server';
 import { react } from '@gss-l/react';
 import { gss } from '../src/index.js';
 import { resolveViteCssTargets } from '../src/css-targets.js';
+import { watchOptions } from './watch-options.js';
 
 const roots: string[] = [];
 const watchers: Rollup.RollupWatcher[] = [];
@@ -564,7 +565,7 @@ function nextWatchBuild(watcher: Rollup.RollupWatcher): Promise<void> {
 it('rebuilds target-derived compatibility CSS from the current watch census', async () => {
   const root = await fixture({ 'Card.gss': '.card { display: flex; }' });
   const watcher = await build({ root, configFile: false, plugins: [gss({ adapter: react() })], logLevel: 'silent',
-    build: { minify: true, cssTarget: 'safari6', watch: { buildDelay: 20, chokidar: { usePolling: process.platform === 'linux', interval: 40 } } } });
+    build: { minify: true, cssTarget: 'safari6', watch: watchOptions } });
   if (!('on' in watcher)) throw new Error('Expected Rollup watcher.');
   watchers.push(watcher);
   await nextWatchBuild(watcher);
@@ -593,7 +594,7 @@ it('rebuilds compatibility fallback and bound Assets from the current watch cens
     'icon.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>'
   });
   const watcher = await build({ root, configFile: false, plugins: [gss({ adapter: react() })], logLevel: 'silent',
-    build: { minify: true, cssTarget: 'safari6', watch: { buildDelay: 20, chokidar: { usePolling: process.platform === 'linux', interval: 40 } } } });
+    build: { minify: true, cssTarget: 'safari6', watch: watchOptions } });
   if (!('on' in watcher)) throw new Error('Expected Rollup watcher.');
   watchers.push(watcher);
   await nextWatchBuild(watcher);
@@ -669,7 +670,7 @@ it('converges a shared lazy Module across direct and React HTML entries during w
     expect(hrefs).toEqual([`/${cssAsset}`]);
   };
   const watcher = await build({ root, configFile: false, plugins: [gss({ adapter: react() })], logLevel: 'silent',
-    build: { minify: false, rollupOptions: { input }, watch: { buildDelay: 20, chokidar: { usePolling: process.platform === 'linux', interval: 40 } } } });
+    build: { minify: false, rollupOptions: { input }, watch: watchOptions } });
   if (!('on' in watcher)) throw new Error('Expected Rollup watcher.');
   watchers.push(watcher);
   const readSnapshot = async () => {
@@ -738,7 +739,7 @@ it('rebuilds from the current census without retaining removed contributions', a
   });
   const watcher = await build({
     root, configFile: false, plugins: [gss({ adapter: react() })], logLevel: 'silent',
-    build: { minify: false, watch: { buildDelay: 20, chokidar: { usePolling: process.platform === 'linux', interval: 40 } } }
+    build: { minify: false, watch: watchOptions }
   });
   if (!('on' in watcher)) throw new Error('Expected Rollup watcher.');
   watchers.push(watcher);
@@ -767,7 +768,7 @@ it('revalidates cached JSX against a changed stylesheet schema in watch builds',
   });
   const watcher = await build({
     root, configFile: false, plugins: [gss({ adapter: react() })], logLevel: 'silent',
-    build: { minify: false, watch: { buildDelay: 20, chokidar: { usePolling: process.platform === 'linux', interval: 40 } } }
+    build: { minify: false, watch: watchOptions }
   });
   if (!('on' in watcher)) throw new Error('Expected Rollup watcher.');
   watchers.push(watcher);

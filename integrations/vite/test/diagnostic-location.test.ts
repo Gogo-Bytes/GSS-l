@@ -13,6 +13,7 @@ import {
 import { react } from '@gss-l/react';
 import WebSocket from 'ws';
 import { gss } from '../src/index.js';
+import { watchOptions } from './watch-options.js';
 
 const roots: string[] = [];
 const servers: ViteDevServer[] = [];
@@ -303,7 +304,7 @@ it('locates a failed cached production refresh and recovers on a later watch bui
     logLevel: 'silent',
     build: {
       write: false,
-      watch: { buildDelay: 20, chokidar: { usePolling: process.platform === 'linux', interval: 40 } },
+      watch: watchOptions,
       rollupOptions: { input: `${root}/Card.tsx` }
     }
   });

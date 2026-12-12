@@ -5,6 +5,7 @@ import { afterEach, expect, it } from 'vitest';
 import { build, normalizePath, type InlineConfig, type Rollup } from 'vite';
 import { react } from '@gss-l/react';
 import { gss } from '../src/index.js';
+import { watchOptions } from './watch-options.js';
 
 const roots: string[] = [];
 const watchers: Rollup.RollupWatcher[] = [];
@@ -284,7 +285,7 @@ it('converges shared registration owners across watched replacement and clean bu
     'B.gss': `${registration} ${bRule}`
   });
   const watcher = await build({ root, configFile: false, plugins: [gss({ adapter: react() })], logLevel: 'silent',
-    build: { minify: false, watch: { buildDelay: 20, chokidar: { usePolling: process.platform === 'linux', interval: 40 } } } });
+    build: { minify: false, watch: watchOptions } });
   if (!('on' in watcher)) throw new Error('Expected watcher.');
   watchers.push(watcher);
 
@@ -349,7 +350,7 @@ it('converges shared font and authored keyframe references through watch resourc
     'demo.woff2': 'fixture-font-bytes'
   });
   const watcher = await build({ root, configFile: false, plugins: [gss({ adapter: react() })], logLevel: 'silent',
-    build: { minify: false, assetsInlineLimit: 0, watch: { buildDelay: 20, chokidar: { usePolling: process.platform === 'linux', interval: 40 } } } });
+    build: { minify: false, assetsInlineLimit: 0, watch: watchOptions } });
   if (!('on' in watcher)) throw new Error('Expected watcher.');
   watchers.push(watcher);
 
@@ -428,7 +429,7 @@ it('converges shared font and authored keyframe references through watch resourc
 it.each(['background-image', 'future-paint'])('refreshes watched asset bytes despite unchanged scope JS and recovers after deletion: %s', async (property) => {
   const root = await fixture({ 'Card.gss': `.card { ${property}: url(./icon.svg); }` });
   const watcher = await build({ root, configFile: false, plugins: [gss({ adapter: react() })], logLevel: 'silent',
-    build: { minify: false, watch: { buildDelay: 20, chokidar: { usePolling: process.platform === 'linux', interval: 40 } }, rollupOptions: { output: { entryFileNames: 'entry.js' } } } });
+    build: { minify: false, watch: watchOptions, rollupOptions: { output: { entryFileNames: 'entry.js' } } } });
   if (!('on' in watcher)) throw new Error('Expected watcher.');
   watchers.push(watcher);
   await nextBuild(watcher);
