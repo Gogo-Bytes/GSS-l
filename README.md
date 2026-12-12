@@ -2,7 +2,7 @@
 
 GSS-l 把 `.gss` 样式表编译成 CSS，让 React 组件按静态路径选类名：`styles.card.title` 是卡片标题的 class 字符串，可以直接传给 `className`。如果你想用联级写法组织组件样式，又不希望一个元素只因放进某张卡片就自动换样式，可以先试下面的 Playground。
 
-**当前为未发布的 V2 零运行时架构基线。** 从源码即可试用：提供无阻断合法 CSS 原子化编译、跨文件原子类复用、构建期零运行时字符串内联与 Vite 集成；Rspack、Rsbuild 与 webpack 宿主集成当前冻结，待 V2 核心稳定后通过统一宿主内核扩展。[查看 V2 架构说明](docs/ARCHITECTURE.md)。
+**当前为未发布的 V2 零运行时架构基线。** 从源码即可试用 CSS 原子化编译、跨文件原子类复用和构建期字符串内联。已接入 Vite、Rspack、Rsbuild 与 webpack。[查看 V2 架构说明](docs/ARCHITECTURE.md)。
 
 ## 快速开始
 
@@ -56,7 +56,7 @@ export function Card() {
 ## 接入项目
 
 - **React + Vite：** 在现有 Vite React 插件旁配置 `gss({ adapter: gssReact() })`。构建期静态内联会将 `styles.card.title`、`styles['card-header']` 及局部不可变别名直接替换为类名字符串，生产包零 `.gss` JS 运行时对象。包尚未发布；要在仓库外试用，按 [React TS 模板接入指南](docs/VITE-TEMPLATE-ACCEPTANCE.md) 从本地 tarball 安装。服务端渲染另见 [React Router Framework SSR](docs/FRAMEWORK-SSR-ACCEPTANCE.md)。
-- **Rspack、Rsbuild、webpack：** 当前在 V2 重构阶段冻结（未纳入默认工作区验证），待 Vite + Compiler V2 稳定后统一接入。
+- [Rspack](integrations/rspack/README.md) 和 [webpack](integrations/webpack/README.md) 使用 `gss({ adapter: react() })` 配合 `gssCssMinimizers`。[Rsbuild](integrations/rsbuild/README.md) 使用 `pluginGss({ adapter: react() })`，由插件接入 CSS 处理链。
 - **TypeScript：** 消费项目直接声明开发依赖 `@gss-l/types`，在环境声明文件中添加 `/// <reference types="@gss-l/types/client" />`。已有 Vite 项目也可用 `@gss-l/vite/client`。`styles.xx.xx` 在用户侧纯作字符串使用，不生成逐文件 `.d.ts` 补全；未知静态路径在构建期替换为空串 `""` 并输出终端警告 `GSS2001`，动态计算属性（如 `styles[key]`）报错 `GSS2002`。
 
 ## 了解设计
@@ -70,7 +70,7 @@ export function Card() {
 | JSX 为什么能直接传字符串？ | [V2 零运行时转换契约](docs/ARCHITECTURE.md)：`@gss-l/react` 在编译期将静态路径折叠为字符串字面量，跨组件直接作为普通 `string` 传递，不支持 `styles[variant]` 动态选路径（`GSS2002`）。 |
 | 生成的 CSS 如何加载？ | [Vite 宿主集成](integrations/vite/src/index.ts)：开发态 HMR 与生产态单 CSS 资源提取、资源 URL 绑定由宿主处理。开发与生产类名不同，SSR 与客户端应使用一致的命名模式。 |
 
-同一模块的多个类名可以组合；不保证同一元素上不同 GSS 模块之间的覆盖顺序。更多完整页面可用 `corepack pnpm task-board` 或 `corepack pnpm article` 启动。
+同一模块的多个类名可以组合。不保证同一元素上不同 GSS 模块之间的覆盖顺序。试用前请留意[全局规则与局部规则竞争、匿名层和 `@scope` 的已知差异](docs/STATUS.md#已复现的样式差异)。更多完整页面可用 `corepack pnpm task-board` 或 `corepack pnpm article` 启动。
 
 ## 反馈与贡献
 

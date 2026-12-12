@@ -6,8 +6,16 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 - **零阻断合法 CSS 原子化与跨文件复用**：废除旧版白名单门卫错误（`GSS1101`、`GSS1105`、`GSS1204`、`GSS1205`、`GSS1206`）与整文件非原子化回退（`GSS1104`）。未登记属性、厂商前缀、未来新属性、共存等权重状态（`:hover` vs `:focus`）、跨 `all: unset` 重置与兼容展开序列全部通过 `Bucket + OrderSlot` 机制直接原子化并支持跨文件去重复用；仅真实 CSS 语法错误（`GSS1001`）、全局资源冲突（`GSS1301`）、工程路径／哈希冲突／非法兼容目标（`GSS1401`–`GSS1403`）与非法显式资产绑定（`GSS1501`）拒绝提交。
 - **自然选择器与 `:global` 语义**：`.class` 默认本地作用域路径；裸标签／属性／伪类（如 `.card p`、`.card > ul > li:first-child`）无需包裹 `:global()`；`:global(.cls)` 仅用于引用外部全局类名；不含本地类的纯全局规则（如 `body`、`*, *::before`、`:root`）原样作为全局样式输出。
-- **零配置条件与层叠层**：`@media`、`@supports`、`@container`、`@layer` 开箱即用（内置 Mobile-first `min-width` 升序、Desktop-first `max-width` 降序及稳定字典序，无 `GSS1102`/`GSS1103` 警告），`config.layers` 与 `config.conditions` 仅作可选顺序偏好覆盖。
+- **零配置条件与层叠层**支持 `@media`、`@supports`、`@container` 和具名 `@layer`。同类媒体或容器查询默认先排简单断点（`max-width` 降序、`min-width` 升序），再排复杂查询。[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)支持通过 `config.conditions` 指定顺序，层顺序可通过 `config.layers` 指定。
 - **纯零运行时构建期替换**：`styles.card.title`、`styles['card-header']` 与不可变别名在编译期直接折叠为类名字符串字面量，生产包 `.gss` 运行时对象体积为 0；未知静态路径替换为空串 `""` 并打终端警告 `GSS2001`，动态下标（`styles[key]`）或裸对象逃逸报错 `GSS2002`，跨模块同元素组合保留警告 `GSS2107`。
+
+## 已复现的样式差异
+
+以下样例均能编译，Chromium 中的计算样式仍与原生 CSS 有差异。它们不属于跨模块同节点组合。
+
+- 同一文件先写 `.card { color: red }`，再写 `[data-x] { color: blue }`，带 `styles.card` 和 `data-x` 的元素显示红色。全局规则在原子规则之前输出，原生同权重的后写蓝色未胜出。
+- `@layer { .card { color: blue } }` 中的匿名层被整体透传。单独使用该样例时，`styles.card` 缺少导出并触发 `GSS2001`。改用具名层可以正常取到类名。
+- `.panel { display: block } @scope (.panel) { .card { color: blue } }` 中，作用域根仍引用原文 `.panel`，在挂了 `styles.panel` 的祖先下，`styles.card` 未命中蓝色。以裸标签为根的对照样例正常。
 
 ## 怎样读验证记录
 
@@ -15,6 +23,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 | 产品提交 | 已有证据 | 没有证明什么 |
 | --- | --- | --- |
+| `841cfd8`（验收脚本 `c346684`） | macOS 和 Linux 均通过 `pnpm verify`（63 文件、2,831 项测试）。Chromium 通过 `browser:check`、`playground:check` 及六组 React + Vite 生产构建对照。交换模块顺序后，按钮和响应式卡片颜色与原生 CSS 一致。Chromium、Firefox、WebKit 均通过原子排序验收，每个引擎完成 162 对精确图像比较和 6 个外部选择器场景。 | 六组生产构建对照只覆盖 Vite 7.3.6。三引擎验收范围限于原子排序，未重跑 Article 或 Task-board。 |
 | `63656f2` | 全仓 `pnpm verify`（54 文件 / 2,786 项单测）、`browser:check`（133 样例 / 1,304 对比 / 38 负向对照）、`playground:check`、三引擎（Chromium 145 / Firefox 146 / WebKit 26）`article:check` 与 `task-board:check` 全量通过（0 条 preserved 规则，生产包 `.$class` 检索为 0）。 | 未覆盖已冻结的 Webpack / Rspack / Rsbuild 宿主与未排期的性能基准。 |
 | `96c1328` | Chromium 专项分别核对了[声明竞争](https://github.com/Gogo-Bytes/GSS-l/issues/69#issuecomment-7513134725)、[裸标签后代与显式 global](https://github.com/Gogo-Bytes/GSS-l/issues/69#issuecomment-7513170695)、[逻辑边框的 LTR / RTL 行为](https://github.com/Gogo-Bytes/GSS-l/issues/69#issuecomment-7513381019)。 | 历史 V1 专项记录，不代表后续提交。 |
 
