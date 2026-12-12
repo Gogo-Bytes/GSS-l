@@ -51,6 +51,38 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 这个准入不适用于外部后代、深路径、其他转义属性或普通本地规则。同文件 `.unused{opac\69ty:.4}.note{width:40px;inline-size:80px}` 只挂 `styles.note` 时仍是 preserved／`80px`；若作者改用字面 `opacity`，才是既有的 atomic／`40px`。真正改变属性或优先级的兼容转换仍经原检查。
 
+<a id="responsive-condition-order"></a>
+
+## V2 响应式条件排序
+
+同一层嵌套、同一条件种类的查询依次按下列规则输出。
+
+1. `conditions.media` 或 `conditions.container` 显式登记的查询按配置顺序排在未登记查询之前。
+2. 未登记的简单断点先排 `max-width` 和 `max-inline-size`（从大到小），再排 `min-width` 和 `min-inline-size`（从小到大）。简单断点为单个括号内的上述特征与非负数值，单位为 `px`、`em` 或 `rem`。排序时沿用每 `em` 或 `rem` 折算 16px 的约定，实际命中由浏览器决定。
+3. 其余查询排在简单断点之后，便于用组合条件覆盖基础布局。复杂查询之间以及换算值相同的同组断点之间，按原查询文本的 UTF-16 码元顺序打破平局。嵌套条件链保持原有次序。
+
+例如 1280px 横屏时，`(min-width: 1024px)` 的蓝色与 `(min-width: 1200px) and (orientation: landscape)` 的绿色同时命中，同权重时绿色胜出。1100px 时只命中前者。若另有 640px 的红色，1024px 的蓝色仍应排在红色之后，即使其他文件先注册了复杂查询。混合查询逐对切换数值和字典序比较可能产生循环，因此必须先比较组别。见[比较器对照](../compiler/test/rule-order-planner.test.ts)、[反向注册测试](../compiler/test/v2-zero-blocking-contract.test.ts)和[浏览器对照](../tests/browser/current-condition-check.mjs)。
+
+<a id="atomic-class-weight"></a>
+
+## V2 跨文件复用与选择器权重
+
+两个独立组件分别使用以下样式，按钮只挂第二个模块的 `styles.button`。
+
+```css
+/* Card.gss */
+.card .title { color: red }
+.card .title:hover { color: orange }
+
+/* Button.gss */
+.button { color: red }
+button.button { color: blue }
+```
+
+按钮应始终为蓝色。卡片标题的红色规则在此例中生成 `.g.g`，按钮的红色规则生成 `.g`。若先加入的标题替按钮保留了双倍权重，红色就会压过 `button.button`。仅在汇总时分开两条规则也无法解决问题，因为相同类名会让两条规则同时匹配。
+
+单个 DOM 节点承担多个路径段的选择器权重时，按绑定结果中的 `classWeight` 记录类名重复次数。普通单次类名沿用原身份。分配类名和汇总去重使用同一套纯原子身份字段，避免因文件加入顺序改变胜者。相同权重的等价深路径仍可跨文件共享，无需仅为路径深度绑定模块名。回归见[开发与生产模式下的共享对照](../compiler/test/v2-real-world-stress.test.ts)和[原生浏览器对照](../tests/browser/current-condition-check.mjs)。
+
 ## 开发／生产命名（2026-11-14 owner 决定）
 
 下述短名策略只用于 GSS 生成的 class；[`@keyframes` 及其引用保留作者名](ARCHITECTURE-DIRECTION.md#authored-animation-names)。

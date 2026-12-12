@@ -45,6 +45,32 @@ describe('RuleOrderPlanner', () => {
     )).toBeGreaterThan(0);
   });
 
+  it.each(['media', 'container'] as const)('orders mixed %s queries transitively and honors overrides', (kind) => {
+    const narrow = '(min-width: 640px)';
+    const landscape = '(min-width: 1200px) and (orientation: landscape)';
+    const queries = [
+      '(max-width: 1024px)',
+      '(max-width: 640px)',
+      narrow,
+      '(min-width: 48rem)',
+      '(min-width: 768px)',
+      '(min-width: 1024px)',
+      landscape,
+      '(orientation: portrait)'
+    ];
+    const makeRule = (query: string) => rule('same', { wrappers: [{ kind, query }] });
+    // Check every ordered pair, including non-adjacent pairs that a sort may never compare.
+    for (const [index, query] of queries.entries()) {
+      for (const later of queries.slice(index + 1)) {
+        expect(compareRuleOrder(makeRule(query), makeRule(later), {})).toBeLessThan(0);
+        expect(compareRuleOrder(makeRule(later), makeRule(query), {})).toBeGreaterThan(0);
+      }
+    }
+    const config = { conditions: { [kind]: [landscape, narrow] } };
+    expect(compareRuleOrder(makeRule(landscape), makeRule(narrow), config)).toBeLessThan(0);
+    expect(compareRuleOrder(makeRule(narrow), makeRule('(max-width: 640px)'), config)).toBeLessThan(0);
+  });
+
   it('orders canonically equivalent but distinct Unicode strings without locale collation ties', () => {
     const decomposed = 'cafe\u0301';
     const composed = 'caf\u00e9';

@@ -224,6 +224,36 @@ describe('V2 real-world multi-file stress, atomic reuse, and modern CSS parity',
     expect(snapshot.css).toContain('@layer components');
   });
 
+  it.each(['development', 'production'] as const)('shares only equal class weights in %s', (namingMode) => {
+    const card = { id: '/app/Card.gss', source: '.card .title{color:red}.card .title:hover{color:orange}' };
+    const panel = { id: '/app/Panel.gss', source: '.panel .label{color:red}.panel .label:hover{color:orange}' };
+    const button = { id: '/app/Button.gss', source: '.button{color:red}button.button{color:blue}' };
+    function compile(modules: (typeof card)[]) {
+      const session = createGssCompilerSession({ projectRoot: '/app', namingMode });
+      for (const mod of modules) expect(session.replaceStylesheet(mod).committed).toBe(true);
+      return session;
+    }
+    const session = compile([card, panel, button]);
+    const forward = session.finalize();
+    const reverse = compile([button, panel, card]).finalize();
+    const reds = forward.manifest.rules.filter((rule) => rule.value === 'red');
+    expect(reds).toHaveLength(2);
+    const flat = reds.find((rule) => rule.sources.includes('Button.gss'))!;
+    const deep = reds.find((rule) => rule.sources.includes('Card.gss'))!;
+    expect(flat.className).not.toBe(deep.className);
+    expect(flat.sources).toEqual(['Button.gss']);
+    expect(flat.selector).toBe(`.${flat.className}`);
+    expect(deep.selector).toBe(`.${deep.className}.${deep.className}`);
+    expect(deep.sources).toEqual(['Card.gss', 'Panel.gss']);
+    expect(reverse.css).toBe(forward.css);
+    expect(reverse.manifest).toEqual(forward.manifest);
+
+    session.invalidate(card.id);
+    expect(session.finalize().css).toBe(forward.css);
+    session.invalidate(panel.id);
+    expect(session.finalize().css).toBe(compile([button]).finalize().css);
+  });
+
   it('produces identical deterministic CSS regardless of module registration order', () => {
     const modules = createDesignSystemModules();
 

@@ -1,4 +1,5 @@
 import { compareCodeUnits } from '../domain/compare-code-units.js';
+import { createReadableAtomicName } from '../domain/readable-name.js';
 import { compareRuleOrder } from '../domain/rule-order-planner.js';
 import type {
   FinalizedGssSnapshot,
@@ -254,6 +255,9 @@ function renderRule(rule: PlannedDeclaration, resolve: AssetUrlResolver): string
 /** Single deterministic identity key for cross-module atomic rule deduplication. */
 function canonicalRuleDedupKey(rule: PlannedDeclaration): string {
   const id = rule.identity;
+  // Use the same identity fields for class allocation and cross-file sharing.
+  if ('state' in id) return createReadableAtomicName(id);
+
   const fallbacks =
     id.fallbackValues
       ?.map((f) => `${f.property ?? ''}\x1d${f.value}\x1d${f.assetValue ? '1' : '0'}`)
@@ -263,34 +267,19 @@ function canonicalRuleDedupKey(rule: PlannedDeclaration): string {
   if ('subjectPath' in id) {
     return `obs\x1f${id.moduleId}\x1f${id.layer ?? ''}\x1f${id.condition ?? ''}\x1f${id.subjectPath.join('/')}\x1f${rule.selector}\x1f${baseWrite}`;
   }
-  if ('relations' in id) {
-    return [
-      'ctx',
-      id.moduleId,
-      id.layer ?? '',
-      id.condition ?? '',
-      id.relations.join('/'),
-      id.sourceState ?? '',
-      id.sourceAttribute ?? '',
-      id.targetSuffix ?? '',
-      id.witnessKey ?? '',
-      id.sourcePath.join('/'),
-      id.targetPath.join('/'),
-      (id.authoredPath ?? []).join('/'),
-      baseWrite
-    ].join('\x1f');
-  }
-  const own = id.ownership
-    ? `${id.ownership.moduleId}:${id.ownership.path.join('/')}:${id.ownership.specificity}`
-    : '';
   return [
-    'pure',
+    'ctx',
+    id.moduleId,
     id.layer ?? '',
-    id.condition,
-    id.state,
-    (id.stateMarkers ?? []).join('/'),
-    id.pseudoElement ?? '',
-    own,
+    id.condition ?? '',
+    id.relations.join('/'),
+    id.sourceState ?? '',
+    id.sourceAttribute ?? '',
+    id.targetSuffix ?? '',
+    id.witnessKey ?? '',
+    id.sourcePath.join('/'),
+    id.targetPath.join('/'),
+    (id.authoredPath ?? []).join('/'),
     baseWrite
   ].join('\x1f');
 }

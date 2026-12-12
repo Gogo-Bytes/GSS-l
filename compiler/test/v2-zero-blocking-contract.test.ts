@@ -104,6 +104,29 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     ).toEqual(['"f"', '"h"']);
   });
 
+  it.each(['media', 'container'])('keeps @%s breakpoints stable when an unrelated compound query is registered first', (kind) => {
+    const card = {
+      id: '/project/Card.gss',
+      source: `.card { display: block }
+        @${kind} (min-width: 640px) { .card { color: red } }
+        @${kind} (min-width: 1024px) { .card { color: blue } }`
+    };
+    const other = {
+      id: '/project/Other.gss',
+      source: `@${kind} (min-width: 1200px) and (orientation: landscape) { .extra { opacity: .8 } }`
+    };
+    const compile = (modules: (typeof card)[]) => {
+      const session = createGssCompilerSession({ projectRoot: '/project' });
+      for (const mod of modules) expect(session.replaceStylesheet(mod).committed).toBe(true);
+      return session.finalize();
+    };
+    const forward = compile([card, other]);
+    const reverse = compile([other, card]);
+    const colors = reverse.manifest.rules.filter((r) => r.property === 'color').map((r) => r.value);
+    expect(colors).toEqual(['red', 'blue']);
+    expect(reverse.css).toBe(forward.css);
+  });
+
   it('sorts zero-config responsive @media breakpoints (mobile-first ascending, desktop-first descending) and @layer statements cleanly', () => {
     const mobileFirst = createGssCompilerSession({ projectRoot: '/project' });
     const mfResult = mobileFirst.replaceStylesheet({

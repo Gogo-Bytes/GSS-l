@@ -105,10 +105,15 @@ function compareConditionQuery(
   if (kind === 'media' || kind === 'container') {
     const leftBp = parseResponsiveBreakpoint(left);
     const rightBp = parseResponsiveBreakpoint(right);
-    if (leftBp && rightBp && leftBp.kind === rightBp.kind) {
-      const diff =
-        leftBp.kind === 'min' ? leftBp.px - rightBp.px : rightBp.px - leftBp.px;
-      if (diff !== 0) return diff;
+    // Compare groups before values. Falling back to text for a mixed pair can
+    // put a compound query between 1024px and 640px and create a comparison cycle.
+    if (leftBp && !rightBp) return -1;
+    if (rightBp && !leftBp) return 1;
+    if (leftBp && rightBp) {
+      if (leftBp.kind !== rightBp.kind) return leftBp.kind === 'max' ? -1 : 1;
+      if (leftBp.px !== rightBp.px) {
+        return leftBp.kind === 'min' ? leftBp.px - rightBp.px : rightBp.px - leftBp.px;
+      }
     }
   }
 

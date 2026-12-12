@@ -6,6 +6,8 @@ export type PureDeclarationIdentity = {
   layer: string | null;
   condition: string;
   state: string;
+  /** Repetitions of the same class in a single DOM witness. Omitted for one. */
+  classWeight?: number;
   /** Local markers in first-reference order in the emitted state selector. */
   stateMarkers?: readonly string[];
   pseudoElement?: string;
@@ -61,6 +63,7 @@ export function createReadableAtomicName(identity: PureDeclarationIdentity): str
     layerSegment,
     `condition_${encodeReadableNamePart(identity.condition)}`,
     `state_${encodeReadableNamePart(identity.state)}`,
+    identity.classWeight === undefined ? undefined : `weight_${identity.classWeight}`,
     identity.pseudoElement ? `pseudo_${encodeReadableNamePart(identity.pseudoElement)}` : undefined,
     `property_${encodeReadableNamePart(identity.property)}`,
     `${identity.assetValue ? 'asset-value' : 'value'}_${encodeReadableNamePart(identity.value)}`,

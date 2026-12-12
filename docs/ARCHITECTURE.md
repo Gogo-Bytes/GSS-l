@@ -12,6 +12,7 @@
    - **纯全局规则直通**：不含任何本地 `.class` 的顶层规则（如 `body { margin: 0 }`、`* { box-sizing: border-box }`、`:root { --brand: #000 }`）作为全局样式直接保留输出。
 3. **约定优于配置的 `@media` / `@supports` / `@container` / `@layer`**
    - 零配置开箱即用：编译器内置确定性默认顺序，无需在宿主配置中预先登记媒体查询或层名称。
+   - 同级同类的 `@media` 或 `@container` 查询中，简单断点先输出，复杂条件后输出。其他层叠因素相同时，组合条件可以覆盖普通断点。详见[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)。
    - `GssCompilerConfig` 中的 `layers` 与 `conditions` 仅在用户有特定顺序偏好时提供可选覆盖。
 4. **Zero-Runtime 构建期静态字符串替换**
    - 构建期直接将静态作用域路径（`styles.card.title`、`styles['card-header']`、局部 `const` 静态别名及静态三元分支）原地折叠为最终类名字符串字面量。
@@ -29,3 +30,5 @@
 3. **Order（属性分桶与冲突槽位图）**：属性知识库仅服务于排序（`all < 一级复合简写 < 二级简写 < 逻辑单属性 < 物理单属性/独立属性`）。常规声明落入 `orderSlot = 0` 最大化跨文件共享；模块内逆序覆盖或同强度动态竞争自动沿冲突图分配递增 `orderSlot` 保真原生层叠。
 4. **Optimize（等价优化）**：执行同路径确定性覆盖剪枝与安全静态盒属性展开。
 5. **Emit & Session（规范身份、短名分配与快照）**：以唯一结构化规范身份分配确定性类名（生产模式 9 字符 `g` + 48-bit SHA-256 `base64url`，开发模式 `g-<prop>-<val>-<digest>`），汇总输出全局去重 CSS、SourceMap v3 与 Manifest。
+
+跨文件共享必须保留实际输出的选择器权重。单节点选择器中 `.g` 与 `.g.g` 的声明即使相同，也需要不同的原子身份。不同组件生成相同权重、相同条件的等价规则时仍可共享。详见[权重与复用反例](PROPERTY-ORDER-DESIGN.md#atomic-class-weight)。

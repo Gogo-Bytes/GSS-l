@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createGssCompilerSession } from '@gss-l/compiler';
 
 export async function checkCurrentConditions(browser) {
+  await checkModuleOrderIndependence(browser);
   await checkExternalEscapedOpacity(browser);
   await checkExternalOrder(browser);
   await checkStyleRuleLists(browser);
@@ -50,6 +51,56 @@ export async function checkCurrentConditions(browser) {
       } finally { await page.close(); }
     }
   }
+}
+
+async function checkModuleOrderIndependence(browser) {
+  const page = await browser.newPage({ viewport: { width: 1100, height: 750 } });
+  try {
+    const cases = [
+      {
+        target: 'button', tag: 'button',
+        source: '.button { color: red } button.button { color: blue }',
+        unrelated: '.card .title { color: red } .card .title:hover { color: orange }'
+      },
+      {
+        target: 'card', tag: 'div',
+        source: '.card { display: block } @media (min-width: 640px) { .card { color: red } } @media (min-width: 1024px) { .card { color: blue } }',
+        unrelated: '@media (min-width: 1200px) and (orientation: landscape) { .extra { opacity: .8 } }'
+      }
+    ];
+    for (const { target, tag, source, unrelated } of cases) {
+      const main = { id: '/p/Main.gss', source };
+      const other = { id: '/p/Other.gss', source: unrelated };
+      for (const modules of [[main], [main, other], [other, main]]) {
+        const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+        for (const mod of modules) assert.deepEqual(session.replaceStylesheet(mod).diagnostics, []);
+        const classes = session.getScopeSchema(main.id).exports[target].selfClassName;
+        const native = modules.map(mod => mod.source).join('\n');
+        await page.setContent(`<style>${native}\n${session.finalize().css}</style>
+          <${tag} class="${target}">native</${tag}><${tag} class="${classes}">compiled</${tag}>`);
+        const colors = await page.locator(tag).evaluateAll(nodes =>
+          nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
+        assert.deepEqual(colors, ['rgb(0, 0, 255)', 'rgb(0, 0, 255)'], native);
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 750 });
+    for (const kind of ['media', 'container']) {
+      const simple = `@${kind} (min-width: 1024px) { .card { color: blue } }`;
+      const compound = `@${kind} (min-width: 1200px) and (orientation: landscape) { .card { color: green } }`;
+      const session = createGssCompilerSession({ projectRoot: '/p' });
+      const result = session.replaceStylesheet({ id: '/p/Card.gss', source: compound + simple });
+      assert.deepEqual(result.diagnostics, []);
+      const classes = result.module.scopeSchema.exports.card.selfClassName;
+      // The independent reference spells out the configured convention in CSS order.
+      await page.setContent(`<style>${simple}${compound}\n${session.finalize().css}</style>
+        <section style="container-type:size;width:1240px;height:400px">
+          <p class="card">native</p><p class="${classes}">compiled</p>
+        </section>`);
+      const colors = await page.locator('p').evaluateAll(nodes =>
+        nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
+      assert.deepEqual(colors, ['rgb(0, 128, 0)', 'rgb(0, 128, 0)'], kind);
+    }
+  } finally { await page.close(); }
 }
 
 export async function checkExternalEscapedOpacity(browser) {

@@ -147,6 +147,7 @@ export function emitOwnershipRules(
             layer,
             condition,
             state: stateKey,
+            ...(first.classWeight > 1 ? { classWeight: first.classWeight } : {}),
             ...(moduleOrder.get(declaration, instance) ?? {}),
             ...(stateMarkers.length > 0 ? { stateMarkers } : {}),
             ...write,
