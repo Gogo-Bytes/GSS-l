@@ -1,4 +1,4 @@
-/* global document, window, getComputedStyle, console, Image, URL */
+/* global document, window, getComputedStyle, console, Image, URL, process */
 import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -202,7 +202,15 @@ try {
   const sourcePath = join(root, 'Live.gss');
   const original = await readFile(sourcePath, 'utf8');
   browser = await chromium.launch({ headless: true });
-  server = await createServer({ configFile, logLevel: 'silent', server: { port: 0, strictPort: false } });
+  server = await createServer({
+    configFile, logLevel: 'silent',
+    server: {
+      port: 0, strictPort: false,
+      // Linux can deliver the repair inside Chokidar's 50 ms change throttle.
+      // Default polling separates the invalid edit and the repair.
+      watch: { usePolling: process.platform === 'linux' }
+    }
+  });
   await server.listen();
   page = await browser.newPage();
   page.on('pageerror', (error) => (expectedError ? report.expectedDevErrors : report.pageErrors).push(String(error)));
