@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { createGssCompilerSession } from '@gss-l/compiler';
 
 export async function checkCurrentConditions(browser) {
+  await checkAnonymousLayers(browser);
+  await checkScopeMarkers(browser);
   await checkModuleOrderIndependence(browser);
   await checkExternalEscapedOpacity(browser);
   await checkExternalOrder(browser);
@@ -51,6 +53,59 @@ export async function checkCurrentConditions(browser) {
       } finally { await page.close(); }
     }
   }
+}
+
+async function checkAnonymousLayers(browser) {
+  const page = await browser.newPage();
+  try {
+    // Splitting the first anonymous layer reverses the important tie. Merging
+    // both anonymous layers incorrectly lets the green important rule win.
+    const source = `
+      @layer base { .card { color: red } }
+      @layer {
+        .card { color: blue; background-color: red !important }
+        .active { background-color: blue !important }
+      }
+      @layer { .card { background-color: green !important } }
+      @layer last { .card[data-x] { color: green } }
+    `;
+    const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+    const result = session.replaceStylesheet({ id: '/p/Layers.gss', source });
+    assert.deepEqual(result.diagnostics, []);
+    const { card, active } = result.module.scopeSchema.exports;
+    const target = card.selfClassName + ' ' + active.selfClassName;
+    for (const [css, classes] of [[source, 'card active'], [session.finalize().css, target]]) {
+      await page.setContent(`<style>${css}</style>
+        <span class="${classes}">middle</span><span class="${classes}" data-x>last</span>`);
+      const colors = await page.locator('span').evaluateAll(nodes => nodes.map(node => {
+        const style = node.ownerDocument.defaultView.getComputedStyle(node);
+        return [style.color, style.backgroundColor];
+      }));
+      assert.deepEqual(colors, [['rgb(0, 0, 255)', 'rgb(0, 0, 255)'], ['rgb(0, 128, 0)', 'rgb(0, 0, 255)']], css);
+    }
+  } finally { await page.close(); }
+}
+
+async function checkScopeMarkers(browser) {
+  const page = await browser.newPage();
+  try {
+    const source = '.panel { display: block } @scope (.panel) to (.stop) { .card { color: blue } }';
+    const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+    const result = session.replaceStylesheet({ id: '/p/Scope.gss', source });
+    assert.deepEqual(result.diagnostics, []);
+    const { panel, stop, card } = result.module.scopeSchema.exports;
+    const markup = (root, limit, target) => `
+      <section class="${root}"><span class="${target}">inside</span>
+        <div class="${limit}"><span class="${target}">limited</span></div>
+      </section><span class="${target}">outside</span>`;
+    await page.setContent(`<style>body { color: black }${source}\n${session.finalize().css}</style>
+      ${markup('panel', 'stop', 'card')}
+      ${markup(panel.selfClassName, stop.selfClassName, card.selfClassName)}`);
+    const colors = await page.locator('span').evaluateAll(nodes =>
+      nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
+    const expected = ['rgb(0, 0, 255)', 'rgb(0, 0, 0)', 'rgb(0, 0, 0)'];
+    assert.deepEqual(colors, [...expected, ...expected]);
+  } finally { await page.close(); }
 }
 
 async function checkModuleOrderIndependence(browser) {

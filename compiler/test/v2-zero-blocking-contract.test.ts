@@ -2,6 +2,129 @@ import { describe, expect, it } from 'vitest';
 import { createGssCompilerSession } from '../src/index.js';
 
 describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
+  it('exports anonymous layer atoms and keeps each block independent across modules and updates', () => {
+    const source = '@layer { .card { color: blue; opacity: .5 } } @layer { .card { color: blue } }';
+    const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
+    const a = '/project/A.gss';
+    const b = '/project/B.gss';
+    for (const id of [b, a]) {
+      const result = session.replaceStylesheet({ id, source });
+      expect(result.diagnostics).toEqual([]);
+      expect(result.module!.scopeSchema.exports.card!.selfClassName.split(' ')).toHaveLength(3);
+    }
+    const snapshot = session.finalize();
+    expect(snapshot.css.match(/@layer \{/g)).toHaveLength(4);
+    expect(snapshot.css).not.toMatch(/@layer [^{]|\.card/);
+    expect(snapshot.manifest.preservedRules).toHaveLength(0);
+    expect(new Set(snapshot.manifest.rules.map(r => r.className))).toHaveLength(6);
+    expect(session.replaceStylesheet({ id: a, source: '@layer { .card { broken } }' }).committed).toBe(false);
+    expect(session.finalize()).toEqual(snapshot);
+    session.replaceStylesheet({ id: b, source });
+    expect(session.finalize().css).toBe(snapshot.css);
+    session.invalidate(a);
+    expect(session.finalize().css.match(/@layer \{/g)).toHaveLength(2);
+  });
+
+  it('groups globals, nested layers, keyframes and bound assets under the same anonymous layer', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const result = session.replaceStylesheet({
+      id: '/project/Layer.gss',
+      source: `@layer theme {
+        @layer {
+          @keyframes fade { to { opacity: .5 } }
+          p { color: red }
+          @media all { .card { background-image: url(./tile.png) } }
+          @layer inner { .card { color: blue } }
+        }
+      }`,
+      assetReferences: [{ url: './tile.png', identity: 'tile' }]
+    });
+    expect(result.committed).toBe(true);
+    const { css, manifest } = session.finalize({ resolveAssetUrl: id => '/' + id });
+    expect(css).toMatch(/@layer theme \{\s*@layer \{/);
+    expect(css.match(/@layer \{/g)).toHaveLength(1);
+    expect(css).toContain('@layer inner {');
+    expect(css).toContain('@media all {');
+    expect(css).toContain('url("/tile")');
+    expect(css).toContain('@keyframes fade');
+    expect(css).not.toContain('.card');
+    expect(manifest.resources).toHaveLength(1);
+    expect(manifest.preservedRules).toHaveLength(1);
+    expect(manifest.rules).toHaveLength(2);
+  });
+
+  it('keeps keyframes with identical bound URLs inside their own anonymous layers', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const layer = '@layer { @keyframes spin { to { background-image: url(bg.png) } } }';
+    expect(session.replaceStylesheet({
+      id: '/project/Frames.gss',
+      source: layer + layer,
+      assetReferences: [{ url: 'bg.png', identity: 'tile' }]
+    }).committed).toBe(true);
+    const { css, manifest } = session.finalize({ resolveAssetUrl: id => '/' + id });
+    expect(css.match(/@layer \{\s*@keyframes spin/g)).toHaveLength(2);
+    expect(manifest.resources).toHaveLength(2);
+  });
+
+  it('binds @scope roots and limits to local markers without changing ownership paths', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const result = session.replaceStylesheet({
+      id: '/project/Scope.gss',
+      source: `
+        .panel { display: block }
+        @scope (:is(.panel,:global(.external))[data-key=") .quoted"]) to (.stop) {
+          .card { color: blue }
+          p { color: red }
+        }
+        @scope to (.stop) { .card { padding: 1px } }
+      `
+    });
+    expect(result.diagnostics).toEqual([]);
+    const scopes = result.module!.scopeSchema.exports;
+    expect(Object.keys(scopes).sort()).toEqual(['card', 'panel', 'stop']);
+    expect(scopes.panel!.targets).toEqual({});
+    const { css, manifest } = session.finalize();
+    const display = manifest.rules.find(r => r.property === 'display')!.className;
+    const markers = scopes.panel!.selfClassName.split(' ').filter(name => name !== display);
+    expect(markers).toHaveLength(1);
+    const stop = scopes.stop!.selfClassName;
+    const wrapper = `@scope (:is(.${markers[0]},.external)[data-key=") .quoted"]) to (.${stop})`;
+    expect(css.split(wrapper)).toHaveLength(3);
+    expect(css).toContain(`@scope to (.${stop})`);
+  });
+
+  it('isolates identical @scope class references per module and shares native roots', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
+    for (const id of ['/project/A.gss', '/project/B.gss']) {
+      const result = session.replaceStylesheet({
+        id,
+        source: '@scope (.panel) { .card { color: blue } } @scope (section) { .card { color: red } }'
+      });
+      expect(result.module!.scopeSchema.exports.panel?.selfClassName).toBeTruthy();
+    }
+    const { css, manifest } = session.finalize();
+    expect(css).not.toContain('.panel');
+    expect(manifest.rules.filter(r => r.value === 'blue')).toHaveLength(2);
+    expect(manifest.rules.filter(r => r.value === 'red')).toHaveLength(1);
+    for (const rule of manifest.rules.filter(r => r.value === 'blue')) {
+      const panel = session.getScopeSchema('/project/' + rule.sources[0])!.exports.panel!;
+      expect(css).toContain(`@scope (.${panel.selfClassName}) {\n  .${rule.className} {`);
+    }
+  });
+
+  it('reports malformed @scope selectors without replacing the previous stylesheet', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const id = '/project/Scope.gss';
+    session.replaceStylesheet({ id, source: '@scope (.panel) { .card { color: blue } }' });
+    const previous = session.finalize();
+    const source = '  @scope (.panel:) { .card { color: red } }';
+    expect(session.replaceStylesheet({ id, source })).toMatchObject({
+      committed: false,
+      diagnostics: [{ code: 'GSS1001', phase: 'parse', id, range: { start: 2, end: source.length } }]
+    });
+    expect(session.finalize()).toEqual(previous);
+  });
+
   it('passes top-level pure global rules through intact with asset binding while atomizing local classes', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
     const result = session.replaceStylesheet({

@@ -17,5 +17,5 @@ export type ParsedStylesheet = {
 };
 
 export type CssParserPort = {
-  parseStylesheet(id: string, source: string): ParsedStylesheet;
+  parseStylesheet(id: string, source: string, moduleId?: string): ParsedStylesheet;
 };

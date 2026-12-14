@@ -6,16 +6,15 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 - **零阻断合法 CSS 原子化与跨文件复用**：废除旧版白名单门卫错误（`GSS1101`、`GSS1105`、`GSS1204`、`GSS1205`、`GSS1206`）与整文件非原子化回退（`GSS1104`）。未登记属性、厂商前缀、未来新属性、共存等权重状态（`:hover` vs `:focus`）、跨 `all: unset` 重置与兼容展开序列全部通过 `Bucket + OrderSlot` 机制直接原子化并支持跨文件去重复用；仅真实 CSS 语法错误（`GSS1001`）、全局资源冲突（`GSS1301`）、工程路径／哈希冲突／非法兼容目标（`GSS1401`–`GSS1403`）与非法显式资产绑定（`GSS1501`）拒绝提交。
 - **自然选择器与 `:global` 语义**：`.class` 默认本地作用域路径；裸标签／属性／伪类（如 `.card p`、`.card > ul > li:first-child`）无需包裹 `:global()`；`:global(.cls)` 仅用于引用外部全局类名；不含本地类的纯全局规则（如 `body`、`*, *::before`、`:root`）原样作为全局样式输出。
-- **零配置条件与层叠层**支持 `@media`、`@supports`、`@container` 和具名 `@layer`。同类媒体或容器查询默认先排简单断点（`max-width` 降序、`min-width` 升序），再排复杂查询。[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)支持通过 `config.conditions` 指定顺序，层顺序可通过 `config.layers` 指定。
+- **零配置条件与层叠层**支持 `@media`、`@supports`、`@container`、具名和匿名 `@layer`。同类媒体或容器查询默认先排简单断点（`max-width` 降序、`min-width` 升序），再排复杂查询。[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)支持通过 `config.conditions` 指定顺序，具名层顺序可通过 `config.layers` 指定。
+- **匿名层和原生作用域**支持在匿名层中正常导出本地类，输出保留各自独立的匿名块。`@scope (.panel) to (.stop)` 的根和边界使用 `styles.panel`、`styles.stop` 中的本地标记，内部的 `.card` 使用 `styles.card`。详见[复用边界](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)。
 - **纯零运行时构建期替换**：`styles.card.title`、`styles['card-header']` 与不可变别名在编译期直接折叠为类名字符串字面量，生产包 `.gss` 运行时对象体积为 0；未知静态路径替换为空串 `""` 并打终端警告 `GSS2001`，动态下标（`styles[key]`）或裸对象逃逸报错 `GSS2002`，跨模块同元素组合保留警告 `GSS2107`。
 
 ## 已复现的样式差异
 
-以下样例均能编译，Chromium 中的计算样式仍与原生 CSS 有差异。它们不属于跨模块同节点组合。
+同一文件先写 `.card { color: red }`，再写 `[data-x] { color: blue }`，带 `styles.card` 和 `data-x` 的元素在 Chromium 中显示红色。全局规则在原子规则之前输出，原生同权重的后写蓝色未胜出。
 
-- 同一文件先写 `.card { color: red }`，再写 `[data-x] { color: blue }`，带 `styles.card` 和 `data-x` 的元素显示红色。全局规则在原子规则之前输出，原生同权重的后写蓝色未胜出。
-- `@layer { .card { color: blue } }` 中的匿名层被整体透传。单独使用该样例时，`styles.card` 缺少导出并触发 `GSS2001`。改用具名层可以正常取到类名。
-- `.panel { display: block } @scope (.panel) { .card { color: blue } }` 中，作用域根仍引用原文 `.panel`，在挂了 `styles.panel` 的祖先下，`styles.card` 未命中蓝色。以裸标签为根的对照样例正常。
+若在全局规则后再写 `.other { color: red }`，两个带 `data-x` 的元素应分别为蓝、红。当前两个局部类共享同一个颜色原子，移动全局规则也无法同时得到这两个结果。此处的排序和复用策略仍待负责人决定。
 
 ## 怎样读验证记录
 

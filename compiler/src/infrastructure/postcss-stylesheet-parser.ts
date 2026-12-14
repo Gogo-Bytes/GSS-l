@@ -3,7 +3,8 @@ import postcssNesting from 'postcss-nesting';
 import PreviousMap from 'postcss/lib/previous-map';
 import selectorParser from 'postcss-selector-parser';
 import type { ParsedStylesheet } from '../application/css-parser-port.js';
-import { asciiLowercase, trimCssWhitespace } from '../domain/css-syntax.js';
+import { asciiLowercase, mapScopeSelectors, trimCssWhitespace } from '../domain/css-syntax.js';
+import { encodeReadableNamePart } from '../domain/readable-name.js';
 import type {
   ParsedCondition,
   ParsedDeclaration,
@@ -23,7 +24,7 @@ import {
   parsePropertyRegistration,
   type SourceSpanReader
 } from './postcss-resource-parser.js';
-import { parseRuleBranches } from './postcss-selector-parser.js';
+import { collectExternalClassesAndCheckLocal, parseRuleBranches } from './postcss-selector-parser.js';
 
 const wrapperConditionKinds = new Set<ParsedCondition['kind']>([
   'media',
@@ -37,9 +38,9 @@ function isSupportedConditionKind(name: string): name is ParsedCondition['kind']
   return wrapperConditionKinds.has(name as ParsedCondition['kind']);
 }
 
-export function parseStylesheet(id: string, source: string): ParsedStylesheet {
+export function parseStylesheet(id: string, source: string, moduleId = id): ParsedStylesheet {
   try {
-    return parseAndNormalizeStylesheet(id, source);
+    return parseAndNormalizeStylesheet(id, source, moduleId);
   } catch (error) {
     if (!(error instanceof CssSyntaxError)) {
       throw error;
@@ -182,7 +183,7 @@ function validateAuthoredSelectors(
   return selectorFailure;
 }
 
-function parseAndNormalizeStylesheet(id: string, source: string): ParsedStylesheet {
+function parseAndNormalizeStylesheet(id: string, source: string, moduleId: string): ParsedStylesheet {
   const authored = parseAuthoredStylesheet(id, source);
   const originalSpans = new WeakMap<postcss.Source, SourceSpan>();
 
@@ -244,6 +245,7 @@ function parseAndNormalizeStylesheet(id: string, source: string): ParsedStyleshe
   const resources: ParsedGlobalResource[] = [];
 
   let sourceOrdinal = 0;
+  let anonymousLayer = 0;
 
   const pushRawAtRule = (
     node: postcss.AtRule,
@@ -313,8 +315,11 @@ function parseAndNormalizeStylesheet(id: string, source: string): ParsedStyleshe
             continue;
           }
           const param = trimCssWhitespace(node.params);
-          if (param && isNamedLayer(param)) {
-            const nextLayer = layer === null ? param : `${layer}.${param}`;
+          if (!param || isNamedLayer(param)) {
+            // '#' cannot start an authored layer segment. The encoded logical
+            // module id contains no dots, so nested layers remain unambiguous.
+            const name = param || `#${encodeReadableNamePart(moduleId)}-${anonymousLayer++}`;
+            const nextLayer = layer === null ? name : `${layer}.${name}`;
             if (!declaredLayers.includes(nextLayer)) {
               declaredLayers.push(nextLayer);
             }
@@ -322,13 +327,26 @@ function parseAndNormalizeStylesheet(id: string, source: string): ParsedStyleshe
             if (failure) return failure;
             continue;
           }
-          if (!param) {
-            // Anonymous `@layer { ... }` preserved cleanly as raw global block.
-            pushRawAtRule(node, conditions, layer);
-            continue;
-          }
         }
         if (isSupportedConditionKind(node.name) && node.nodes) {
+          if (node.name === 'scope') {
+            // Selector offsets are relative to each list, so report the
+            // enclosing at-rule just as we report a malformed style rule.
+            try {
+              mapScopeSelectors(node.params, selector => {
+                const input = postcss.rule({ selector, source: node.source! });
+                const parsed = selectorParser().astSync(input);
+                for (const branch of parsed.nodes) {
+                  collectExternalClassesAndCheckLocal(branch, externalClassSet);
+                }
+                return selector;
+              });
+            } catch (error) {
+              if (!(error instanceof CssSyntaxError) || !syntaxErrorRange(error, source)) throw error;
+              const { start, end } = spanOf(node);
+              return syntaxFailure(id, { start, end });
+            }
+          }
           const failure = visitNodes(
             node.nodes,
             [...conditions, { kind: node.name, query: node.params }],

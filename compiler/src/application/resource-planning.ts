@@ -11,6 +11,7 @@ import { bindCssAssets, type AssetBindings, type AssetUrlResolver } from './asse
 // still checks conflicts before committing a contribution.
 export type PlannedResource = {
   kind: 'property' | 'keyframes' | 'font-face';
+  layer?: string | null;
   name: string;
   conflictKey?: string;
   identity: string;
@@ -43,8 +44,11 @@ export function planResource(
       descriptorOffsets: uniqueFrameOffsets(frame.declarations, !!compatibility)
     }] as const)
   );
-  // Binding replaces the authored identity with physical CSS; a public animation name no longer identifies its Module.
-  const identity = resource.kind === 'keyframes' && planned.renderCss ? `${planned.identity}\0${JSON.stringify(moduleId)}` : planned.identity;
+  // URL binding keys on physical CSS. The surrounding anonymous layer is
+  // assembled later and is therefore absent from that CSS.
+  const owner = planned.layer?.includes('#') ? [moduleId, planned.layer] : moduleId;
+  const identity = resource.kind === 'keyframes' && planned.renderCss
+    ? `${planned.identity}\0${JSON.stringify(owner)}` : planned.identity;
   return { ...planned, identity, source: resource.source, ...(descriptorOffsets ? { descriptorOffsets } : {}),
     ...(frameOffsets ? { frameOffsets } : {}) };
 }
@@ -147,6 +151,7 @@ function keyframesContent(resource: ParsedKeyframesRegistration, moduleId: strin
   ], resource.conditions, resource.layer);
   return {
     kind: resource.kind,
+    layer: resource.layer,
     name: resource.name,
     identity: JSON.stringify([
       resource.kind,

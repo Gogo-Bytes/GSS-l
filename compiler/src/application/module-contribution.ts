@@ -26,11 +26,12 @@ import type { PlannedDeclaration } from './planned-declaration.js';
 import { renderWrappedCss } from './render-wrapped-css.js';
 import { planResource, type PlannedResource } from './resource-planning.js';
 import { renderModuleCode, toScopeSchema, type MutableScopeNode } from './scope-exports.js';
-import { renderNativeSelector } from './selector-rendering.js';
+import { bindScopeConditions, renderNativeSelector } from './selector-rendering.js';
 import { collectAssetDependencies } from './stylesheet-assets.js';
 
 export type PlannedGlobalBlock = {
   moduleId: string;
+  layer: string | null;
   source: SourceSpan;
   sourceOrdinal: number;
   declarationOffsets: readonly number[];
@@ -71,7 +72,8 @@ export function prepareContribution(
   }
 
   // Stage 1: Single-pass lossless CSS & selector parsing
-  const parsed = cssParser.parseStylesheet(input.id, input.source);
+  const moduleId = toLogicalModuleId(config.projectRoot, input.id);
+  const parsed = cssParser.parseStylesheet(input.id, input.source, moduleId);
   if (parsed.diagnostics.some(({ severity }) => severity === 'error')) {
     return { diagnostics: parsed.diagnostics };
   }
@@ -108,7 +110,6 @@ export function prepareContribution(
     bindings.set(url, identity);
   }
 
-  const moduleId = toLogicalModuleId(config.projectRoot, input.id);
   if (moduleId === undefined) {
     return {
       diagnostics: [
@@ -126,9 +127,11 @@ export function prepareContribution(
   }
 
   // Stage 2 & 3: Declaration fallback grouping, optional safe box shorthand expansion & sequence ordering
-  const groupedRules = groupAdjacentDeclarations(parsed.rules);
+  const roots = new Map<string, MutableScopeNode>();
+  const bindScopes = bindScopeConditions(moduleId, nameAllocator, roots);
+  const groupedRules = groupAdjacentDeclarations(parsed.rules.map(bindScopes));
   const groupedGlobalRules = (parsed.globalRules ?? []).map(
-    (rule) => groupAdjacentDeclarations([rule as never])[0]! as typeof rule
+    (rule) => groupAdjacentDeclarations([bindScopes(rule) as never])[0]! as typeof rule
   );
 
   const allowBoxExpansion =
@@ -144,7 +147,7 @@ export function prepareContribution(
       : cleanedRules;
 
   const plannedResources = parsed.resources.map((resource) =>
-    planResource(resource, moduleId, bindings, compatibility)
+    planResource(resource.kind === 'keyframes' ? bindScopes(resource) : resource, moduleId, bindings, compatibility)
   );
   const resources: PlannedResource[] = [];
   const keyframeRegistrations = new Map<
@@ -189,7 +192,6 @@ export function prepareContribution(
   );
 
   // Stage 4: Bind scope paths, plan relations & order slots
-  const roots = new Map<string, MutableScopeNode>();
   const relationPlanning = planModuleRelations(localRules, semanticRules, orderedRules);
 
   const allRulesForCompatibility = [
@@ -245,6 +247,7 @@ export function prepareContribution(
     );
     preservedBlocks.push({
       moduleId,
+      layer: globalRule.layer,
       source: globalRule.source,
       sourceOrdinal: globalRule.sourceOrdinal,
       declarationOffsets: physical.map(({ offset }) => offset),
@@ -253,10 +256,11 @@ export function prepareContribution(
     });
   }
 
-  for (const rawBlock of parsed.rawAtRules ?? []) {
+  for (const rawBlock of (parsed.rawAtRules ?? []).map(bindScopes)) {
     const css = renderWrappedCss([rawBlock.css], rawBlock.conditions, rawBlock.layer);
     preservedBlocks.push({
       moduleId,
+      layer: rawBlock.layer,
       source: rawBlock.source,
       sourceOrdinal: rawBlock.sourceOrdinal,
       declarationOffsets: [],

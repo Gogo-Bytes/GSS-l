@@ -50,6 +50,9 @@ export type ParsedHasGroup = {
 export type ParsedCondition = {
   kind: 'media' | 'supports' | 'container' | 'scope' | 'starting-style';
   query: string;
+  /** Bound @scope selectors. Keep the authored query for sorting. */
+  renderedQuery?: string;
+  scopeModule?: string;
 };
 
 export type ParsedSelectorNode = {

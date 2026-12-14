@@ -233,6 +233,18 @@ it('maps simple atomic physical value starts to the authored value, not the prop
   });
 });
 
+it('retains global and atomic declaration origins inside nested anonymous layers', () => {
+  const session = createGssCompilerSession({ projectRoot: '/project' });
+  const source = '@layer outer { @layer {\n  p { opacity: .7; }\n  @media all { .card { color: blue; } }\n} }';
+  expect(session.replaceStylesheet({ id: '/project/card.gss', source }).committed).toBe(true);
+  const { css, sourceMap } = session.finalize();
+  const map = new TraceMap(sourceMap);
+  for (const [line, token] of [[2, 'opacity: .7;'], [3, 'color: blue;']] as const) {
+    expect(originalPositionFor(map, generatedPosition(css, token)))
+      .toMatchObject({ source: 'card.gss', line, column: source.split('\n')[line - 1]!.indexOf(token) });
+  }
+});
+
 it('tracks generated lines through the unmapped layer prelude and media wrapper', () => {
   const session = createGssCompilerSession({ projectRoot: '/project', layers: ['base'],
     conditions: { media: ['(min-width: 400px)'] } });

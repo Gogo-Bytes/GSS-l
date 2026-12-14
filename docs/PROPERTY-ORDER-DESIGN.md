@@ -51,6 +51,28 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 这个准入不适用于外部后代、深路径、其他转义属性或普通本地规则。同文件 `.unused{opac\69ty:.4}.note{width:40px;inline-size:80px}` 只挂 `styles.note` 时仍是 preserved／`80px`；若作者改用字面 `opacity`，才是既有的 atomic／`40px`。真正改变属性或优先级的兼容转换仍经原检查。
 
+<a id="layer-and-scope-identity"></a>
+
+## 匿名层和原生作用域的复用边界
+
+匿名层按逻辑模块 ID 和模块内匿名块序号生成内部名称，连同父层路径参与声明及资源去重。写入相同的两个匿名层也必须分开，输出 CSS 中不暴露内部名称。具名层可以重复打开，匿名层只能整体输出一次。编译器先按既有配置和首次声明顺序确定层级，再将同一匿名层下的原子、全局样式、子层和资源一起输出。绑定 URL 的关键帧也要保留所属层的身份。
+
+例如下面的元素同时挂载 `styles.card` 和 `styles.active` 时，背景应为蓝色。
+
+```css
+@layer {
+  .card { background-color: red !important }
+  .active { background-color: blue !important }
+}
+@layer { .card { background-color: green !important } }
+```
+
+第一层内后写的蓝色胜出。拆开第一层会让红色因重要声明的层顺序反转而胜出，合并两层则会让绿色胜出。这两个结果都违反作者给出的层边界。
+
+`@scope` 的根和 `to` 边界使用已有选择器解析和本地标记机制。条件排序保留原查询文本，生成的短类名不参与排序。含本地标记的条件将逻辑模块 ID 纳入身份，避免两个文件的 `@scope (.panel)` 被合并到同一文件的标记上。纯标签根 `@scope (section)` 仍可跨模块共享。引号中的文本不生成标记，`:global(.ext)` 保留外部类名。作用域匹配交给浏览器，内部类沿用自己的导出路径。
+
+回归见[编译器契约](../compiler/test/v2-zero-blocking-contract.test.ts)、[源码映射](../compiler/test/css-source-map.test.ts)和[原生样式对照](../tests/browser/current-condition-check.mjs)。
+
 <a id="responsive-condition-order"></a>
 
 ## V2 响应式条件排序

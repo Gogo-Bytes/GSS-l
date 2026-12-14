@@ -83,7 +83,7 @@ function distributeLeadingLocalIs(branch: selectorParser.Selector): selectorPars
   return [branch];
 }
 
-function collectExternalClassesAndCheckLocal(
+export function collectExternalClassesAndCheckLocal(
   root: selectorParser.Selector,
   externalClasses: Set<string>
 ): { hasLocalClass: boolean; hasExplicitGlobal: boolean } {

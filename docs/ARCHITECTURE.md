@@ -8,12 +8,14 @@
 2. **自然的作用域与 `:global` 边界**
    - 选择器中的 `.class` 默认视为本地作用域节点，构成静态路径（如 `.card .title` 对应 `styles.card.title`）；无条件前缀段按有序子序列参与编译期组合，不要求真实 DOM 祖先。
    - `:global(.cls)` 仅用于显式引用外部普通全局类名。
+   - `@scope (.panel) to (.stop) { .card { … } }` 的根和边界均绑定本地标记，分别挂载 `styles.panel` 与 `styles.stop`。内部仍使用 `styles.card`。浏览器根据真实 DOM 判断作用域，`@scope` 不会自动增加路径前缀。外部根可以写成 `@scope (:global(.panel))`。
    - **裸标签与原生选择器免包装**：`.card p`、`.card > ul > li` 等无需手写 `:global()`，自动以本地锚点绑定并保留原生尾部选择器。
    - **纯全局规则直通**：不含任何本地 `.class` 的顶层规则（如 `body { margin: 0 }`、`* { box-sizing: border-box }`、`:root { --brand: #000 }`）作为全局样式直接保留输出。
 3. **约定优于配置的 `@media` / `@supports` / `@container` / `@layer`**
    - 零配置开箱即用：编译器内置确定性默认顺序，无需在宿主配置中预先登记媒体查询或层名称。
    - 同级同类的 `@media` 或 `@container` 查询中，简单断点先输出，复杂条件后输出。其他层叠因素相同时，组合条件可以覆盖普通断点。详见[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)。
    - `GssCompilerConfig` 中的 `layers` 与 `conditions` 仅在用户有特定顺序偏好时提供可选覆盖。
+   - 每个匿名 `@layer { … }` 都有独立的编译器内部名称，层内按通常方式原子化和导出，最终 CSS 保留匿名块。详见[层与作用域的复用边界](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)。
 4. **Zero-Runtime 构建期静态字符串替换**
    - 构建期直接将静态作用域路径（`styles.card.title`、`styles['card-header']`、局部 `const` 静态别名及静态三元分支）原地折叠为最终类名字符串字面量。
    - 生产构建消除 `.gss` 的运行时嵌套 JS 对象（0 字节 JS 运行时开销）。

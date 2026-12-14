@@ -70,7 +70,9 @@ export function Card() {
 | JSX 为什么能直接传字符串？ | [V2 零运行时转换契约](docs/ARCHITECTURE.md)：`@gss-l/react` 在编译期将静态路径折叠为字符串字面量，跨组件直接作为普通 `string` 传递，不支持 `styles[variant]` 动态选路径（`GSS2002`）。 |
 | 生成的 CSS 如何加载？ | [Vite 宿主集成](integrations/vite/src/index.ts)：开发态 HMR 与生产态单 CSS 资源提取、资源 URL 绑定由宿主处理。开发与生产类名不同，SSR 与客户端应使用一致的命名模式。 |
 
-同一模块的多个类名可以组合。不保证同一元素上不同 GSS 模块之间的覆盖顺序。试用前请留意[全局规则与局部规则竞争、匿名层和 `@scope` 的已知差异](docs/STATUS.md#已复现的样式差异)。更多完整页面可用 `corepack pnpm task-board` 或 `corepack pnpm article` 启动。
+匿名 `@layer` 内的类也可以通过 `styles.card` 使用。`@scope (.panel) to (.stop)` 的根与边界分别用 `styles.panel`、`styles.stop`，外部类名用 `:global()`。详见[作用域和层叠层](docs/ARCHITECTURE.md)。
+
+同一模块的多个类名可以组合。不保证同一元素上不同 GSS 模块之间的覆盖顺序。试用前请留意[全局规则与局部规则竞争的已知差异](docs/STATUS.md#已复现的样式差异)。更多完整页面可用 `corepack pnpm task-board` 或 `corepack pnpm article` 启动。
 
 ## 反馈与贡献
 

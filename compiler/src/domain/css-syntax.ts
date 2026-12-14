@@ -287,6 +287,24 @@ function pairComponentBlocks(text: string) {
   return { tokens, after };
 }
 
+/** Only the outer parenthesized lists in an @scope prelude are selectors. */
+export function mapScopeSelectors(query: string, render: (selector: string) => string): string {
+  const { tokens, after } = pairComponentBlocks(query);
+  let result = '';
+  let offset = 0;
+  for (let i = 0; i < tokens.length; ) {
+    const open = tokens[i]!;
+    const next = after.get(i) ?? i + 1;
+    const close = tokens[next - 1]!;
+    if (open.type === TokenType.OpenParen && close.type === TokenType.CloseParen) {
+      result += query.slice(offset, open.end) + render(query.slice(open.end, close.start));
+      offset = close.start;
+    }
+    i = next;
+  }
+  return result + query.slice(offset);
+}
+
 /** Extract top-level `!important` while keeping authored value spelling intact. */
 function parseValuePriority(text: string, isCustomProperty: boolean) {
   const { tokens, after } = pairComponentBlocks(text);

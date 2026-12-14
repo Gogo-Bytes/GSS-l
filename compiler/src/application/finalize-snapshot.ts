@@ -10,7 +10,7 @@ import { renderAssetValue, type AssetUrlResolver } from './asset-values.js';
 import { renderCssWithSourceMap, type CssMapBlock } from './css-source-map.js';
 import type { ModuleContribution } from './module-contribution.js';
 import type { PlannedDeclaration } from './planned-declaration.js';
-import { renderWrappedCss } from './render-wrapped-css.js';
+import { assembleLayerBlocks, renderWrappedCss } from './render-wrapped-css.js';
 import type { PlannedResource } from './resource-planning.js';
 
 export function finalizeSnapshot(
@@ -127,14 +127,6 @@ export function finalizeSnapshot(
 
   const orderedGlobalBlocks = sortedContributions.flatMap(({ preservedBlocks }) => preservedBlocks);
 
-  const explicitPreludeLayers = config.layers?.length
-    ? config.layers
-    : effectiveLayers.length > 1
-      ? effectiveLayers
-      : [];
-  const layerPrelude =
-    explicitPreludeLayers.length > 0 ? `@layer ${explicitPreludeLayers.join(', ')};` : '';
-
   const compareOrigins = (a: Origin, b: Origin) =>
     compareCodeUnits(a.moduleId, b.moduleId) || a.offset - b.offset || a.end - b.end;
   const primary = (origins: readonly Origin[]) => [...origins].sort(compareOrigins)[0]!;
@@ -160,24 +152,32 @@ export function finalizeSnapshot(
     entry.resource.kind === 'font-face' ? fontsInCssOrder[nextFont++]!.entry : entry
   );
 
-  const sections: CssMapBlock[][] = [
-    layerPrelude ? [{ css: layerPrelude }] : [],
-    cssResources.map(({ resource, origins }) => ({
+  type OutputBlock = CssMapBlock & {
+    global?: (typeof orderedGlobalBlocks)[number];
+    atom?: (typeof orderedRules)[number];
+  };
+  const blocks: OutputBlock[] = assembleLayerBlocks(effectiveLayers, config.layers, [
+    ...cssResources.map(({ resource, origins }) => ({
+      layer: resource.layer,
       css: resource.renderCss?.(resolve) ?? resource.css,
       origin: primary(origins)
     })),
-    orderedGlobalBlocks.map(({ css, renderCss, moduleId, source, declarationOffsets }) => ({
-      css: renderCss?.(resolve) ?? css,
-      origin: { moduleId, offset: source.start, declarationOffsets }
+    ...orderedGlobalBlocks.map(global => ({
+      global,
+      layer: global.layer,
+      css: global.renderCss?.(resolve) ?? global.css,
+      origin: { moduleId: global.moduleId, offset: global.source.start, declarationOffsets: global.declarationOffsets }
     })),
-    orderedRules.map(({ rule, origins }) => ({
-      css: renderRule(rule, resolve),
-      origin: primary(origins),
-      declarationPositions: rule.declarationOffsets === undefined
+    ...orderedRules.map(atom => ({
+      atom,
+      layer: atom.rule.layer,
+      css: renderRule(atom.rule, resolve),
+      origin: primary(atom.origins),
+      declarationPositions: atom.rule.declarationOffsets === undefined
     }))
-  ];
+  ]);
 
-  const rendered = renderCssWithSourceMap(sections, sourceTexts);
+  const rendered = renderCssWithSourceMap([blocks], sourceTexts);
   const atomicModules = [...modules.values()].filter(
     ({ artifact }) => artifact.compilationMode === 'atomic'
   ).length;
@@ -199,11 +199,11 @@ export function finalizeSnapshot(
         sources: [...sources].sort(),
         origins: manifestOrigins(origins)
       })),
-      preservedRules: orderedGlobalBlocks.map(({ moduleId, source }) => ({
+      preservedRules: blocks.flatMap(block => block.global ? [block.global] : []).map(({ moduleId, source }) => ({
         moduleId,
         range: { start: source.start, end: source.end }
       })),
-      rules: orderedRules.map(
+      rules: blocks.flatMap(block => block.atom ? [block.atom] : []).map(
         ({ rule: { kind, className, selector, identity }, sources, origins }) => ({
           kind,
           className,

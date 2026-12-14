@@ -1,6 +1,6 @@
 import selectorParser from 'postcss-selector-parser';
-import { serializeIdentifier } from '../domain/css-syntax.js';
-import type { ParsedAttributeCondition, ParsedSelectorNode } from '../domain/parsed-stylesheet.js';
+import { mapScopeSelectors, serializeIdentifier } from '../domain/css-syntax.js';
+import type { ParsedAttributeCondition, ParsedCondition, ParsedSelectorNode } from '../domain/parsed-stylesheet.js';
 import type { ContextualRelationIdentity, ObservedRelationIdentity } from '../domain/readable-name.js';
 import type { DomWitness } from '../domain/selector-bindings.js';
 import type { NameAllocatorPort } from './name-allocator.js';
@@ -69,6 +69,30 @@ export function renderNodeQualifiers(
     prefix,
     suffix: `${external}${attrs}${states}${pseudo}`
   };
+}
+
+export function bindScopeConditions(
+  moduleId: string,
+  nameAllocator: NameAllocatorPort,
+  roots: Map<string, MutableScopeNode>
+) {
+  const bound = new Map<ParsedCondition, ParsedCondition>();
+  function bind(condition: ParsedCondition): ParsedCondition {
+    if (condition.kind !== 'scope') return condition;
+    const previous = bound.get(condition);
+    if (previous) return previous;
+    const markers = new Set<string>();
+    const renderedQuery = mapScopeSelectors(condition.query, selector =>
+      renderNativeSelector(selector, moduleId, nameAllocator, roots, markers)
+    );
+    const result = { ...condition, renderedQuery, ...(markers.size ? { scopeModule: moduleId } : {}) };
+    bound.set(condition, result);
+    return result;
+  }
+  return <T extends { conditions: readonly ParsedCondition[] }>(rule: T): T =>
+    rule.conditions.some(c => c.kind === 'scope')
+      ? { ...rule, conditions: rule.conditions.map(bind) }
+      : rule;
 }
 
 export function renderNativeSelector(
