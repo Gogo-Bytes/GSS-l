@@ -51,6 +51,26 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 这个准入不适用于外部后代、深路径、其他转义属性或普通本地规则。同文件 `.unused{opac\69ty:.4}.note{width:40px;inline-size:80px}` 只挂 `styles.note` 时仍是 preserved／`80px`；若作者改用字面 `opacity`，才是既有的 atomic／`40px`。真正改变属性或优先级的兼容转换仍经原检查。
 
+<a id="global-before-local"></a>
+
+## 纯全局规则与本地原子的默认顺序
+
+同一份 `.gss` 中，GSS 先输出纯全局规则，再输出本地原子规则。浏览器仍按层叠规则判断胜负。当其他因素都相同、需要比较输出顺序时，本地原子胜出。两组之间不保留作者的交错顺序，这让全局规则可以提供默认样式，同时保留本地声明的复用机会。
+
+```css
+.a { color: red }
+[data-x] { color: blue }
+.b { color: red }
+```
+
+两个带 `data-x` 的元素分别使用 `styles.a` 和 `styles.b`，在 GSS 中都显示红色。直接使用原生 CSS 和原类名时，前者蓝色、后者红色。只带 `data-x` 的元素在两种情况下都显示蓝色。
+
+[快照输出](../compiler/src/application/finalize-snapshot.ts)按规则分组。上例只生成一个红色原子。移动或移除中间的全局规则不会为本地声明增加 `atomRank` 或 `orderSlot`，也不会改变原子类名。本地原子之间的排序仍用原有规则。
+
+这条约定只在比较输出顺序时起作用。`[data-x][data-y]` 的权重高于单个本地类，`[data-x] { color: blue !important }` 也能覆盖普通红色声明。不同层的优先级和 `@scope` 的作用域接近度仍由浏览器处理。`.a[data-x]` 含本地类，属于带属性条件的本地规则。外部样式表的加载顺序和跨模块类名组合不在此约定内。
+
+回归见[编译器的类名与复用检查](../compiler/test/v2-zero-blocking-contract.test.ts)和[浏览器的原生与 GSS 颜色对照](../tests/browser/current-condition-check.mjs)。
+
 <a id="layer-and-scope-identity"></a>
 
 ## 匿名层和原生作用域的复用边界

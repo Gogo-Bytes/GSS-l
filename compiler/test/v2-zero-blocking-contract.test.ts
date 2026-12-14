@@ -151,6 +151,29 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     expect(Object.keys(result.module!.scopeSchema.exports)).toEqual(['shell']);
   });
 
+  it('emits pure globals before local atoms without splitting a shared class at the global rule', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
+    const id = '/project/Defaults.gss';
+    const first = '.a { color: red }';
+    const last = '.b { color: red }';
+    const global = '[data-x] { color: blue }';
+    session.replaceStylesheet({ id, source: first + last });
+    const baseline = session.finalize().manifest.rules;
+    expect(baseline).toHaveLength(1);
+    const { className } = baseline[0]!;
+    for (const source of [global + first + last, first + global + last, first + last + global]) {
+      const result = session.replaceStylesheet({ id, source });
+      expect(result.diagnostics).toEqual([]);
+      const { a, b } = result.module!.scopeSchema.exports;
+      expect([a!.selfClassName, b!.selfClassName]).toEqual([className, className]);
+      const { css, manifest } = session.finalize();
+      expect(manifest.rules).toHaveLength(1);
+      expect(manifest.rules[0]!.origins).toHaveLength(2);
+      expect(css.indexOf('[data-x]')).toBeGreaterThanOrEqual(0);
+      expect(css.indexOf(`.${className}`)).toBeGreaterThan(css.indexOf('[data-x]'));
+    }
+  });
+
   it('atomizes bare-tag descendants without :global() and deduplicates them across files', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
     const card = session.replaceStylesheet({

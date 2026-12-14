@@ -11,6 +11,7 @@
    - `@scope (.panel) to (.stop) { .card { … } }` 的根和边界均绑定本地标记，分别挂载 `styles.panel` 与 `styles.stop`。内部仍使用 `styles.card`。浏览器根据真实 DOM 判断作用域，`@scope` 不会自动增加路径前缀。外部根可以写成 `@scope (:global(.panel))`。
    - **裸标签与原生选择器免包装**：`.card p`、`.card > ul > li` 等无需手写 `:global()`，自动以本地锚点绑定并保留原生尾部选择器。
    - **纯全局规则直通**：不含任何本地 `.class` 的顶层规则（如 `body { margin: 0 }`、`* { box-sizing: border-box }`、`:root { --brand: #000 }`）作为全局样式直接保留输出。
+   - **本地类优先**。同一模块内，纯全局规则先于本地原子规则输出。只有层叠需要比较输出顺序时，本地类才因此胜出。两类规则之间的源码先后不影响原子复用。详见[默认顺序与反例](PROPERTY-ORDER-DESIGN.md#global-before-local)。
 3. **约定优于配置的 `@media` / `@supports` / `@container` / `@layer`**
    - 零配置开箱即用：编译器内置确定性默认顺序，无需在宿主配置中预先登记媒体查询或层名称。
    - 同级同类的 `@media` 或 `@container` 查询中，简单断点先输出，复杂条件后输出。其他层叠因素相同时，组合条件可以覆盖普通断点。详见[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)。
@@ -29,7 +30,7 @@
 
 1. **Parse（单次无损解析）**：展开 CSS Nesting 并一次性解析选择器、声明回退组与全局资源（`@keyframes`、`@font-face`、`@property`），产出不可变 `StylesheetIR`。
 2. **Bind（路径与模板绑定）**：区分纯全局规则与作用域规则，提取 Ownership 路径，并为带 DOM 条件、结构边或裸标签后代的规则构造参数化选择器模板。
-3. **Order（属性分桶与冲突槽位图）**：属性知识库仅服务于排序（`all < 一级复合简写 < 二级简写 < 逻辑单属性 < 物理单属性/独立属性`）。常规声明落入 `orderSlot = 0` 最大化跨文件共享；模块内逆序覆盖或同强度动态竞争自动沿冲突图分配递增 `orderSlot` 保真原生层叠。
+3. **Order（属性分桶与冲突槽位图）**：属性知识库仅服务于排序（`all < 一级复合简写 < 二级简写 < 逻辑单属性 < 物理单属性/独立属性`）。常规声明落入 `orderSlot = 0` 最大化跨文件共享。模块内本地原子之间需要保序的竞争沿冲突图分配递增 `orderSlot`。纯全局规则不参与该分配。
 4. **Optimize（等价优化）**：执行同路径确定性覆盖剪枝与安全静态盒属性展开。
 5. **Emit & Session（规范身份、短名分配与快照）**：以唯一结构化规范身份分配确定性类名（生产模式 9 字符 `g` + 48-bit SHA-256 `base64url`，开发模式 `g-<prop>-<val>-<digest>`），汇总输出全局去重 CSS、SourceMap v3 与 Manifest。
 

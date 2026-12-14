@@ -10,11 +10,9 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 - **匿名层和原生作用域**支持在匿名层中正常导出本地类，输出保留各自独立的匿名块。`@scope (.panel) to (.stop)` 的根和边界使用 `styles.panel`、`styles.stop` 中的本地标记，内部的 `.card` 使用 `styles.card`。详见[复用边界](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)。
 - **纯零运行时构建期替换**：`styles.card.title`、`styles['card-header']` 与不可变别名在编译期直接折叠为类名字符串字面量，生产包 `.gss` 运行时对象体积为 0；未知静态路径替换为空串 `""` 并打终端警告 `GSS2001`，动态下标（`styles[key]`）或裸对象逃逸报错 `GSS2002`，跨模块同元素组合保留警告 `GSS2107`。
 
-## 已复现的样式差异
+## 全局规则与本地类的默认顺序
 
-同一文件先写 `.card { color: red }`，再写 `[data-x] { color: blue }`，带 `styles.card` 和 `data-x` 的元素在 Chromium 中显示红色。全局规则在原子规则之前输出，原生同权重的后写蓝色未胜出。
-
-若在全局规则后再写 `.other { color: red }`，两个带 `data-x` 的元素应分别为蓝、红。当前两个局部类共享同一个颜色原子，移动全局规则也无法同时得到这两个结果。此处的排序和复用策略仍待负责人决定。
+同一模块中，纯全局规则先输出，本地原子后输出。其他层叠因素相同时，`.card` 优先于 `[data-x]`，即使属性选择器写在后面。这是 GSS 的[默认排序契约](PROPERTY-ORDER-DESIGN.md#global-before-local)。在两条相同的本地声明之间插入纯全局规则，两条声明仍可共享同一个原子。
 
 ## 怎样读验证记录
 

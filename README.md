@@ -72,7 +72,9 @@ export function Card() {
 
 匿名 `@layer` 内的类也可以通过 `styles.card` 使用。`@scope (.panel) to (.stop)` 的根与边界分别用 `styles.panel`、`styles.stop`，外部类名用 `:global()`。详见[作用域和层叠层](docs/ARCHITECTURE.md)。
 
-同一模块的多个类名可以组合。不保证同一元素上不同 GSS 模块之间的覆盖顺序。试用前请留意[全局规则与局部规则竞争的已知差异](docs/STATUS.md#已复现的样式差异)。更多完整页面可用 `corepack pnpm task-board` 或 `corepack pnpm article` 启动。
+同一份 `.gss` 中，纯全局规则先输出，本地原子规则后输出。例如 `.card { color: red }` 和 `[data-x] { color: blue }` 同时命中时，无论哪条写在前面，带 `styles.card` 和 `data-x` 的元素都显示红色。更高的选择器权重、`!important` 和层叠层仍然生效。详见[全局规则与本地类的默认顺序](docs/PROPERTY-ORDER-DESIGN.md#global-before-local)。
+
+同一模块的多个类名可以组合。不保证同一元素上不同 GSS 模块之间的覆盖顺序。更多完整页面可用 `corepack pnpm task-board` 或 `corepack pnpm article` 启动。
 
 ## 反馈与贡献
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createGssCompilerSession } from '@gss-l/compiler';
 
 export async function checkCurrentConditions(browser) {
+  await checkLocalClassPriority(browser);
   await checkAnonymousLayers(browser);
   await checkScopeMarkers(browser);
   await checkModuleOrderIndependence(browser);
@@ -53,6 +54,37 @@ export async function checkCurrentConditions(browser) {
       } finally { await page.close(); }
     }
   }
+}
+
+async function checkLocalClassPriority(browser) {
+  const source = `
+    .a { color: red }
+    [data-x] { color: blue }
+    .b { color: red }
+    [data-x][data-y] { color: green }
+    [data-z] { color: purple !important }
+  `;
+  const session = createGssCompilerSession({ projectRoot: '/p' });
+  const result = session.replaceStylesheet({ id: '/p/Defaults.gss', source });
+  assert.deepEqual(result.diagnostics, []);
+  const { a, b } = result.module.scopeSchema.exports;
+  const page = await browser.newPage();
+  try {
+    const colors = async (css, first, last) => {
+      await page.setContent(`<style>${css}</style>
+        <span class="${first}" data-x>A</span><span class="${last}" data-x>B</span>
+        <span data-x>Global only</span><span class="${first}" data-x data-y>Stronger</span>
+        <span class="${first}" data-x data-z>Important</span>`);
+      return page.locator('span').evaluateAll(nodes =>
+        nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
+    };
+    // Only the first tie changes. A stronger selector and !important still win.
+    const red = 'rgb(255, 0, 0)', blue = 'rgb(0, 0, 255)';
+    const controls = [blue, 'rgb(0, 128, 0)', 'rgb(128, 0, 128)'];
+    assert.deepEqual(await colors(source, 'a', 'b'), [blue, red, ...controls]);
+    assert.deepEqual(await colors(session.finalize().css, a.selfClassName, b.selfClassName),
+      [red, red, ...controls]);
+  } finally { await page.close(); }
 }
 
 async function checkAnonymousLayers(browser) {
