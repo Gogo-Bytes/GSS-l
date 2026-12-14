@@ -2,6 +2,67 @@ import { describe, expect, it } from 'vitest';
 import { createGssCompilerSession } from '../src/index.js';
 
 describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
+  it('keeps statement terminators and puts all imports before resource and style blocks', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const a = { id: '/project/A.gss', source:
+      '@import "a.css"; @font-face { font-family: T; src: local(T) } body { margin: 0 }' };
+    const b = { id: '/project/B.gss', source:
+      '@import url(b.css) screen; @import "c.css"; @custom-media --big (width > 10em); @layer { .b { color: red } }' };
+    for (const sheet of [b, a]) expect(session.replaceStylesheet(sheet).diagnostics).toEqual([]);
+    const { css, manifest } = session.finalize();
+    expect(css).toMatch(/^@import "a.css";\s+@import url\(b.css\) screen;\s+@import "c.css";/);
+    expect(css).toContain('@custom-media --big (width > 10em);');
+    expect(manifest.preservedRules.slice(0, 3).map(rule => rule.moduleId)).toEqual(['A.gss', 'B.gss', 'B.gss']);
+    session.invalidate(b.id);
+    expect(session.finalize().css).toMatch(/^@import "a.css";\s+@font-face/);
+  });
+
+  it('exports classes in Unicode and escaped layer paths without confusing dots or anonymous layers', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const source = String.raw`@layer 基础, 组件;
+      @layer 组件 { .card { color: blue } }
+      @layer 基础 { .card { color: red } }
+      @layer a\.b { .card { opacity: .5 } }
+      @layer a.b { .card { opacity: .5 } }
+      @layer \#tag { @layer { .card { display: flex } } }`;
+    const result = session.replaceStylesheet({ id: '/project/L.gss', source });
+    expect(result.module!.scopeSchema.exports.card!.selfClassName.split(' ')).toHaveLength(5);
+    const { css, manifest } = session.finalize();
+    expect(css.indexOf('@layer 基础')).toBeLessThan(css.indexOf('@layer 组件'));
+    expect(css).not.toContain('.card');
+    expect(manifest.rules).toHaveLength(5);
+    expect(manifest.preservedRules).toHaveLength(0);
+  });
+
+  it('keeps direct scope declarations in order, with zero specificity and original offsets', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const source = '@scope (.panel) { color: red; :scope { color: blue } color: green; }';
+    const result = session.replaceStylesheet({ id: '/project/A.gss', source });
+    expect(result.diagnostics).toEqual([]);
+    const marker = result.module!.scopeSchema.exports.panel!.selfClassName;
+    const { css, manifest } = session.finalize();
+    expect(css).toContain(`@scope (.${marker})`);
+    expect(css.match(/:where\(:scope\)/g)).toHaveLength(2);
+    expect(css.match(/color: \w+/g)).toEqual(['color: red', 'color: blue', 'color: green']);
+    expect(manifest.preservedRules.map(r => r.range.start)).toEqual([
+      source.indexOf('color: red'), source.indexOf(':scope'), source.indexOf('color: green')
+    ]);
+  });
+
+  it('resolves the parent only in a nested scope start and binds child selectors as usual', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const source = '.panel { @media all { @scope (&) to (& .stop) { color: red; .card { color: blue } } } }';
+    const result = session.replaceStylesheet({ id: '/project/A.gss', source });
+    expect(result.diagnostics).toEqual([]);
+    const { panel, stop, card } = result.module!.scopeSchema.exports;
+    expect(Object.keys(result.module!.scopeSchema.exports).sort()).toEqual(['card', 'panel', 'stop']);
+    const { css } = session.finalize();
+    expect(css).toContain(`@scope (.${panel!.selfClassName}) to (& .${stop!.selfClassName})`);
+    expect(css).toContain('@media all');
+    expect(css).toContain(`.${card!.selfClassName} {`);
+    expect(css).toContain('color: red;');
+  });
+
   it('exports anonymous layer atoms and keeps each block independent across modules and updates', () => {
     const source = '@layer { .card { color: blue; opacity: .5 } } @layer { .card { color: blue } }';
     const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });

@@ -71,6 +71,22 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 回归见[编译器的类名与复用检查](../compiler/test/v2-zero-blocking-contract.test.ts)和[浏览器的原生与 GSS 颜色对照](../tests/browser/current-condition-check.mjs)。
 
+<a id="stylesheet-header"></a>
+
+## 样式表头部和层的首次声明
+
+`@import` 在普通样式、资源定义和层块之前输出。语句型 at-rule 单独输出时要补回分号，否则后面的规则可能被浏览器当作参数的一部分丢弃。保留导入的条件和原顺序。聚合多个文件时按逻辑模块 ID 排列各文件的导入。字符串和 `url()` 只绑定首个地址，导入的 CSS 内部类名不生成 `styles` 导出。外部 CSS 内部的再次导入和相对资源依赖按负责人决定暂缓，见[当前边界](STATUS.md#css-coverage)。
+
+```css
+@layer cards, theme;
+@import "./theme.css" layer(theme);
+@layer cards { .card { color: blue } }
+```
+
+若 `theme.css` 里有 `[data-x] { color: red }`，带 `styles.card` 和 `data-x` 的元素显示红色。把导入移到第一行会先注册 `theme`，使蓝色胜出。因此在首个导入前输出显式配置的层顺序，并在各次导入前保留此前的层顺序声明。见[地址绑定](../compiler/test/stylesheet-assets.test.ts)和[浏览器对照](../tests/browser/current-condition-check.mjs)。
+
+具名层按 CSS 标识符识别，支持 `@layer 组件`。转义后的点号是层名的一部分，`a\.b` 与嵌套层 `a.b` 的原子不能合并。转义的井号也不能被误认为匿名层的内部名称。已知 at-rule 名按完整词法单元解码，例如 `@m\65 dia` 与 `@media` 进入同一处理流程，字符串内容和原始源码位置保持不变。
+
 <a id="layer-and-scope-identity"></a>
 
 ## 匿名层和原生作用域的复用边界
@@ -90,6 +106,10 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 第一层内后写的蓝色胜出。拆开第一层会让红色因重要声明的层顺序反转而胜出，合并两层则会让绿色胜出。这两个结果都违反作者给出的层边界。
 
 `@scope` 的根和 `to` 边界使用已有选择器解析和本地标记机制。条件排序保留原查询文本，生成的短类名不参与排序。含本地标记的条件将逻辑模块 ID 纳入身份，避免两个文件的 `@scope (.panel)` 被合并到同一文件的标记上。纯标签根 `@scope (section)` 仍可跨模块共享。引号中的文本不生成标记，`:global(.ext)` 保留外部类名。作用域匹配交给浏览器，内部类沿用自己的导出路径。
+
+按照 [CSS Nesting §3.3.1](https://drafts.csswg.org/css-nesting/) 展开嵌套的作用域时，起点中的 `&` 指向最近的父样式规则。`to` 边界与作用域内部的 `&` 留给浏览器按作用域根解释。当前 `postcss-nesting` 会保留嵌套的 `@scope`，编译器复用它依赖的 `@csstools/selector-resolve-nested` 解析起点。
+
+[CSS Cascade §3.5.6](https://drafts.csswg.org/css-cascade-6/) 规定作用域内直接声明的权重为零。编译器将每一段连续声明放到 `:where(:scope)` 中，保留其原始位置和声明映射。例如 `@scope (.panel) { :scope { color: blue } color: red }` 仍显示蓝色，最后的直接声明权重更低。
 
 回归见[编译器契约](../compiler/test/v2-zero-blocking-contract.test.ts)、[源码映射](../compiler/test/css-source-map.test.ts)和[原生样式对照](../tests/browser/current-condition-check.mjs)。
 

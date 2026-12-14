@@ -1,18 +1,23 @@
 import postcss from 'postcss';
 import Parser from 'postcss/lib/parser';
 import tokenize, { type PostcssToken, type Tokenizer } from 'postcss/lib/tokenize';
-import { asciiLowercase, unquotedUrlEnds } from '../domain/css-syntax.js';
+import { asciiLowercase, cssTokenBoundaries } from '../domain/css-syntax.js';
 import { declarationSource } from './postcss-declaration.js';
 
 /** The parser and its nodes always keep the original Input, including its source map. */
 export function parseCss(source: string | postcss.Input, from?: string): postcss.Root {
   const options = from === undefined ? undefined : { from };
-  if (typeof source === 'string' && !source.includes('(')) return postcss.parse(source, options);
+  if (typeof source === 'string' && !source.includes('(') && !(source.includes('@') && source.includes('\\'))) {
+    return postcss.parse(source, options);
+  }
   const input = typeof source === 'string' ? new postcss.Input(source, options) : source;
-  let ends = unquotedUrlEnds(input.css);
+  const { urls, atKeywords } = cssTokenBoundaries(input.css);
+  let ends: ReadonlyMap<number, number> = urls;
   for (;;) {
     const parser = new Parser(input), used = new Map<number, number>();
-    if (ends.size) parser.tokenizer = withUrlTokens(parser.tokenizer, input, ends, used);
+    if (ends.size || atKeywords.size) {
+      parser.tokenizer = withCssTokens(parser.tokenizer, input, ends, used, atKeywords);
+    }
     let failure: postcss.CssSyntaxError | undefined;
     try { parser.parse(); } catch (error) {
       if (!(error instanceof postcss.CssSyntaxError) || !used.size) throw error;
@@ -44,7 +49,10 @@ function declarationUrls(root: postcss.Root, used: ReadonlyMap<number, number>) 
   return confirmed;
 }
 
-function withUrlTokens(scanner: Tokenizer, input: postcss.Input, ends: ReadonlyMap<number, number>, used: Map<number, number>): Tokenizer {
+function withCssTokens(
+  scanner: Tokenizer, input: postcss.Input, ends: ReadonlyMap<number, number>,
+  used: Map<number, number>, atKeywords: ReadonlyMap<number, number>
+): Tokenizer {
   let base = 0;
   const returned: PostcssToken[] = [];
   const position = () => base + scanner.position();
@@ -58,14 +66,15 @@ function withUrlTokens(scanner: Tokenizer, input: postcss.Input, ends: ReadonlyM
       if (!token) return;
       if (token[2] !== undefined) token[2] += base;
       if (token[3] !== undefined) token[3] += base;
-      if (token[0] !== '(' && token[0] !== 'brackets') return token;
-      const open = token[2]!, end = ends.get(open);
+      const keyword = token[0] === 'at-word';
+      if (!keyword && token[0] !== '(' && token[0] !== 'brackets') return token;
+      const open = token[2]!, end = (keyword ? atKeywords : ends).get(open);
       if (end === undefined || position() === end) return token;
       // This tokenizer has no seek. Resume on the untouched suffix and report offsets against the full Input.
-      used.set(open, end);
+      if (!keyword) used.set(open, end);
       base = end;
       scanner = tokenize({ css: input.css.slice(end), error: (message, offset) => input.error(message, end + offset) });
-      return ['brackets', input.css.slice(open, end), open, end - 1];
+      return [keyword ? 'at-word' : 'brackets', input.css.slice(open, end), open, end - 1];
     }
   };
 }

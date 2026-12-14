@@ -1,9 +1,10 @@
+import { resolveNestedSelector } from '@csstools/selector-resolve-nested';
 import postcss, { CssSyntaxError } from 'postcss';
 import postcssNesting from 'postcss-nesting';
 import PreviousMap from 'postcss/lib/previous-map';
 import selectorParser from 'postcss-selector-parser';
 import type { ParsedStylesheet } from '../application/css-parser-port.js';
-import { asciiLowercase, mapScopeSelectors, trimCssWhitespace } from '../domain/css-syntax.js';
+import { asciiLowercase, importReference, mapScopeSelectors, trimCssWhitespace, wholeIdentifier } from '../domain/css-syntax.js';
 import { encodeReadableNamePart } from '../domain/readable-name.js';
 import type {
   ParsedCondition,
@@ -18,9 +19,9 @@ import type { GssDiagnostic, GssSourceRange } from '../public-types.js';
 import { parseCss } from './parse-css.js';
 import { declarationSource, readDeclaration } from './postcss-declaration.js';
 import {
-  isNamedLayer,
   parseFontFaceResource,
   parseKeyframesRegistration,
+  parseLayerNames,
   parsePropertyRegistration,
   type SourceSpanReader
 } from './postcss-resource-parser.js';
@@ -183,6 +184,42 @@ function validateAuthoredSelectors(
   return selectorFailure;
 }
 
+/** postcss-nesting leaves @scope in its parent. Only the start selector
+ * resolves against that parent. In the limit and body, & means the scope root. */
+function normalizeScopes(root: postcss.Root) {
+  const scopes: postcss.AtRule[] = [];
+  root.walkAtRules('scope', node => { scopes.push(node); });
+  for (const scope of scopes) {
+    const parent = scope.parent;
+    if (parent?.type === 'rule') {
+      scope.params = mapScopeSelectors(scope.params, (selector, isStart) => {
+        if (!isStart) return selector;
+        const start = postcss.rule({ selector, source: scope.source! });
+        return resolveNestedSelector(selectorParser().astSync(start), selectorParser().astSync(parent)).toString();
+      });
+      // Split around each nested group, preserving the order and original sources.
+      const rest = parent.nodes.slice(parent.index(scope) + 1);
+      if (rest.length) parent.cloneAfter({ nodes: [] }).append(rest);
+      parent.after(scope.remove());
+      if (!parent.nodes.length) parent.remove();
+    }
+    // Direct declarations form consecutive zero-specificity runs, including
+    // declarations after a child rule. Keep each declaration's own source.
+    let run: postcss.Rule | undefined;
+    for (const child of [...(scope.nodes ?? [])]) {
+      if (child.type !== 'decl') {
+        run = undefined;
+        continue;
+      }
+      if (!run) {
+        run = postcss.rule({ selector: ':where(:scope)', source: child.source! });
+        scope.insertBefore(child, run);
+      }
+      run.append(child.remove());
+    }
+  }
+}
+
 function parseAndNormalizeStylesheet(id: string, source: string, moduleId: string): ParsedStylesheet {
   const authored = parseAuthoredStylesheet(id, source);
   const originalSpans = new WeakMap<postcss.Source, SourceSpan>();
@@ -194,10 +231,10 @@ function parseAndNormalizeStylesheet(id: string, source: string, moduleId: strin
       return;
     }
     if (node.type === 'atrule') {
-      const lower = asciiLowercase(node.name);
+      const lower = asciiLowercase(node.name.includes('\\') ? wholeIdentifier(node.name)?.value ?? node.name : node.name);
       if (
         isSupportedConditionKind(lower) ||
-        ['layer', 'keyframes', 'property', 'font-face', 'charset', 'namespace'].includes(lower)
+        ['layer', 'keyframes', 'property', 'font-face', 'charset', 'namespace', 'import'].includes(lower)
       ) {
         node.name = lower;
       }
@@ -235,6 +272,7 @@ function parseAndNormalizeStylesheet(id: string, source: string, moduleId: strin
   }
 
   const root = postcss([postcssNesting()]).process(authored, { from: id }).sync().root;
+  normalizeScopes(root);
 
   const diagnostics: GssDiagnostic[] = [];
   const rules: ParsedStyleRule[] = [];
@@ -246,15 +284,21 @@ function parseAndNormalizeStylesheet(id: string, source: string, moduleId: strin
 
   let sourceOrdinal = 0;
   let anonymousLayer = 0;
+  const pendingLayerNames: string[] = [];
 
   const pushRawAtRule = (
     node: postcss.AtRule,
     conditions: readonly ParsedCondition[],
     layer: string | null
   ) => {
+    // PostCSS writes a statement's semicolon via its parent, not node.toString().
+    const css = node.toString() + (node.nodes ? '' : ';');
+    const reference = node.name === 'import' && node.parent?.type === 'root' && !node.nodes
+      ? importReference(css) : undefined;
     rawAtRules.push({
       source: spanOf(node),
-      css: node.toString(),
+      css,
+      ...(reference ? { importReference: { ...reference, precedingLayers: pendingLayerNames.splice(0) } } : {}),
       conditions,
       layer,
       sourceOrdinal: sourceOrdinal++
@@ -302,10 +346,8 @@ function parseAndNormalizeStylesheet(id: string, source: string, moduleId: strin
         if (node.name === 'layer') {
           // Support `@layer reset, base, utilities;` order declaration statements!
           if (!node.nodes) {
-            const names = node.params
-              .split(',')
-              .map((part) => trimCssWhitespace(part))
-              .filter((part) => part.length > 0 && isNamedLayer(part));
+            const names = parseLayerNames(node.params);
+            if (node.parent?.type === 'root') pendingLayerNames.push(...names);
             for (const item of names) {
               const qualified = layer === null ? item : `${layer}.${item}`;
               if (!declaredLayers.includes(qualified)) {
@@ -314,11 +356,11 @@ function parseAndNormalizeStylesheet(id: string, source: string, moduleId: strin
             }
             continue;
           }
-          const param = trimCssWhitespace(node.params);
-          if (!param || isNamedLayer(param)) {
+          const names = parseLayerNames(node.params);
+          if (!trimCssWhitespace(node.params) || names.length === 1) {
             // '#' cannot start an authored layer segment. The encoded logical
             // module id contains no dots, so nested layers remain unambiguous.
-            const name = param || `#${encodeReadableNamePart(moduleId)}-${anonymousLayer++}`;
+            const name = names[0] ?? `#${encodeReadableNamePart(moduleId)}-${anonymousLayer++}`;
             const nextLayer = layer === null ? name : `${layer}.${name}`;
             if (!declaredLayers.includes(nextLayer)) {
               declaredLayers.push(nextLayer);

@@ -26,10 +26,12 @@ export function renderWrappedCss(
 export function assembleLayerBlocks<T extends { css: string; layer: string | null | undefined }>(
   layers: readonly string[],
   configured: readonly string[] | undefined,
-  blocks: readonly T[]
+  blocks: readonly T[],
+  registered: ReadonlySet<string>
 ): (T | { css: string })[] {
   if (!layers.some(name => name.includes('#'))) {
-    const prelude = configured?.length ? configured : layers.length > 1 ? layers : [];
+    const prelude = (configured?.length ? configured : layers.length > 1 ? layers : [])
+      .filter(name => !registered.has(name));
     return prelude.length ? [{ css: `@layer ${prelude.join(', ')};` }, ...blocks] : [...blocks];
   }
 
@@ -58,7 +60,7 @@ export function assembleLayerBlocks<T extends { css: string; layer: string | nul
     for (const [name, child] of layer.children) {
       const anonymous = name.startsWith('#');
       if (!anonymous && !child.blocks.length && !child.children.size) {
-        output.push({ css: `${indent}@layer ${name};` });
+        if (indent || !registered.has(name)) output.push({ css: `${indent}@layer ${name};` });
         continue;
       }
       output.push({ css: `${indent}@layer${anonymous ? '' : ' ' + name} {` });

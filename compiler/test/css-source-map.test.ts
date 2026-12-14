@@ -19,6 +19,26 @@ function generatedPosition(css: string, token: string, occurrence = 0) {
   return { line: lines.length, column: lines.at(-1)!.length };
 }
 
+it('maps an import after a layer statement and nested scope declarations back to their original lines', () => {
+  const session = createGssCompilerSession({ projectRoot: '/project' });
+  const source = [
+    '@layer cards, theme;',
+    '@import "./theme.css" layer(theme);',
+    '@layer cards { .card { color: red } }',
+    '.panel { @scope (&) {',
+    '  color: green;',
+    '  opacity: .5;',
+    '} }'
+  ].join('\n');
+  expect(session.replaceStylesheet({ id: '/project/T.gss', source }).diagnostics).toEqual([]);
+  const { css, sourceMap } = session.finalize();
+  expect(css).toMatch(/^@layer cards, theme;\s+@import ".\/theme.css" layer\(theme\);/);
+  const map = new TraceMap(sourceMap);
+  for (const [text, line, column] of [['@import', 2, 0], ['color: green', 5, 2], ['opacity: .5', 6, 2]] as const) {
+    expect(originalPositionFor(map, generatedPosition(css, text))).toMatchObject({ source: 'T.gss', line, column });
+  }
+});
+
 it.each([false, true] as const)('preserves custom property case and declaration origins in atomic CSS (with extra unknown property: %s)', withUnknown => {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const source = '.card { --Brand: red; --brand: red; COLOR: var(--Brand);' +

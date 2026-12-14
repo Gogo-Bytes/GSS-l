@@ -11,6 +11,23 @@ function withoutSourceIds(parsed: ParsedStylesheet): string {
 }
 
 describe('CSS whitespace boundaries', () => {
+  it('uses the whole escaped at-keyword and leaves declaration text and source spans intact', () => {
+    const source = String.raw`@\6c ayer 组件 {
+      @m\65 dia all {
+        .card { content: "@m\65 dia"; color: red }
+      }
+    }`;
+    const parsed = parseStylesheet(id, source);
+    expect(parsed.diagnostics).toEqual([]);
+    expect(parsed.declaredLayers).toEqual(['组件']);
+    expect(parsed.rules).toHaveLength(1);
+    const rule = parsed.rules[0]!;
+    expect(rule.conditions).toEqual([{ kind: 'media', query: 'all' }]);
+    expect(rule.declarations[0]!.value).toBe(String.raw`"@m\65 dia"`);
+    const color = rule.declarations[1]!.source;
+    expect(source.slice(color.start, color.end)).toBe('color: red');
+  });
+
   const descriptors = 'syntax:"<number>";inherits:false;initial-value:.4';
   it.each(['--\ufeff色', '--É', '--e\u0301'])('keeps the literal registration %j distinct from --tone', name => {
     const parsed = parseStylesheet(id, `@property --tone{${descriptors}}@property ${name}\t{${descriptors}}`);

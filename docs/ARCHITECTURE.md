@@ -3,12 +3,13 @@
 ## 一、 四条核心产品契约
 
 1. **CSS 零阻断准入**
-   - 只要输入是语法合法的标准 CSS（无词法错误、括号闭合错误），`.gss` 必须 100% 编译通过。
+   - 合法标准 CSS 的编译准入目标为 100%。编译成功、导出可用、浏览器效果正确需要分别验证。当前已知边界见[支持范围](STATUS.md#css-coverage)。
    - 废除属性准入白名单、废除选择器形态卡口（`GSS1101`）、废除同强度多状态歧义阻断（`GSS1205`）与逻辑/物理属性混用阻断（`GSS1206`）。
 2. **自然的作用域与 `:global` 边界**
    - 选择器中的 `.class` 默认视为本地作用域节点，构成静态路径（如 `.card .title` 对应 `styles.card.title`）；无条件前缀段按有序子序列参与编译期组合，不要求真实 DOM 祖先。
    - `:global(.cls)` 仅用于显式引用外部普通全局类名。
    - `@scope (.panel) to (.stop) { .card { … } }` 的根和边界均绑定本地标记，分别挂载 `styles.panel` 与 `styles.stop`。内部仍使用 `styles.card`。浏览器根据真实 DOM 判断作用域，`@scope` 不会自动增加路径前缀。外部根可以写成 `@scope (:global(.panel))`。
+   - `.panel { @scope (&) { color: red } }` 用父选择器绑定作用域起点。直接写在作用域中的声明以零权重匹配作用域根。详见[嵌套和声明顺序](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)。
    - **裸标签与原生选择器免包装**：`.card p`、`.card > ul > li` 等无需手写 `:global()`，自动以本地锚点绑定并保留原生尾部选择器。
    - **纯全局规则直通**：不含任何本地 `.class` 的顶层规则（如 `body { margin: 0 }`、`* { box-sizing: border-box }`、`:root { --brand: #000 }`）作为全局样式直接保留输出。
    - **本地类优先**。同一模块内，纯全局规则先于本地原子规则输出。只有层叠需要比较输出顺序时，本地类才因此胜出。两类规则之间的源码先后不影响原子复用。详见[默认顺序与反例](PROPERTY-ORDER-DESIGN.md#global-before-local)。
@@ -17,6 +18,7 @@
    - 同级同类的 `@media` 或 `@container` 查询中，简单断点先输出，复杂条件后输出。其他层叠因素相同时，组合条件可以覆盖普通断点。详见[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)。
    - `GssCompilerConfig` 中的 `layers` 与 `conditions` 仅在用户有特定顺序偏好时提供可选覆盖。
    - 每个匿名 `@layer { … }` 都有独立的编译器内部名称，层内按通常方式原子化和导出，最终 CSS 保留匿名块。详见[层与作用域的复用边界](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)。
+   - `@import` 保留为浏览器导入，按逻辑模块 ID 和模块内声明顺序排列。字符串及 `url()` 写法都参与宿主 URL 绑定。导入前声明的层顺序必须保留，详见[样式表头部](PROPERTY-ORDER-DESIGN.md#stylesheet-header)。
 4. **Zero-Runtime 构建期静态字符串替换**
    - 构建期直接将静态作用域路径（`styles.card.title`、`styles['card-header']`、局部 `const` 静态别名及静态三元分支）原地折叠为最终类名字符串字面量。
    - 生产构建消除 `.gss` 的运行时嵌套 JS 对象（0 字节 JS 运行时开销）。

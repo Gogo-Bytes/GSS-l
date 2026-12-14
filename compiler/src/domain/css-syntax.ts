@@ -288,8 +288,9 @@ function pairComponentBlocks(text: string) {
 }
 
 /** Only the outer parenthesized lists in an @scope prelude are selectors. */
-export function mapScopeSelectors(query: string, render: (selector: string) => string): string {
+export function mapScopeSelectors(query: string, render: (selector: string, isStart: boolean) => string): string {
   const { tokens, after } = pairComponentBlocks(query);
+  const first = tokens.findIndex(token => !isTrivia(token));
   let result = '';
   let offset = 0;
   for (let i = 0; i < tokens.length; ) {
@@ -297,7 +298,7 @@ export function mapScopeSelectors(query: string, render: (selector: string) => s
     const next = after.get(i) ?? i + 1;
     const close = tokens[next - 1]!;
     if (open.type === TokenType.OpenParen && close.type === TokenType.CloseParen) {
-      result += query.slice(offset, open.end) + render(query.slice(open.end, close.start));
+      result += query.slice(offset, open.end) + render(query.slice(open.end, close.start), i === first);
       offset = close.start;
     }
     i = next;
@@ -402,14 +403,33 @@ function parseStaticUrlSlice(text: string): string | undefined {
   return undefined;
 }
 
-export function unquotedUrlEnds(text: string): ReadonlyMap<number, number> {
-  const ends = new Map<number, number>();
+export function cssTokenBoundaries(text: string) {
+  const urls = new Map<number, number>();
+  const atKeywords = new Map<number, number>();
   for (const token of cssTokens(text)) {
     if (token.type === TokenType.URL && parseStaticUrlSlice(text.slice(token.start, token.end)) !== undefined) {
-      ends.set(text.indexOf('(', token.start), token.end);
+      urls.set(text.indexOf('(', token.start), token.end);
+    }
+    if (token.type === TokenType.AtKeyword && text.slice(token.start, token.end).includes('\\')) {
+      atKeywords.set(token.start, token.end);
     }
   }
-  return ends;
+  return { urls, atKeywords };
+}
+
+/** The first component after @import is the only URL, even with supports() and media conditions. */
+export function importReference(text: string) {
+  const { tokens, after } = pairComponentBlocks(text);
+  const index = tokens.findIndex((token, i) => i > 0 && !isTrivia(token));
+  const token = tokens[index];
+  if (!token) return undefined;
+  const start = token.start;
+  const end = tokens[(after.get(index) ?? index + 1) - 1]!.end;
+  const value = text.slice(start, end);
+  const url = token.type === TokenType.String
+    ? decodeCssEscapes(normalizeScalars(value.slice(1, -1)), true)
+    : parseStaticUrlSlice(value);
+  return url ? { url, start, end } : undefined;
 }
 
 export function assetOccurrences(text: string) {

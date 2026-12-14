@@ -1,3 +1,4 @@
+import { serializeString } from '../domain/css-syntax.js';
 import { discardInvalidBoxWrites, expandSafeBoxRules } from '../domain/expand-safe-box.js';
 import type { ParsedKeyframesRegistration, SourceSpan } from '../domain/parsed-stylesheet.js';
 import { planModuleRelations } from '../domain/plan-module-relations.js';
@@ -31,6 +32,8 @@ import { collectAssetDependencies } from './stylesheet-assets.js';
 
 export type PlannedGlobalBlock = {
   moduleId: string;
+  /** Only present for an import, even if no layer statement precedes it. */
+  layersBeforeImport?: readonly string[];
   layer: string | null;
   source: SourceSpan;
   sourceOrdinal: number;
@@ -258,6 +261,8 @@ export function prepareContribution(
 
   for (const rawBlock of (parsed.rawAtRules ?? []).map(bindScopes)) {
     const css = renderWrappedCss([rawBlock.css], rawBlock.conditions, rawBlock.layer);
+    const ref = rawBlock.importReference;
+    const identity = ref && bindings.get(ref.url);
     preservedBlocks.push({
       moduleId,
       layer: rawBlock.layer,
@@ -265,7 +270,13 @@ export function prepareContribution(
       sourceOrdinal: rawBlock.sourceOrdinal,
       declarationOffsets: [],
       css,
-      ...bindCssAssets(css, bindings)
+      ...(ref ? {
+        layersBeforeImport: ref.precedingLayers,
+        ...(identity ? {
+          renderCss: (resolve: AssetUrlResolver) =>
+            css.slice(0, ref.start) + `url(${serializeString(resolve(identity))})` + css.slice(ref.end)
+        } : {})
+      } : bindCssAssets(css, bindings))
     });
   }
 

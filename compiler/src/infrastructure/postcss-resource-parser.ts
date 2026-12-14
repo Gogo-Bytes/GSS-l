@@ -3,6 +3,7 @@ import {
   asciiLowercase,
   cssToken,
   cssTokens,
+  serializeIdentifier,
   trimCssWhitespace,
   wholeIdentifier
 } from '../domain/css-syntax.js';
@@ -128,6 +129,32 @@ export function parsePropertyRegistration(
   return { kind: 'property', name, declarations, source: spanOf(node) };
 }
 
-export function isNamedLayer(value: string): boolean {
-  return /^[-_A-Za-z][-_A-Za-z0-9]*(?:\.[-_A-Za-z][-_A-Za-z0-9]*)*$/.test(value);
+/** Preserve escaped separators in a segment. Literal dots and # are internal path delimiters. */
+export function parseLayerNames(value: string): string[] {
+  const names: string[] = [];
+  let name = '';
+  let spaced = false;
+  for (const token of cssTokens(value)) {
+    if (token.type === cssToken.Comment) continue;
+    if (token.type === cssToken.WhiteSpace) {
+      // Whitespace around a list comma is allowed, but "a . b" is not a.b.
+      if (name.endsWith('.')) return [];
+      spaced = true;
+      continue;
+    }
+    const part = value.slice(token.start, token.end);
+    if (!name || name.endsWith('.')) {
+      const ident = wholeIdentifier(part);
+      if (!ident) return [];
+      name += serializeIdentifier(ident.value).replaceAll('\\.', '\\2e ').replaceAll('\\#', '\\23 ');
+    } else if (part === '.' && !spaced) {
+      name += '.';
+    } else if (token.type === cssToken.Comma) {
+      names.push(name);
+      name = '';
+    } else return [];
+    spaced = false;
+  }
+  if (!name || name.endsWith('.')) return [];
+  return [...names, name];
 }

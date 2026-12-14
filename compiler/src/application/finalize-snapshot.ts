@@ -156,18 +156,33 @@ export function finalizeSnapshot(
     global?: (typeof orderedGlobalBlocks)[number];
     atom?: (typeof orderedRules)[number];
   };
-  const blocks: OutputBlock[] = assembleLayerBlocks(effectiveLayers, config.layers, [
+  const globals = orderedGlobalBlocks.map(global => ({
+    global,
+    layer: global.layer,
+    css: global.renderCss?.(resolve) ?? global.css,
+    origin: { moduleId: global.moduleId, offset: global.source.start, declarationOffsets: global.declarationOffsets }
+  }));
+  // Layer order statements can precede an import. Moving them after an
+  // @import ... layer(name) would make the imported layer register first.
+  const header: OutputBlock[] = [];
+  const registered = new Set<string>();
+  for (const block of globals) {
+    const names = block.global.layersBeforeImport;
+    if (!names) continue;
+    const order = [...new Set([...(config.layers ?? []), ...names])].filter(name => !registered.has(name));
+    if (order.length) {
+      header.push({ css: `@layer ${order.join(', ')};` });
+      for (const name of order) registered.add(name);
+    }
+    header.push(block);
+  }
+  const body = assembleLayerBlocks(effectiveLayers, config.layers, [
     ...cssResources.map(({ resource, origins }) => ({
       layer: resource.layer,
       css: resource.renderCss?.(resolve) ?? resource.css,
       origin: primary(origins)
     })),
-    ...orderedGlobalBlocks.map(global => ({
-      global,
-      layer: global.layer,
-      css: global.renderCss?.(resolve) ?? global.css,
-      origin: { moduleId: global.moduleId, offset: global.source.start, declarationOffsets: global.declarationOffsets }
-    })),
+    ...globals.filter(({ global }) => !global.layersBeforeImport),
     ...orderedRules.map(atom => ({
       atom,
       layer: atom.rule.layer,
@@ -175,8 +190,9 @@ export function finalizeSnapshot(
       origin: primary(atom.origins),
       declarationPositions: atom.rule.declarationOffsets === undefined
     }))
-  ]);
+  ], registered);
 
+  const blocks: OutputBlock[] = [...header, ...body];
   const rendered = renderCssWithSourceMap([blocks], sourceTexts);
   const atomicModules = [...modules.values()].filter(
     ({ artifact }) => artifact.compilationMode === 'atomic'

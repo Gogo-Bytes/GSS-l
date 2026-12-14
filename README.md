@@ -70,7 +70,7 @@ export function Card() {
 | JSX 为什么能直接传字符串？ | [V2 零运行时转换契约](docs/ARCHITECTURE.md)：`@gss-l/react` 在编译期将静态路径折叠为字符串字面量，跨组件直接作为普通 `string` 传递，不支持 `styles[variant]` 动态选路径（`GSS2002`）。 |
 | 生成的 CSS 如何加载？ | [Vite 宿主集成](integrations/vite/src/index.ts)：开发态 HMR 与生产态单 CSS 资源提取、资源 URL 绑定由宿主处理。开发与生产类名不同，SSR 与客户端应使用一致的命名模式。 |
 
-匿名 `@layer` 内的类也可以通过 `styles.card` 使用。`@scope (.panel) to (.stop)` 的根与边界分别用 `styles.panel`、`styles.stop`，外部类名用 `:global()`。详见[作用域和层叠层](docs/ARCHITECTURE.md)。
+匿名层和 `@layer 组件` 内的类都可以通过 `styles.card` 使用。`@scope (.panel) to (.stop)` 的根与边界分别用 `styles.panel`、`styles.stop`，外部类名用 `:global()`。支持 `.panel { @scope (&) { color: red } }`。使用 `@import` 或 SVG 命名空间时，请先查看 [CSS 处理边界](docs/STATUS.md#css-coverage)。
 
 同一份 `.gss` 中，纯全局规则先输出，本地原子规则后输出。例如 `.card { color: red }` 和 `[data-x] { color: blue }` 同时命中时，无论哪条写在前面，带 `styles.card` 和 `data-x` 的元素都显示红色。更高的选择器权重、`!important` 和层叠层仍然生效。详见[全局规则与本地类的默认顺序](docs/PROPERTY-ORDER-DESIGN.md#global-before-local)。
 

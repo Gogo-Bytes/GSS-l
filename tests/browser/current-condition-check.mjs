@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createGssCompilerSession } from '@gss-l/compiler';
 
 export async function checkCurrentConditions(browser) {
+  await checkImportsLayersAndScope(browser);
   await checkLocalClassPriority(browser);
   await checkAnonymousLayers(browser);
   await checkScopeMarkers(browser);
@@ -54,6 +55,41 @@ export async function checkCurrentConditions(browser) {
       } finally { await page.close(); }
     }
   }
+}
+
+async function checkImportsLayersAndScope(browser) {
+  const page = await browser.newPage();
+  try {
+    const red = 'rgb(255, 0, 0)', blue = 'rgb(0, 0, 255)', green = 'rgb(0, 128, 0)';
+    const order = '@layer 基础, 主题;';
+    const theme = '@import "data:text/css,%5Bdata-x%5D%7Bcolor%3Ared%7D" layer(主题);';
+    for (const [header, expected] of [[order + theme, red], [theme + order, blue]]) {
+      const source = header + `
+        @layer 基础 { .card { color: blue } }
+        .panel { @scope (&) to (& .stop) {
+          --tone: green;
+          :scope { color: blue }
+          color: red;
+          .label { color: var(--tone) }
+        } }
+      `;
+      const session = createGssCompilerSession({ projectRoot: '/p' });
+      const update = session.replaceStylesheet({ id: '/p/Scope.gss', source });
+      assert.deepEqual(update.diagnostics, []);
+      const names = update.module.scopeSchema.exports;
+      for (const native of [true, false]) {
+        const cls = key => native ? key : names[key].selfClassName;
+        await page.setContent(`<style>${native ? source : session.finalize().css}</style>
+          <div class="${cls('card')}" data-x>import</div>
+          <section class="${cls('panel')}"><span class="${cls('label')}">inside</span>
+            <div class="${cls('stop')}"><span class="${cls('label')}">limited</span></div>
+          </section>`);
+        const colors = await page.locator('[data-x], section, span').evaluateAll(nodes =>
+          nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
+        assert.deepEqual(colors, [expected, blue, green, blue], `${header}, native=${native}`);
+      }
+    }
+  } finally { await page.close(); }
 }
 
 async function checkLocalClassPriority(browser) {

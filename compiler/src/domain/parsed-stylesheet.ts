@@ -103,6 +103,7 @@ export type ParsedGlobalStyleRule = {
 export type ParsedRawAtRuleBlock = {
   source: SourceSpan;
   css: string;
+  importReference?: { url: string; start: number; end: number; precedingLayers: readonly string[] };
   conditions: readonly ParsedCondition[];
   layer: string | null;
   sourceOrdinal: number;

@@ -3,6 +3,20 @@ import postcss from 'postcss';
 import { createGssCompilerSession, discoverStylesheetAssets } from '../src/index.js';
 
 describe('stylesheet Asset references', () => {
+  it('binds quoted and url() imports without rewriting the remaining import conditions', () => {
+    const id = '/project/A.gss';
+    const source = '@import "./a.css" layer(theme) screen; @import url(./b.css) print; .a{color:red}';
+    expect(discoverStylesheetAssets({ id, source }).urls).toEqual(['./a.css', './b.css']);
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const result = session.replaceStylesheet({ id, source, assetReferences: [
+      { url: './a.css', identity: 'a' }, { url: './b.css', identity: 'b' }
+    ] });
+    expect(result.diagnostics).toEqual([]);
+    const { css } = session.finalize({ resolveAssetUrl: key => '/assets/' + key + '.css' });
+    expect(css).toContain('@import url("/assets/a.css") layer(theme) screen;');
+    expect(css).toContain('@import url("/assets/b.css") print;');
+  });
+
   it('separates equal authored URLs by identity and resolves deployment URLs only at rendering', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const a = session.replaceStylesheet({ id: '/project/a/Card.gss',
