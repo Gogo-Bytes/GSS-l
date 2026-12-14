@@ -22,6 +22,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 | 产品提交 | 已有证据 | 没有证明什么 |
 | --- | --- | --- |
+| `9e379ef` | macOS 通过 `pnpm verify`（63 文件、2,838 项测试）。Chromium 通过 `browser:check`、`playground:check`，并在 React + Vite 7.3.6 生产构建中验证匿名层、本地作用域和两者组合的颜色。具名层和标签根对照保持一致。Chromium、Firefox、WebKit 通过原子排序验收，每个引擎完成 162 对精确图像比较。 | 匿名层及 `@scope` 新增浏览器对照只在 Chromium 运行。全局与局部规则的同权重竞争仍可复现。未重跑 Article 或 Task-board。 |
 | `841cfd8`（验收脚本 `c346684`） | macOS 和 Linux 均通过 `pnpm verify`（63 文件、2,831 项测试）。Chromium 通过 `browser:check`、`playground:check` 及六组 React + Vite 生产构建对照。交换模块顺序后，按钮和响应式卡片颜色与原生 CSS 一致。Chromium、Firefox、WebKit 均通过原子排序验收，每个引擎完成 162 对精确图像比较和 6 个外部选择器场景。 | 六组生产构建对照只覆盖 Vite 7.3.6。三引擎验收范围限于原子排序，未重跑 Article 或 Task-board。 |
 | `63656f2` | 全仓 `pnpm verify`（54 文件 / 2,786 项单测）、`browser:check`（133 样例 / 1,304 对比 / 38 负向对照）、`playground:check`、三引擎（Chromium 145 / Firefox 146 / WebKit 26）`article:check` 与 `task-board:check` 全量通过（0 条 preserved 规则，生产包 `.$class` 检索为 0）。 | 未覆盖已冻结的 Webpack / Rspack / Rsbuild 宿主与未排期的性能基准。 |
 | `96c1328` | Chromium 专项分别核对了[声明竞争](https://github.com/Gogo-Bytes/GSS-l/issues/69#issuecomment-7513134725)、[裸标签后代与显式 global](https://github.com/Gogo-Bytes/GSS-l/issues/69#issuecomment-7513170695)、[逻辑边框的 LTR / RTL 行为](https://github.com/Gogo-Bytes/GSS-l/issues/69#issuecomment-7513381019)。 | 历史 V1 专项记录，不代表后续提交。 |
