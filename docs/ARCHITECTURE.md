@@ -37,4 +37,6 @@
 4. **Optimize（等价优化）**：执行同路径确定性覆盖剪枝与安全静态盒属性展开。[可能互相覆盖的声明](PROPERTY-ORDER-DESIGN.md#possible-writes)参与排序，只有确定的写入才可用于剪枝。
 5. **Emit & Session（规范身份、短名分配与快照）**：以唯一结构化规范身份分配确定性类名（生产模式 9 字符 `g` + 48-bit SHA-256 `base64url`，开发模式 `g-<prop>-<val>-<digest>`），汇总输出全局去重 CSS、SourceMap v3 与 Manifest。
 
+[层序在编译时确定](PROPERTY-ORDER-DESIGN.md#static-layer-order)，条件内首次声明的层也参与登记。同层内没有其他保序约束时，[跨规则的 `all`](PROPERTY-ORDER-DESIGN.md#cross-rule-all) 默认先于具体属性输出，同一规则内的重置保留声明顺序。
+
 跨文件共享必须保留实际输出的选择器权重。单节点选择器中 `.g` 与 `.g.g` 的声明即使相同，也需要不同的原子身份。不同组件生成相同权重、相同条件的等价规则时仍可共享。详见[权重与复用反例](PROPERTY-ORDER-DESIGN.md#atomic-class-weight)。

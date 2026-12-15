@@ -6,6 +6,7 @@ export async function checkCurrentConditions(browser) {
   await checkLocalClassPriority(browser);
   await checkLocalClassWeight(browser);
   await checkAnonymousLayers(browser);
+  await checkStaticLayerOrderAndResets(browser);
   await checkScopeMarkers(browser);
   await checkModuleOrderIndependence(browser);
   await checkExternalEscapedOpacity(browser);
@@ -196,6 +197,53 @@ async function checkAnonymousLayers(browser) {
         return [style.color, style.backgroundColor];
       }));
       assert.deepEqual(colors, [['rgb(0, 0, 255)', 'rgb(0, 0, 255)'], ['rgb(0, 128, 0)', 'rgb(0, 0, 255)']], css);
+    }
+  } finally { await page.close(); }
+}
+
+async function checkStaticLayerOrderAndResets(browser) {
+  const page = await browser.newPage();
+  try {
+    const red = 'rgb(255, 0, 0)', blue = 'rgb(0, 0, 255)';
+    const render = async (source, config) => {
+      let css = source, classes = 'card';
+      if (config) {
+        const session = createGssCompilerSession({ projectRoot: '/p', ...config });
+        const result = session.replaceStylesheet({ id: '/p/Layers.gss', source });
+        assert.deepEqual(result.diagnostics, []);
+        css = session.finalize().css;
+        classes = result.module.scopeSchema.exports.card.selfClassName;
+      }
+      await page.setContent(`<style>${css}</style><div class="${classes}"></div>`);
+    };
+    const style = () => page.locator('div').evaluate(node => {
+      const s = node.ownerDocument.defaultView.getComputedStyle(node);
+      return [s.color, s.paddingTop];
+    });
+
+    // The media query gates padding. Only native CSS also changes the order of b and a.
+    const layers = `@media (max-width: 600px) { @layer b { .card { padding: 2px } } }
+      @layer a { .card { color: red } }
+      @layer b { .card { color: blue } }`;
+    for (const [config, narrow, wide] of [[null, red, blue], [{}, red, red], [{ layers: ['a', 'b'] }, blue, blue]]) {
+      await render(layers, config);
+      await page.setViewportSize({ width: 500, height: 480 });
+      assert.deepEqual(await style(), [narrow, '2px']);
+      await page.setViewportSize({ width: 1280, height: 480 });
+      assert.deepEqual(await style(), [wide, '0px']);
+    }
+
+    // Isolate the same-rule sequence so it cannot impose order on the split declarations.
+    for (const [rules, expected] of [
+      ['.card { color: blue } .card { all: revert-layer }', blue],
+      ['.card { color: blue; all: revert-layer }', red],
+      ['.card { color: blue } .card { color: revert-layer }', red]
+    ]) {
+      const source = `@layer base { .card { color: red } } @layer theme { ${rules} }`;
+      await render(source, null);
+      assert.equal((await style())[0], red, source);
+      await render(source, {});
+      assert.equal((await style())[0], expected, source);
     }
   } finally { await page.close(); }
 }

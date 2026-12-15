@@ -87,6 +87,36 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 具名层按 CSS 标识符识别，支持 `@layer 组件`。转义后的点号是层名的一部分，`a\.b` 与嵌套层 `a.b` 的原子不能合并。转义的井号也不能被误认为匿名层的内部名称。已知 at-rule 名按完整词法单元解码，例如 `@m\65 dia` 与 `@media` 进入同一处理流程，字符串内容和原始源码位置保持不变。
 
+<a id="static-layer-order"></a>
+
+## 条件中的静态层序
+
+GSS 在编译时确定层序。显式 `config.layers` 优先，其余层按首次声明登记。即使首次声明位于媒体条件内，也会占据层序中的位置。这样跨模块聚合时各层的相对优先级保持稳定，视口变化只影响条件内的样式是否生效。
+
+```css
+@media (max-width: 600px) { @layer b { .card { padding: 2px } } }
+@layer a { .card { color: red } }
+@layer b { .card { color: blue } }
+```
+
+未配置时，GSS 登记顺序为 `b, a`。500px 和 1280px 下文字均为红色，只有 500px 下有 2px 内边距。原生 CSS 在 1280px 下首次遇到的有效层为 `a`，文字呈蓝色。若希望两种宽度下都显示蓝色，可以在文件开头写 `@layer a, b;`，或配置 `layers: ['a', 'b']`。
+
+<a id="cross-rule-all"></a>
+
+## 跨规则的 `all` 重置
+
+同模块、同层、同条件、同强度的本地声明在没有其他保序约束时，跨规则的 `all` 默认排在具体属性之前。这样具体样式可以覆盖通用重置，无需因独立重置规则的源码位置增加排序槽位。同一规则内的重置序列仍按源码顺序处理。
+
+假设 `base` 层先将 `.card` 设为红色，后面的 `theme` 层分别采用以下写法。每行是独立样例。
+
+| `theme` 层的规则 | GSS | 原生 CSS |
+| --- | --- | --- |
+| `.card { color: blue } .card { all: revert-layer }` | 蓝色 | 红色 |
+| `.card { color: blue; all: revert-layer }` | 红色 | 红色 |
+| `.card { color: blue } .card { color: revert-layer }` | 红色 | 红色 |
+
+需要整组回退时，将重置写在同一规则的末尾。只需回退颜色时，可以直接使用 `color: revert-layer`。静态层序和重置的[浏览器回归](../tests/browser/current-condition-check.mjs)分别核对 GSS 预期与原生结果。
+
 <a id="layer-and-scope-identity"></a>
 
 ## 匿名层和原生作用域的复用边界

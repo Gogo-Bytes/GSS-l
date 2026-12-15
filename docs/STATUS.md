@@ -15,8 +15,8 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 ## CSS 处理边界
 
 - 同文件同层的同名资源在不同条件同时命中时，顺序尚待确认。先写 640px 断点，再写 1200px 横屏条件，分别把 `fade` 的透明度和 `@property --tone` 初值设为 0.4、0.8。1280px 横屏时原生均为 0.8，当前 GSS 为 0.4 和 0.8。此处不涉及同一上下文的冲突诊断或跨文件动画名。
-- 条件中首次出现的层当前会提前占位。例如窄屏条件内首次出现 `b` 层，随后依次写无条件的 `a` 层红色、`b` 层蓝色。宽屏下原生显示蓝色，GSS 显示红色。是否改为动态层序尚待确认。需要固定优先级时可显式配置层序。
-- 跨规则的 `all` 默认先于具体属性输出。上一层为红色时，本层的 `.card { color: blue } .card { all: revert-layer }` 在 GSS 中显示蓝色。需要回退到红色时，将两条声明按原顺序写入同一规则。
+- GSS 采用[静态层序](PROPERTY-ORDER-DESIGN.md#static-layer-order)。条件内首次出现的层也参与登记，视口变化不改变层序。可通过 `config.layers` 显式指定顺序。
+- [跨规则的 `all`](PROPERTY-ORDER-DESIGN.md#cross-rule-all) 默认先于具体属性输出。上一层为红色时，本层的 `.card { color: blue } .card { all: revert-layer }` 在 GSS 中显示蓝色。需要回退到红色时，将两条声明按原顺序写入同一规则。
 - [可能竞争的兼容属性](PROPERTY-ORDER-DESIGN.md#possible-writes)保留各自的拼写和必要顺序。`background-blend-mode:multiply; background:red` 保留两条声明，浏览器决定重置行为。旧式逻辑属性仍遵守 GSS 逻辑在前、物理在后的顺序。
 - [选择器权重与复用](PROPERTY-ORDER-DESIGN.md#atomic-class-weight)按声明原有路径和展开前的 `:is()` 最大权重计算。普通本地类与 `*.类名` 同权重，同一深路径增删无关状态规则时权重保持不变。
 - **按负责人决定暂缓[跨规则回退](PROPERTY-ORDER-DESIGN.md#cross-rule-fallback)**。同一个选择器分别写两条规则时，前一个值可能被剪掉。需要兼容不支持新值的浏览器时，将回退值和新值写在同一规则中。
