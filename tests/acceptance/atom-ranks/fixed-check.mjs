@@ -74,6 +74,19 @@ async function sample(page, fixture, state) {
 }
 const image = (page) => page.locator('#target').screenshot({animations:'disabled',caret:'hide'});
 
+// Simulate the old loss of one class on a two-segment ownership path.
+export function dropOwnedWeight(tree, property) {
+  let changed = 0;
+  tree.walkDecls(property, (declaration) => {
+    const rule = declaration.parent;
+    const match = /^(\.[\w-]+)\1$/.exec(rule.selector);
+    assert.ok(match, rule.selector);
+    rule.selector = match[1];
+    changed++;
+  });
+  assert.equal(changed, 1);
+}
+
 export async function checkFixedModuleRanks(native, atomic, directory, report) {
   for (const fixture of fixedFixtures) {
     const compiled = await compile(fixture);
@@ -135,13 +148,21 @@ export async function checkFixedModuleRanks(native, atomic, directory, report) {
       const reference=await sample(native,fixture,state),referenceImage=await image(native);
       const tree=postcss.parse(compiled.snapshot.css);
       tree.nodes.reverse();
+      if (fixture.corruptNested) {
+        await atomic.locator('#subject-css').evaluate((node,css)=>{node.textContent=css;},tree.toString());
+        assert.deepEqual(await sample(atomic,fixture,state), reference);
+        dropOwnedWeight(tree, 'margin-left');
+      }
       await atomic.locator('#subject-css').evaluate((node,css)=>{node.textContent=css;},tree.toString());
       const corrupted=await sample(atomic,fixture,state),actualImage=await image(atomic);
       const property=fixture.corruptNested?'marginLeft':'background';
       assert.notEqual(corrupted[property],reference[property]);
       const comparison=comparePng(actualImage,referenceImage);
       // Margin reset changes raw geometry, not the target's cropped paint.
-      if(fixture.corruptNested) assert.notDeepEqual(corrupted.geometry,reference.geometry);
+      if(fixture.corruptNested) {
+        assert.equal(corrupted.marginLeft, '1px');
+        assert.notDeepEqual(corrupted.geometry,reference.geometry);
+      }
       else assert.equal(comparison.passed,false);
       report.negativeControls.push({name:fixture.name,property,reference,corrupted,differentPixels:comparison.differentPixels});
     }

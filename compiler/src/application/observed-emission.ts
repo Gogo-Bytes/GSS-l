@@ -85,7 +85,7 @@ export function emitObservedRules(
       ancestorPrefixSelector = parts.join('');
     }
 
-    const subjectClassRepeat = hasRuntimeAncestors ? 1 : rule.nodes.length;
+    const subjectClassRepeat = (hasRuntimeAncestors ? 1 : rule.nodes.length) + (rule.extraClassWeight ?? 0);
 
     const renderBranch = (observation: ParsedHasCondition) => {
       const relationIdentity: ObservedRelationIdentity = {

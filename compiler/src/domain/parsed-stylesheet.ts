@@ -72,6 +72,8 @@ export type ParsedSelector = {
   readonly selectorListGuard?: string;
   readonly hasExplicitGlobal?: true;
   readonly functionalStrength?: string;
+  /** Class specificity inherited from a stronger alternative of a distributed :is(). */
+  readonly extraClassWeight?: number;
   externalTarget?: { readonly relation: SelectorRelation; readonly selector: string };
   externalCondition?: string;
   readonly nodes: readonly ParsedSelectorNode[];

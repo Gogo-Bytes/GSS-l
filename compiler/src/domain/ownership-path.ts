@@ -6,6 +6,14 @@ export function getOwnershipPath(nodes: readonly Pick<ParsedSelectorNode, 'name'
   return nodes.map(({ name }) => name);
 }
 
+/** Weight carried by the emitted classes, independent of path matching. */
+export function selectorClassWeight(rule: {
+  readonly nodes: readonly Pick<ParsedSelectorNode, 'name'>[];
+  readonly extraClassWeight?: number;
+}): number {
+  return rule.nodes.length + (rule.extraClassWeight ?? 0);
+}
+
 /** Ownership paths describe scope composition, not browser ancestry. */
 export function matchesOwnedTarget(path: readonly string[], target: readonly string[]): boolean {
   return path.length <= target.length && path.at(-1) === target.at(-1) &&

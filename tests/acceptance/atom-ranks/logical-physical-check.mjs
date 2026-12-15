@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import postcss from 'postcss';
+import { dropOwnedWeight } from './fixed-check.mjs';
 import { createGssCompilerSession } from '@gss-l/compiler';
 import { comparePng } from '../task-board/visual.mjs';
 import { modes, simpleFixtures, semanticFixtures } from './logical-physical-fixtures.mjs';
@@ -101,11 +102,17 @@ export async function checkLogicalPhysicalOrder(native,atomic,directory,report) 
         }
       }
     }
-    // The exact same oracle must reject deliberately reversed emitted order.
+    // Reverse equal-weight competitors. Nested ownership also requires losing a class.
     if(fixture.name==='margin/horizontal-tb/ltr/long-long/false/2'||fixture.name==='prior-nested-scroll/false') {
       const tree=postcss.parse(compiled.snapshot.css);tree.nodes.reverse();
       await atomic.locator('#subject-css').evaluate((node,css)=>{node.textContent=css;},tree.toString());
       const mode=modes[0],expected=semantic?expectedSemantic(fixture,mode):fixture.gssExpected??fixture.expected;
+      if (semantic) {
+        const reversed = await sample(atomic, fixture, mode, Object.keys(expected));
+        assert.deepEqual(reversed.properties, expected);
+        dropOwnedWeight(tree, 'scroll-margin-left');
+        await atomic.locator('#subject-css').evaluate((node,css)=>{node.textContent=css;},tree.toString());
+      }
       const corrupted=await sample(atomic,fixture,mode,Object.keys(expected));
       assert.throws(()=>assert.deepEqual(corrupted.properties,expected),assert.AssertionError);
       const property=semantic?'scroll-margin-left':'margin-left';

@@ -14,6 +14,9 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## CSS 处理边界
 
+- [选择器权重与复用](PROPERTY-ORDER-DESIGN.md#atomic-class-weight)按声明原有路径和展开前的 `:is()` 最大权重计算。普通本地类与 `*.类名` 同权重，同一深路径增删无关状态规则时权重保持不变。
+- **按负责人决定暂缓[跨规则回退](PROPERTY-ORDER-DESIGN.md#cross-rule-fallback)**。同一个选择器分别写两条规则时，前一个值可能被剪掉。需要兼容不支持新值的浏览器时，将回退值和新值写在同一规则中。
+
 - 字符串和 `url()` 形式的 [`@import`](PROPERTY-ORDER-DESIGN.md#stylesheet-header) 保留分号、条件和前置层顺序。宿主可以绑定直接导入的文件地址，外部 CSS 保留原类名。
 - **按负责人决定暂缓外部 CSS 的递归依赖**。Vite 7.3.6 生产构建中，`.gss` 直接导入的 `theme.css` 能加载，但其中的 `@import "./base.css"` 和 `url("./tile.svg")` 没有跟随打包。预览服务器对这两个文件返回了 HTML，来自 `base.css` 的颜色变量未生效。该复现只覆盖 Vite，不能据此推断其他宿主的行为。
 - [嵌套作用域](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)按最近的父样式规则解析起点。在 `@scope (.a) { .b { @scope (&) { color: red } } }` 中，编译后仅内层 `.b` 及其继承者变红。原生写法在 Chromium 145 上还会使外层 `.a` 变红。Firefox 146、WebKit 26 的原生结果和三引擎的编译结果一致。

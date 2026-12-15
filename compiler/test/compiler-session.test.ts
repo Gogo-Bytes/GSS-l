@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createIdentityViewSession as createGssCompilerSession, matchingSelector } from './identity-view-session.js';
 
+const deepRedClass =
+  'gss-a--layer_unlayered--condition_base--state_self--weight_2--property_color--value_red--importance_normal';
 const colorRedClass =
   'gss-a--layer_unlayered--condition_base--state_self--property_color--value_red--importance_normal';
 const colorBlueClass =
@@ -13,8 +15,10 @@ const displayBlockClass =
   'gss-a--layer_unlayered--condition_base--state_self--property_display--value_block--importance_normal';
 const displayInlineBlockClass =
   'gss-a--layer_unlayered--condition_base--state_self--property_display--value_inline_2d_block--importance_normal';
-const fontSize16Class =
-  'gss-a--layer_unlayered--condition_base--state_self--property_font_2d_size--value_16px--importance_normal';
+const tripleBlueClass =
+  'gss-a--layer_unlayered--condition_base--state_self--weight_3--property_color--value_blue--importance_normal';
+const tripleFontSize16Class =
+  'gss-a--layer_unlayered--condition_base--state_self--weight_3--property_font_2d_size--value_16px--importance_normal';
 
 describe('GssCompilerSession', () => {
   it('replaces one stylesheet and finalizes one readable pure atom', () => {
@@ -2565,7 +2569,7 @@ describe('GssCompilerSession', () => {
         selfClassName: displayBlockClass,
         targets: {
           son: {
-            selfClassName: colorRedClass,
+            selfClassName: deepRedClass,
             targets: {}
           }
         }
@@ -2589,10 +2593,10 @@ describe('GssCompilerSession', () => {
     if (!exports) throw new Error('Expected compiled scope exports.');
     expect(exports.icon?.selfClassName).toBe(`${colorGreenClass}--rank_1--order_1 ${displayInlineBlockClass}`);
     expect(exports.father?.targets.icon?.selfClassName).toBe(
-      `${colorRedClass}--rank_2--order_2 ${displayInlineBlockClass}`
+      `${displayInlineBlockClass} ${deepRedClass}--rank_2--order_2`
     );
     expect(exports.father?.targets.son?.targets.icon?.selfClassName).toBe(
-      `${colorBlueClass}--rank_3--order_3 ${displayInlineBlockClass} ${fontSize16Class}`
+      `${displayInlineBlockClass} ${tripleBlueClass}--rank_3--order_3 ${tripleFontSize16Class}`
     );
   });
 
@@ -2631,14 +2635,14 @@ describe('GssCompilerSession', () => {
         selfClassName: displayBlockClass,
         targets: {
           son: {
-            selfClassName: colorRedClass,
+            selfClassName: deepRedClass,
             targets: {}
           }
         }
       }
     });
     expect(replacement.module?.moduleCode).toBe(
-      `const father = { $class: "${displayBlockClass}", "son": { $class: "${colorRedClass}" } };\n` +
+      `const father = { $class: "${displayBlockClass}", "son": { $class: "${deepRedClass}" } };\n` +
       'export default { father };\n'
     );
   });

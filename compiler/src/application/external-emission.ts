@@ -44,6 +44,7 @@ export function emitExternalRules(
   for (const { rule, targetPath } of sameNodeAnchors) {
     const scope = ensureScopePath(roots, targetPath);
     const ancestorPrefix = renderAnchorPrefix(rule, targetPath);
+    const classWeight = 1 + (rule.extraClassWeight ?? 0);
     const lastNode = rule.nodes.at(-1)!;
     const { prefix: lastPrefix, suffix: lastSuffix } = renderNodeQualifiers(
       lastNode,
@@ -65,13 +66,14 @@ export function emitExternalRules(
         layer: rule.layer,
         condition: ruleCondition(rule),
         state: stateDescriptor,
+        ...(classWeight > 1 ? { classWeight } : {}),
         ...(orderInfo ?? {}),
         ownership: { moduleId, path: targetPath, specificity: rule.nodes.length },
         ...write
       };
       const className = nameAllocator.createAtomicName(identity);
       scope.classNames.add(className);
-      const ownedSelector = `${ancestorPrefix}${lastPrefix}.${className}${lastSuffix}${rule.externalCondition!}`;
+      const ownedSelector = `${ancestorPrefix}${lastPrefix}${`.${className}`.repeat(classWeight)}${lastSuffix}${rule.externalCondition!}`;
       rules.push({
         kind: 'contextual-atom',
         identity,
@@ -90,6 +92,7 @@ export function emitExternalRules(
     const suffix = edge ? `${edge} ${selector}` : selector;
     const scope = ensureScopePath(roots, targetPath);
     const ancestorPrefix = renderAnchorPrefix(rule, targetPath);
+    const classWeight = 1 + (rule.extraClassWeight ?? 0);
     const lastNode = rule.nodes.at(-1)!;
     const { prefix: lastPrefix, suffix: lastSuffix } = renderNodeQualifiers(
       lastNode,
@@ -111,6 +114,7 @@ export function emitExternalRules(
         layer: rule.layer,
         condition: ruleCondition(rule),
         state: stateDescriptor,
+        ...(classWeight > 1 ? { classWeight } : {}),
         ...(orderInfo ?? {}),
         // Single-node unconditional anchors without multi-node ancestry share atomic classes across files!
         ...(!isShareableSingleAnchor
@@ -120,7 +124,7 @@ export function emitExternalRules(
       };
       const className = nameAllocator.createAtomicName(identity);
       scope.classNames.add(className);
-      const emittedSelector = `${ancestorPrefix}${lastPrefix}.${className}${lastSuffix} ${suffix}`;
+      const emittedSelector = `${ancestorPrefix}${lastPrefix}${`.${className}`.repeat(classWeight)}${lastSuffix} ${suffix}`;
       rules.push({
         kind: 'contextual-atom',
         identity,

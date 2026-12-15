@@ -1,12 +1,13 @@
 import { effectsOfProperty } from './property-effects.js';
 import { mixedCustomPropertyKeys, propertyNameKey } from './custom-property-names.js';
 import { comparePropertyRenderOrder } from './module-order-policy.js';
-import { getOwnershipPath, matchesOwnedTarget } from './ownership-path.js';
+import { getOwnershipPath, matchesOwnedTarget, selectorClassWeight } from './ownership-path.js';
 import type { ParsedDeclaration, ParsedSelectorNode } from './parsed-stylesheet.js';
 
 type DeclarationCandidate = ParsedDeclaration;
 
 type RuleCandidate = {
+  readonly extraClassWeight?: number;
   nodes: readonly Pick<ParsedSelectorNode, 'name'>[];
   declarations: readonly DeclarationCandidate[];
   sourceOrdinal: number;
@@ -52,7 +53,7 @@ function resolveOneTarget<R extends RuleCandidate>(
       const candidate: RankedDeclaration<R> = {
         rule,
         declaration,
-        specificity: rule.nodes.length,
+        specificity: selectorClassWeight(rule),
         sourceOrdinal: rule.sourceOrdinal,
         declarationOrdinal
       };

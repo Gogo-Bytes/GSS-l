@@ -145,6 +145,12 @@ button.button { color: blue }
 
 单个 DOM 节点承担多个路径段的选择器权重时，按绑定结果中的 `classWeight` 记录类名重复次数。普通单次类名沿用原身份。分配类名和汇总去重使用同一套纯原子身份字段，避免因文件加入顺序改变胜者。相同权重的等价深路径仍可跨文件共享，无需仅为路径深度绑定模块名。回归见[开发与生产模式下的共享对照](../compiler/test/v2-real-world-stress.test.ts)和[原生浏览器对照](../tests/browser/current-condition-check.mjs)。
 
+权重由写出声明的选择器决定。即使删除上例的 `:hover`，`.card .title` 仍输出两重类名。反过来，`.title` 上的通用声明应用到 `styles.card.title` 时只承担一重权重。增加无关的状态规则、切换编译路径或交换模块注册顺序，都不应改变这两个结果。
+
+展开前导 `:is()` 时，只有列表各项均为本地类和合法连接符组成的路径，才拆成多个分支。比如 `:is(.a, .b.c) { color: red } .a { color: blue }`，仅挂 `styles.a` 也应显示红色。解析器用现有的 `@csstools/selector-specificity` 计算各分支与列表最大类权重的差。绑定和剪枝计入差值，输出时重复已有类名，无需额外的作用域或 DOM 条件。由 CSS 嵌套产生的同形列表遵守相同规则。含无效路径的列表交给浏览器处理，避免让一项无效分支改变其余分支的权重。
+
+本地类所在复合选择器中的无前缀 `*` 不增加条件。`*.a { color: red } .a { color: blue }` 显示蓝色，换成 `div.a` 后匹配的 div 显示红色。独占一个节点的 `*`、带命名空间的通配符和函数内部的 `*` 不参与这项简化。
+
 ## 开发／生产命名（2026-11-14 owner 决定）
 
 下述短名策略只用于 GSS 生成的 class；[`@keyframes` 及其引用保留作者名](ARCHITECTURE-DIRECTION.md#authored-animation-names)。
@@ -249,6 +255,12 @@ Node 22.22.3、zlib 1.3.1-e00f703、Brotli 1.1.0；gzip level 9、Brotli quality
 首版仅支持相邻重复、不新增 CSS 值合法性／支持度求值器、不扩展资源 descriptor 的语法，也不改变选择器准入、ownership 或逻辑／物理优先级。`color: red; color: var(--missing)` 的计算时失效不等于解析时回退，必须仍交给浏览器处理。
 
 回归覆盖完整组身份和复用、重复有效值、importance、shorthand、各既有 selector 输出分支、compatibility、Asset、keyframes、主来源定位及失败恢复。旧失败恢复输入改为非相邻重复，保留拒绝与回滚断言。浏览器在现有默认 Chromium 入口增加六组手写原生 CSS／字面预期／精确像素对照，以及删除实际产物首条回退、交换实际产物顺序两个负向控制；未扩展默认引擎范围。本机证据入口：`artifacts/issue-45-declaration-fallback/`，实际最终检查与提交以 [#45](https://github.com/Gogo-Bytes/GSS-l/issues/45) 为准。
+
+<a id="cross-rule-fallback"></a>
+
+### 跨规则回退暂缓
+
+同一规则内的回退保证不延伸到两条独立规则。`.a { color: red } .a { color: contrast-color(white) }` 在同路径剪枝后只剩后一条。Chromium 145 不支持这个值，因而继承父元素颜色。需要兼容时可写成 `.a { color: red; color: contrast-color(white) }`，浏览器仍能选中红色。跨规则保留候选可能增加原子数量并影响复用，负责人决定本轮保留现有剪枝。
 
 ### 非相邻声明：保持原位
 

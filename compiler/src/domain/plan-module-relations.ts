@@ -1,5 +1,5 @@
 import type { OrderInstance, OwnedTargetBinding } from './order-occurrences.js';
-import { getOwnershipPath } from './ownership-path.js';
+import { getOwnershipPath, selectorClassWeight } from './ownership-path.js';
 import type { ParsedStyleRule } from './parsed-stylesheet.js';
 import { planDescendantConditions } from './plan-descendant-conditions.js';
 import { planPseudoElementConditions } from './plan-pseudo-element-conditions.js';
@@ -100,7 +100,7 @@ export function collectModuleOrderCandidates(
       rule,
       targetPath,
       sourceIndex: -1,
-      specificity: rule.nodes.length,
+      specificity: selectorClassWeight(rule),
       relationRank: 0,
       declarations: rule.declarations
     })),
@@ -110,7 +110,7 @@ export function collectModuleOrderCandidates(
         rule,
         targetPath,
         sourceIndex: -1,
-        specificity: rule.nodes.length,
+        specificity: selectorClassWeight(rule),
         relationRank: 0,
         declarations: rule.declarations
       };

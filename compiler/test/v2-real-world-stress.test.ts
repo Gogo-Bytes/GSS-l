@@ -224,6 +224,53 @@ describe('V2 real-world multi-file stress, atomic reuse, and modern CSS parity',
     expect(snapshot.css).toContain('@layer components');
   });
 
+  it.each(['development', 'production'] as const)('keeps pure path weight stable with unrelated states in %s', namingMode => {
+    const session = createGssCompilerSession({ projectRoot: '/app', namingMode });
+    const id = '/app/Card.gss';
+    const source = '.card .title{color:red}';
+    session.replaceStylesheet({ id: '/app/Flat.gss', source: '.flat{color:red}' });
+    const title = (extra: string) => session.replaceStylesheet({ id, source: source + extra })
+      .module!.scopeSchema.exports.card!.targets.title!.selfClassName;
+    const name = title('');
+    expect(name).not.toBe(session.getScopeSchema('/app/Flat.gss')!.exports.flat!.selfClassName);
+    expect(session.finalize().css).toContain(`.${name}.${name} {`);
+    expect(title('.x:hover{opacity:.5}')).toBe(name);
+    expect(title('')).toBe(name);
+  });
+
+  it('keeps the maximum :is() weight on short branches and shares only equal weights', () => {
+    const session = createGssCompilerSession({ projectRoot: '/app' });
+    for (const [id, source] of [
+      ['A', ':is(.a,.b.c){color:red}.a{color:blue}'],
+      ['B', '.x,.y.z{ & { color:red } }.x{color:blue}'],
+      ['C', '.flat{color:red}.other{color:blue}']
+    ] as const) {
+      expect(session.replaceStylesheet({ id: `/app/${id}.gss`, source }).diagnostics).toEqual([]);
+    }
+    const name = session.getScopeSchema('/app/A.gss')!.exports.a!.selfClassName;
+    const rule = session.finalize().manifest.rules.find(r => r.className === name);
+    expect(rule).toMatchObject({ selector: `.${name}.${name}`, value: 'red', sources: ['A.gss', 'B.gss'] });
+    expect(session.getScopeSchema('/app/C.gss')!.exports.flat!.selfClassName).not.toBe(name);
+  });
+
+  it('leaves malformed alternatives in a forgiving :is() list for the browser', () => {
+    const session = createGssCompilerSession({ projectRoot: '/app' });
+    const source = ':is(>,.a.b) :not(.d){color:red}';
+    expect(session.replaceStylesheet({ id: '/app/A.gss', source }).diagnostics).toEqual([]);
+    const names = session.getScopeSchema('/app/A.gss')!.exports;
+    expect(session.finalize().css).toContain(
+      `:is(>,.${names.a!.selfClassName}.${names.b!.selfClassName}) :not(.${names.d!.selfClassName})`
+    );
+  });
+
+  it('does not treat an unqualified universal as a stricter local condition', () => {
+    const session = createGssCompilerSession({ projectRoot: '/app' });
+    for (const source of ['*.a{color:red}.a{color:blue}', '.a{color:red}*.a{color:blue}']) {
+      session.replaceStylesheet({ id: '/app/A.gss', source });
+      expect(session.finalize().manifest.rules.map(r => r.value)).toEqual(['blue']);
+    }
+  });
+
   it.each(['development', 'production'] as const)('shares only equal class weights in %s', (namingMode) => {
     const card = { id: '/app/Card.gss', source: '.card .title{color:red}.card .title:hover{color:orange}' };
     const panel = { id: '/app/Panel.gss', source: '.panel .label{color:red}.panel .label:hover{color:orange}' };

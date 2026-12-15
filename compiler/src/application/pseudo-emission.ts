@@ -114,6 +114,7 @@ export function emitPseudoRules(
       ? `compound:${prefix}|${suffix}`
       : node.states.join(':') || 'self';
     const stateMarkers = [...localMarkers];
+    const classWeight = witnesses[0]!.classWeight;
 
     for (const declaration of declarations) {
       const write = declarationFor(declaration);
@@ -123,6 +124,7 @@ export function emitPseudoRules(
         condition,
         state,
         pseudoElement,
+        ...(rule.extraClassWeight ? { classWeight } : {}),
         ...(stateMarkers.length > 0 ? { stateMarkers } : {}),
         ...(moduleOrder.get(declaration, instance) ?? {}),
         ...write,
@@ -132,7 +134,7 @@ export function emitPseudoRules(
       };
       const className = nameAllocator.createAtomicName(identity);
       scope.classNames.add(className);
-      const fullSelector = `${prefix}${`.${className}`.repeat(rule.nodes.length)}${suffix}::${pseudoElement}`;
+      const fullSelector = `${prefix}${`.${className}`.repeat(classWeight)}${suffix}::${pseudoElement}`;
       rules.push({
         kind: state === 'self' ? 'pure-atom' : 'contextual-atom',
         identity,

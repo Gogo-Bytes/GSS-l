@@ -1,4 +1,4 @@
-import { getOwnershipPath } from '../domain/ownership-path.js';
+import { getOwnershipPath, selectorClassWeight } from '../domain/ownership-path.js';
 import type { ParsedStyleRule } from '../domain/parsed-stylesheet.js';
 import type { DescendantInstance } from '../domain/plan-descendant-conditions.js';
 import { sameStringArray } from '../domain/plan-structural-relations.js';
@@ -183,10 +183,12 @@ export function emitOwnershipRules(
       for (const { rule, declaration } of target.occurrences) {
         const write = declarationFor(declaration);
         if (!write) continue;
+        const classWeight = selectorClassWeight(rule);
         const identity: PureDeclarationIdentity = {
           layer,
           condition,
           state: 'self',
+          ...(classWeight > 1 ? { classWeight } : {}),
           ...(moduleOrder.get(declaration, { rule, targetPath: target.path }) ?? {}),
           ...write
         };
@@ -196,7 +198,7 @@ export function emitOwnershipRules(
           kind: 'pure-atom',
           identity,
           className,
-          selector: selectorListBranch(rule, `.${className}`),
+          selector: selectorListBranch(rule, `.${className}`.repeat(classWeight)),
           wrappers,
           layer,
           source: declaration.source

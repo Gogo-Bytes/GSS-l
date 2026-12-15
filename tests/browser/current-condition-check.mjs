@@ -4,6 +4,7 @@ import { createGssCompilerSession } from '@gss-l/compiler';
 export async function checkCurrentConditions(browser) {
   await checkImportsLayersAndScope(browser);
   await checkLocalClassPriority(browser);
+  await checkLocalClassWeight(browser);
   await checkAnonymousLayers(browser);
   await checkScopeMarkers(browser);
   await checkModuleOrderIndependence(browser);
@@ -55,6 +56,50 @@ export async function checkCurrentConditions(browser) {
       } finally { await page.close(); }
     }
   }
+}
+
+async function checkLocalClassWeight(browser) {
+  const page = await browser.newPage();
+  try {
+    const red = 'rgb(255, 0, 0)', blue = 'rgb(0, 0, 255)';
+    const tests = [
+      ['*.a{color:red}.a{color:blue}', blue],
+      ['div.a{color:red}.a{color:blue}', red],
+      [':is(.a,.b){color:red}.a{color:blue}', blue],
+      [':is(>.x.y.z,.a){color:red}.a{color:blue}', blue],
+      [':is(.a,.b .c){color:red}.a{color:blue}', red],
+      [':is(.a,.b.c){color:red}.a{color:blue!important}', blue],
+      [':is(.a,.b.c){color:red}.a{color:blue}', red],
+      ['.a,.b.c{&{color:red}}.a{color:blue}', red],
+      ['.a .d{color:red}.other{color:blue}', red, 'owned'],
+      ['.a .d{color:red}.other{color:blue}.x:hover{opacity:.5}', red, 'owned'],
+      [':is(.b.c, .a) > div > .d{color:red}.a > div > .d{color:blue}', red, 'marker'],
+      [':is(.a,.b.c) > p{color:red}.a > p{color:blue}', red, 'tag']
+    ];
+    for (const tail of [' .d', ' > .d', ' .d:has(span)', ' .d::before']) {
+      tests.push([`:is(.a,.b.c)${tail}{color:red}.a${tail}{color:blue}`, red, 'owned']);
+    }
+    for (const [source, expected, kind] of tests) {
+      const session = createGssCompilerSession({ projectRoot: '/p' });
+      const result = session.replaceStylesheet({ id: '/p/A.gss', source });
+      assert.deepEqual(result.diagnostics, []);
+      const names = result.module.scopeSchema.exports;
+      for (const native of [true, false]) {
+        const a = native ? 'a' : names.a.selfClassName;
+        const leaf = kind === 'marker' ? names.d : names.a.targets.d;
+        const d = native ? 'd other' : [leaf?.selfClassName, names.other?.selfClassName].join(' ');
+        const body = kind === 'marker' ? `<div><p id="target" class="${d}"></p></div>`
+          : kind ? `<p id="target" class="${d}"><span></span></p>` : '';
+        const css = native ? source : session.finalize().css;
+        await page.setContent(`<style>${css}</style><div class="${a}">${body}</div>`);
+        const actual = await page.locator(kind ? '#target' : 'div').evaluate(
+          (node, pseudo) => node.ownerDocument.defaultView.getComputedStyle(node, pseudo).color,
+          source.includes('::before') ? '::before' : null
+        );
+        assert.equal(actual, expected, `${source} → ${css}`);
+      }
+    }
+  } finally { await page.close(); }
 }
 
 async function checkImportsLayersAndScope(browser) {

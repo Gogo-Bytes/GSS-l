@@ -7,7 +7,7 @@
 | 工作 | 现有入口 | 必须区分的语义 |
 | --- | --- | --- |
 | CSS 词法、来源和资产引用 | [css-syntax.ts](css-syntax.ts)、[PostCSS 声明适配器](../infrastructure/postcss-declaration.ts) | 比较完整 token 的含义，输出保留原文，用 UTF-16 区间定位；静态 URL 的绑定键不等于最终 URL。见[词法与资产契约](../../../docs/ARCHITECTURE-DIRECTION.md#css-转义声明来源与静态-url)。 |
-| 解析后的 selector 分支 | [parsed-stylesheet.ts](parsed-stylesheet.ts) | `ParsedSelectorNode` 绑定名称和条件；ownership 名称路径通过 `getOwnershipPath(nodes)` 按需派生，不存入规则、不缓存。分支与声明来源、ownership 与 DOM 关系不能混同。 |
+| 解析后的 selector 分支 | [parsed-stylesheet.ts](parsed-stylesheet.ts) | `ParsedSelectorNode` 绑定名称和条件。ownership 名称路径通过 `getOwnershipPath(nodes)` 按需派生，不存入规则、不缓存。展开前导 `:is()` 后的 `extraClassWeight` 仅补足[类权重](../../../docs/PROPERTY-ORDER-DESIGN.md#atomic-class-weight)，不增加路径节点或 DOM 条件。 |
 | 规则形态判断 | [rule-classification.ts](rule-classification.ts) | 谓词可重叠，不等同准入或 DOM 匹配；冲突检查还需单独排除 external target／condition。 |
 | Ownership 路径 | [ownership-path.ts](ownership-path.ts) | `getOwnershipPath` 从只读节点派生名称；实际 target／source 绑定独立。目标末节点相同，前缀按有序子序列匹配；声明胜出、关系规划、语义高度、背景准入和逻辑／物理冲突校验使用同一规则。这是 scope 组合关系，不证明 DOM 祖先或结构 selector。 |
 | 节点条件 | [parsed-stylesheet.ts](parsed-stylesheet.ts) | planner、语义高度与 ownership／结构输出直接读取同一 authored 节点的状态与属性，不合并 descendant 和结构 planner 的蕴含／互斥证明。 |
