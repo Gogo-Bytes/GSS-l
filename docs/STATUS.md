@@ -14,9 +14,9 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## CSS 处理边界
 
+- [可能竞争的兼容属性](PROPERTY-ORDER-DESIGN.md#possible-writes)保留各自的拼写和必要顺序。`background-blend-mode:multiply; background:red` 保留两条声明，浏览器决定重置行为。旧式逻辑属性仍遵守 GSS 逻辑在前、物理在后的顺序。
 - [选择器权重与复用](PROPERTY-ORDER-DESIGN.md#atomic-class-weight)按声明原有路径和展开前的 `:is()` 最大权重计算。普通本地类与 `*.类名` 同权重，同一深路径增删无关状态规则时权重保持不变。
 - **按负责人决定暂缓[跨规则回退](PROPERTY-ORDER-DESIGN.md#cross-rule-fallback)**。同一个选择器分别写两条规则时，前一个值可能被剪掉。需要兼容不支持新值的浏览器时，将回退值和新值写在同一规则中。
-
 - 字符串和 `url()` 形式的 [`@import`](PROPERTY-ORDER-DESIGN.md#stylesheet-header) 保留分号、条件和前置层顺序。宿主可以绑定直接导入的文件地址，外部 CSS 保留原类名。
 - **按负责人决定暂缓外部 CSS 的递归依赖**。Vite 7.3.6 生产构建中，`.gss` 直接导入的 `theme.css` 能加载，但其中的 `@import "./base.css"` 和 `url("./tile.svg")` 没有跟随打包。预览服务器对这两个文件返回了 HTML，来自 `base.css` 的颜色变量未生效。该复现只覆盖 Vite，不能据此推断其他宿主的行为。
 - [嵌套作用域](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)按最近的父样式规则解析起点。在 `@scope (.a) { .b { @scope (&) { color: red } } }` 中，编译后仅内层 `.b` 及其继承者变红。原生写法在 Chromium 145 上还会使外层 `.a` 变红。Firefox 146、WebKit 26 的原生结果和三引擎的编译结果一致。
@@ -32,6 +32,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 | 产品提交 | 已有证据 | 没有证明什么 |
 | --- | --- | --- |
+| `4276ba5`（含 `a3ab983`） | macOS 通过 `pnpm verify`（63 文件、2,882 项测试）、`browser:check`、`playground:check` 和 React + Vite 7.3.6 生产验证。三引擎各通过 162 对精确图像比较，1,696 份编译快照与最终构建一致。每个引擎另核对 94 组选择器、声明与内容、64 组属性竞争及动态 `:has()`。 | Chromium 的 1,452 组简写与 404 组别名专项核对 CSSOM 声明，未穷举所有属性值。三引擎按各自支持情况对照，横排 LTR 的 `margin-left` 与 `-webkit-margin-start` 按 GSS 预期判定。未重跑 Article 或 Task Board。 |
 | `bad9e83` | macOS 通过 `pnpm verify`（63 文件、2,851 项测试）、Chromium 的 `browser:check` 和 `playground:check`。React + Vite 7.3.6 的 6 个生产样例验证通配符、`:is()`、嵌套和深路径。三引擎原子排序各通过 162 对精确图像比较，保存的 1,696 份编译快照与最终构建一致。 | Chromium 专项中 88 组选择器、声明与内容对照一致。另测 2,070 组选择器竞争，交换模块注册顺序结果不变，其中 21 组因 GSS 的同权重条件细化顺序与原生 CSS 不同。未覆盖所有组合，[跨规则回退](#css-coverage)仍暂缓。未重跑 Article 或 Task Board。 |
 | `7063a0e` | macOS 通过 `pnpm verify`（63 文件、2,846 项测试）、Chromium 的 `browser:check` 和 `playground:check`。React + Vite 7.3.6 的 6 个生产样例验证直接导入、层序、转义层名和嵌套作用域。Chromium、Firefox、WebKit 各通过 162 对原子排序精确图像比较。 | 650 个属性名分别用 `inherit` 检查导出和输出。Chromium 接受的 521 个属性共 1,996 组单声明 CSSOM 对照一致，未覆盖全部属性值与组合。命名空间、递归资源和嵌套作用域差异见[处理边界](#css-coverage)。未重跑 Article 或 Task Board。 |
 | `9e379ef` | macOS 通过 `pnpm verify`（63 文件、2,838 项测试）。Chromium 通过 `browser:check`、`playground:check`，并在 React + Vite 7.3.6 生产构建中验证匿名层、本地作用域和两者组合的颜色。具名层和标签根对照保持一致。Chromium、Firefox、WebKit 通过原子排序验收，每个引擎完成 162 对精确图像比较。 | 匿名层及 `@scope` 新增浏览器对照只在 Chromium 运行。全局与局部规则的同权重竞争仍可复现。未重跑 Article 或 Task-board。 |
