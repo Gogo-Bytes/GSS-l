@@ -1,4 +1,4 @@
-import { effectsOfProperty } from './property-effects.js';
+import { localEffectKeys } from './atomization-writes.js';
 import { mixedCustomPropertyKeys, propertyNameKey } from './custom-property-names.js';
 import { comparePropertyRenderOrder } from './module-order-policy.js';
 import { getOwnershipPath, matchesOwnedTarget, selectorClassWeight } from './ownership-path.js';
@@ -58,7 +58,7 @@ function resolveOneTarget<R extends RuleCandidate>(
         declarationOrdinal
       };
       if (mixed.has(propertyNameKey(declaration.property))) { alternatives.push(candidate); return; }
-      for (const effect of effectsOfProperty(declaration.property)) {
+      for (const effect of localEffectKeys(declaration.property)) {
         const current = winners.get(effect);
         if (!current || comparePrecedence(candidate, current) > 0) {
           winners.set(effect, candidate);

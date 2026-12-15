@@ -817,3 +817,48 @@ it('keeps border-width compatibility, preserved fallback, duplicate diagnostics 
   expect(atomic.finalize().css).toContain('border-top-width: 1px;');
   expect(atomic.finalize().css).toContain('border-left-width: 9px;');
 });
+
+it.each([
+  ['columns:2', 'column-height:20px'],
+  ['columns:var(--cols)', 'column-wrap:nowrap'],
+  ['corner-top-shape:round', 'corner-top-left-shape:bevel'],
+  ['corner-block-start-shape:round', 'corner-start-start-shape:bevel'],
+  ['-webkit-mask-box-image:none', '-webkit-mask-box-image-source:var(--image)'],
+  ['mask-border:none', '-webkit-mask-box-image-source:var(--image)'],
+  ['page-break-inside:avoid', 'break-inside:auto'],
+  ['-webkit-column-break-after:avoid', 'break-after:auto'],
+  ['inline-size:5px', '-webkit-logical-width:10px'],
+  ['shape-margin:2px', '-webkit-shape-margin:5px'],
+  ['mask:none', '-webkit-mask-position-y:9px'],
+  ['mask-position:2px 3px', '-webkit-mask-position-x:7px'],
+  ['border-spacing:2px', '-webkit-border-horizontal-spacing:5px'],
+  ['-webkit-mask:none', 'mask-image:var(--art)'],
+  ['-webkit-border-before:3px solid red', 'border-block-start-color:blue'],
+  ['-webkit-user-select:none', 'user-select:text'],
+  ['-webkit-transform:translateX(5px)', 'transform:none'],
+  ['-webkit-background-clip:text', 'background:blue']
+])('orders overlapping writes %s and %s across composable scopes', (a, b) => {
+  for (const pair of [[a, b], [b, a]]) {
+    const rules = compile(`.a{${pair[0]}}.b{${pair[1]}}`).finalize().manifest.rules;
+    expect(rules.map(rule => rule.property)).toEqual(pair.map(d => d.split(':')[0]));
+  }
+});
+
+it.each(['.a', '.a[data-on]', '.a > .b', '.a::before'])(
+  'retains background and blend mode in either order for %s', selector => {
+    for (const writes of [
+      ['background-blend-mode:multiply', 'background:var(--paint,red)'],
+      ['background:red', 'background-blend-mode:multiply']
+    ]) {
+      const snapshot = compile(`${selector}{${writes.join(';')}}`).finalize();
+      expect(snapshot.manifest.rules.map(r => r.property + ':' + r.value)).toEqual(writes);
+    }
+  }
+);
+
+it('orders legacy logical aliases before physical sides without dropping either', () => {
+  for (const source of ['.a{margin-left:7px;-webkit-margin-start:17px}', '.a{-webkit-margin-start:17px;margin-left:7px}']) {
+    expect(compile(source).finalize().manifest.rules.map(r => r.property))
+      .toEqual(['-webkit-margin-start', 'margin-left']);
+  }
+});

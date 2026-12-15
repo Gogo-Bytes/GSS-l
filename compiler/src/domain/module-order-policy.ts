@@ -1,9 +1,58 @@
 import { compareCodeUnits } from './compare-code-units.js';
-import { effectsOfProperty, PROPERTY_EFFECT_SHORTHANDS } from './property-effects.js';
+import { effectsOfProperty, isRegisteredPropertyEffect, PROPERTY_EFFECT_SHORTHANDS } from './property-effects.js';
 import { effectDirection, propertyWriteRelation } from './property-write-relation.js';
 import { localEffectKeys } from './atomization-writes.js';
 
+// Engine aliases may compete even when another browser ignores one spelling.
+// Use these names for ordering only. Pruning, emitted properties and identities
+// must retain both spellings, including the standard fallback.
+const orderAliases = new Map<string, string>([
+  ['-webkit-border-horizontal-spacing', 'border-spacing'],
+  ['-webkit-border-vertical-spacing', 'border-spacing'],
+  ['-webkit-mask-position-x', 'mask-position'],
+  ['-webkit-mask-position-y', 'mask-position'],
+  ['mask-position-x', 'mask-position'],
+  ['mask-position-y', 'mask-position'],
+  ['-webkit-mask-box-image', 'mask-border']
+]);
+for (const suffix of ['source', 'slice', 'width', 'outset', 'repeat']) {
+  orderAliases.set(`-webkit-mask-box-image-${suffix}`, `mask-border-${suffix}`);
+}
+for (const position of ['before', 'after', 'inside']) {
+  orderAliases.set(`page-break-${position}`, `break-${position}`);
+  orderAliases.set(`-webkit-column-break-${position}`, `break-${position}`);
+}
+for (const prefix of ['', 'min-', 'max-']) {
+  orderAliases.set(`-webkit-${prefix}logical-width`, `${prefix}inline-size`);
+  orderAliases.set(`-webkit-${prefix}logical-height`, `${prefix}block-size`);
+}
+for (const property of [
+  'app-region', 'column-span', 'hyphenate-character', 'shape-image-threshold', 'shape-margin', 'shape-outside'
+]) {
+  orderAliases.set(`-webkit-${property}`, property);
+}
+for (const [legacy, side] of [
+  ['before', 'block-start'], ['after', 'block-end'], ['start', 'inline-start'], ['end', 'inline-end']
+]) {
+  for (const box of ['margin', 'padding', 'border']) {
+    orderAliases.set(`-webkit-${box}-${legacy}`, `${box}-${side}`);
+  }
+  for (const aspect of ['width', 'style', 'color']) {
+    orderAliases.set(`-webkit-border-${legacy}-${aspect}`, `border-${side}-${aspect}`);
+  }
+}
+
+function orderProperty(property: string): string {
+  const alias = orderAliases.get(property);
+  if (alias) return alias;
+  if (!property.startsWith('-webkit-')) return property;
+  const standard = property.slice('-webkit-'.length);
+  return !standard.startsWith('-') && isRegisteredPropertyEffect(standard) ? standard : property;
+}
+
 export function propertiesMayOverlapForModuleOrder(left: string, right: string): boolean {
+  left = orderProperty(left);
+  right = orderProperty(right);
   const relation = propertyWriteRelation(left, right);
   if (relation !== 'unknown') {
     return relation !== 'disjoint';
@@ -25,12 +74,13 @@ function priorityOfEffects(property: string, effects: readonly string[]): number
 
 /** Within one semantic height: `all` (-1) < logical writes (0) < physical writes (1). */
 export function propertyOrderPriority(property: string): number {
-  return priorityOfEffects(property, effectsOfProperty(property));
+  const key = orderProperty(property);
+  return priorityOfEffects(key, effectsOfProperty(key));
 }
 
 export function isPropertyOrderReuseBarrier(property: string): boolean {
   if (property === 'all') return true;
-  return effectsOfProperty(property).some((effect) => effectDirection(effect) !== undefined);
+  return effectsOfProperty(orderProperty(property)).some((effect) => effectDirection(effect) !== undefined);
 }
 
 export function isPhysicalSingleEffectLonghand(property: string): boolean {

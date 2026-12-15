@@ -44,6 +44,11 @@ directionalFamily(
   ),
   ['start-start', 'start-end', 'end-start', 'end-end'].map((corner) => `border-${corner}-radius`)
 );
+directionalFamily(
+  'corner-shape',
+  ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map((corner) => `corner-${corner}-shape`),
+  ['start-start', 'start-end', 'end-start', 'end-end'].map((corner) => `corner-${corner}-shape`)
+);
 for (const family of ['overflow', 'overscroll-behavior']) {
   directionalFamily(
     family,

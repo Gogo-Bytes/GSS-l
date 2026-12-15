@@ -79,7 +79,15 @@ const registeredShorthandEffects = {
   'place-self': ['align-self', 'justify-self'],
   flex: ['flex-grow', 'flex-shrink', 'flex-basis'],
   'flex-flow': ['flex-direction', 'flex-wrap'],
-  columns: ['column-width', 'column-count'],
+  columns: ['column-width', 'column-count', 'column-height', 'column-wrap'],
+  'corner-top-shape': ['corner-top-left-shape', 'corner-top-right-shape'],
+  'corner-bottom-shape': ['corner-bottom-left-shape', 'corner-bottom-right-shape'],
+  'corner-left-shape': ['corner-top-left-shape', 'corner-bottom-left-shape'],
+  'corner-right-shape': ['corner-top-right-shape', 'corner-bottom-right-shape'],
+  'corner-block-start-shape': ['corner-start-start-shape', 'corner-start-end-shape'],
+  'corner-block-end-shape': ['corner-end-start-shape', 'corner-end-end-shape'],
+  'corner-inline-start-shape': ['corner-start-start-shape', 'corner-end-start-shape'],
+  'corner-inline-end-shape': ['corner-start-end-shape', 'corner-end-end-shape'],
   'column-rule': ['column-rule-width', 'column-rule-style', 'column-rule-color'],
   'list-style': ['list-style-position', 'list-style-image', 'list-style-type'],
   outline: ['outline-width', 'outline-style', 'outline-color'],
@@ -226,6 +234,8 @@ describe('PropertyEffectRegistry', () => {
 
 it.each([
   ['word-wrap', 'overflow-wrap', 'shared-write'], ['border', 'border-image-source', 'shared-write'],
+  ['corner-block-start-shape', 'corner-top-left-shape', 'directional'],
+  ['corner-left-shape', 'corner-bottom-shape', 'shared-write'],
   ['margin-inline-start', 'margin-left', 'directional'], ['inline-size', 'height', 'directional'],
   ['margin-inline-start', 'padding-left', 'disjoint'], ['margin-inline-start', 'margin-inline-end', 'disjoint'],
   ['--Tone', '--tone', 'disjoint'], ['future-paint', 'color', 'unknown'], ['future-paint', 'future-paint', 'shared-write'], ['all', 'color', 'shared-write']

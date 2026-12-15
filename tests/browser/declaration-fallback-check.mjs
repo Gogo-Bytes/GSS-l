@@ -240,6 +240,7 @@ export async function checkDeclarationFallback(browser) {
     await checkExternalEdges(page);
     await checkEscapedLeadingDash(page);
     await checkCustomPropertyNames(page);
+    await checkOverlappingWrites(page);
     await checkMixedCustomPropertySlots(page);
     await checkDeclarationPriority(page);
     await checkEscapedGridLine(page);
@@ -568,4 +569,40 @@ export async function checkDeclarationFallback(browser) {
     }));
     return { detected: results.every(result => result.passed) && controls.lostFallback && controls.reordered, results, controls };
   } finally { await page.close(); }
+}
+
+async function checkOverlappingWrites(page) {
+  const source = `.item {
+    columns: var(--columns, 2); column-height: 20px; column-wrap: nowrap;
+    corner-top-left-shape: bevel; corner-top-shape: round;
+    background-blend-mode: multiply; background: var(--paint, red);
+    border-spacing: 2px; -webkit-border-horizontal-spacing: 5px;
+    mask-position: 2px 3px; -webkit-mask-position-x: 7px;
+    transform: none; -webkit-transform: translateX(5px);
+    --inset: var(--space, 1px 2px); padding: var(--inset); padding-left: calc(var(--edge, 2px) + 1px);
+    margin-left: 5px; margin: var(--space, 4px);
+  }`;
+  const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+  const result = session.replaceStylesheet({ id: '/p/Item.gss', source });
+  assert.deepEqual(result.diagnostics, []);
+  const classes = result.module.scopeSchema.exports.item.selfClassName;
+  for (const [css, cls] of [[source, 'item'], [session.finalize().css, classes]]) {
+    await page.setContent(`<style>${css}</style><div class="${cls}">item</div>`);
+    for (const [variables, expected] of [
+      ['', ['2', 'rgb(255, 0, 0)', '1px', '3px', '4px']],
+      ['--space:6px 8px;--edge:10px;--columns:3;--paint:blue', ['3', 'rgb(0, 0, 255)', '6px', '11px', '8px']],
+      ['--space:var(--space);--edge:invalid', ['2', 'rgb(255, 0, 0)', '1px', '0px', '4px']],
+      ['--space:invalid', ['2', 'rgb(255, 0, 0)', '0px', '3px', '0px']]
+    ]) {
+      const actual = await page.locator('div').evaluate((el, vars) => {
+        el.style.cssText = vars;
+        const s = getComputedStyle(el);
+        return [s.columnCount, s.backgroundColor, s.paddingTop, s.paddingLeft, s.marginLeft,
+          s.columnHeight, s.columnWrap, s.cornerTopLeftShape, s.backgroundBlendMode,
+          s.borderSpacing, s.maskPosition, s.transform];
+      }, variables);
+      assert.deepEqual(actual, [...expected, '20px', 'nowrap', 'round', 'multiply',
+        '5px 2px', '7px 3px', 'matrix(1, 0, 0, 1, 5, 0)'], `${variables} in ${css}`);
+    }
+  }
 }

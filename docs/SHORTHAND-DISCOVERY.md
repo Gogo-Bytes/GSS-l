@@ -143,3 +143,5 @@ node tests/browser/webref-effects-audit.mjs "$base" --compare "$work/8.8.1/packa
 | 1 | `columns` 的 Level 1 登记与 [Multi-column Level 2 草案](https://drafts.csswg.org/css-multicol-2/#columns) 有差距：后者还写 `column-height`，并隐式重置 `column-wrap`。Chromium 与草案一致。实测 `.a { column-wrap:nowrap; columns:2 }` 和相反顺序都触发 `GSS1104`、保留原声明顺序，没有据此复现错误排序。 |
 
 报告同时保留反向差异（登记有、浏览器未列出）和空观测；两者均需另查规范、引擎或具体输入。例如 `white-space-trim` 不因 Chromium 未列出而删除。名称相同也不是语义等价证明（如 `all`），此工具不判断值能否拆分、方向别名或多引擎支持。
+
+V2 已取消上述整文件保留路径。复测 `columns:2; column-wrap:nowrap` 时，旧登记导致后写的 `nowrap` 被排到简写之前，Chromium 145 得到 `auto`。现已补齐两项写入，并将表中三个引擎前缀案例纳入[可能竞争的别名排序](PROPERTY-ORDER-DESIGN.md#possible-writes)。离线审计仍将这些前缀名与标准写入分列。
