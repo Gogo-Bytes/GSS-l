@@ -35,7 +35,7 @@ export function isAncestorAttributeRule(rule: ParsedStyleRule): boolean {
   );
 }
 
-export function isObservedRule(rule: ParsedStyleRule): boolean {
+export function isObservedRule(rule: Pick<OwnershipShape, 'nodes'>): boolean {
   return rule.nodes.some((node) => node.hasConditions.length > 0);
 }
 
@@ -82,7 +82,7 @@ export function isCurrentAttributeRule(rule: ParsedStyleRule): boolean {
   );
 }
 
-export function isPseudoElementRule(rule: ParsedStyleRule): boolean {
+export function isPseudoElementRule(rule: OwnershipShape): boolean {
   return (
     rule.relations.every((relation) => relation === 'descendant') &&
     Boolean(rule.nodes.at(-1)?.pseudoElement) &&

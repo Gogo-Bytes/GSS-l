@@ -64,10 +64,22 @@ export function renderNodeQualifiers(
   const external = (node.externalQualifiers ?? []).join('');
   const attrs = node.attributes.map(renderAttributeCondition).join('');
   const states = renderStateSuffix(node.states, moduleId, nameAllocator, roots, localMarkers);
+  // Observations on an anchor (including an external target's owner) must
+  // stay on that node. Each group is required, its alternatives form a list.
+  const observations = node.hasConditions.map(({ alternatives }) => {
+    const branches = alternatives.map(observation => {
+      const selector = observation.observedClass
+        ? `.${serializeIdentifier(observation.observedClass)}${observation.observedState ? `:${observation.observedState}` : ''}`
+        : observation.observedResidual!;
+      return renderObservedCombinator(observation.relation) +
+        renderNativeSelector(selector, moduleId, nameAllocator, roots, localMarkers);
+    });
+    return `:has(${branches.join(',')})`;
+  }).join('');
   const pseudo = node.pseudoElement ? `::${node.pseudoElement}` : '';
   return {
     prefix,
-    suffix: `${external}${attrs}${states}${pseudo}`
+    suffix: `${external}${attrs}${states}${observations}${pseudo}`
   };
 }
 

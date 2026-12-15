@@ -34,9 +34,9 @@ export function emitObservedRules(
     const lastNode = rule.nodes.at(-1)!;
     const groups = lastNode.hasConditions;
 
-    // Render any extra qualifiers on the subject node (e.g. `.card[open]:has(> .child):hover::before`)
+    // The subject uses relation-specific markers and list witnesses below.
     const { prefix: subjectPrefix, suffix: subjectSuffix } = renderNodeQualifiers(
-      lastNode,
+      { ...lastNode, hasConditions: [] },
       moduleId,
       nameAllocator,
       roots
@@ -61,26 +61,8 @@ export function emitObservedRules(
           nameAllocator,
           roots
         );
-        const ancHas = ancNode.hasConditions
-          .map(
-            (g) =>
-              `:has(${g.alternatives
-                .map((obs) => {
-                  const comb = renderObservedCombinator(obs.relation);
-                  const sel = obs.observedClass
-                    ? (() => {
-                        const m = nameAllocator.createScopeMarker(moduleId, [obs.observedClass]);
-                        ensureScopePath(roots, [obs.observedClass]).classNames.add(m);
-                        return `.${m}${obs.observedState ? `:${obs.observedState}` : ''}`;
-                      })()
-                    : renderNativeSelector(obs.observedResidual!, moduleId, nameAllocator, roots);
-                  return comb + sel;
-                })
-                .join(',')})`
-          )
-          .join('');
         const rel = renderRelationCombinator(rule.relations[i]!);
-        parts.push(`${prefix}.${ancMarker}${suffix}${ancHas}${rel ? ` ${rel} ` : ' '}`);
+        parts.push(`${prefix}.${ancMarker}${suffix}${rel ? ` ${rel} ` : ' '}`);
       }
       ancestorPrefixSelector = parts.join('');
     }

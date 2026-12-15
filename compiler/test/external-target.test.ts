@@ -474,3 +474,21 @@ describe('anchored external declaration target', () => {
     }
   });
 });
+
+it.each([
+  '.card:has(> .flag) > p',
+  '.card:has(> .flag) :global(.label)',
+  '.card:has(> .flag):global(.active)',
+  '.card:has(> .flag) > .title span'
+])('retains the observed class on the correct external anchor in %s', selector => {
+  const compiler = createGssCompilerSession({ projectRoot: '/project' });
+  const update = compiler.replaceStylesheet({ id, source: `${selector} { color:red }` });
+  expect(update.diagnostics).toEqual([]);
+  const names = update.module!.scopeSchema.exports;
+  expect(names.flag?.selfClassName).toBeTruthy();
+  const rendered = selector.replace('.card', '.' + names.card!.selfClassName)
+    .replace('.flag', '.' + names.flag!.selfClassName)
+    .replace('.title', '.' + names.card!.targets.title?.selfClassName)
+    .replace(/:global\(([^)]+)\)/, '$1');
+  expect(compiler.finalize().manifest.rules.map(rule => rule.selector)).toEqual([rendered]);
+});

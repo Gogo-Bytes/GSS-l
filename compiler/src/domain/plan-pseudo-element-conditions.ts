@@ -1,3 +1,4 @@
+import { isPseudoElementRule } from './rule-classification.js';
 import { getOwnershipPath } from './ownership-path.js';
 import { planDescendantConditions, type DescendantInstance } from './plan-descendant-conditions.js';
 import { sameConditions } from './plan-structural-relations.js';
@@ -13,10 +14,9 @@ export function planPseudoElementConditions<R extends PseudoRule>(
 ): { instances: DescendantInstance<R>[]; candidates: DescendantInstance<R>[] } {
   const groups = new Map<string, R[]>();
   for (const rule of semanticRules) {
-    // Structural pseudo rules (`>` / `+` / `~`) are handled by planStructuralRelations.
-    if (rule.relations.some((r) => r !== 'descendant')) continue;
-    const subject = rule.nodes.at(-1)?.pseudoElement;
-    if (!subject) continue;
+    // Structural and observed rules already emit their own pseudo-element.
+    if (!isPseudoElementRule(rule)) continue;
+    const subject = rule.nodes.at(-1)!.pseudoElement!;
     const condKey = rule.conditions.map((c) => `${c.kind}:${c.query}`).join('&&');
     const key = `${rule.layer ?? ''}\x1f${condKey}\x1f${subject}`;
     const bucket = groups.get(key) ?? [];

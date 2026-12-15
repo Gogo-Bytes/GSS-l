@@ -15,6 +15,7 @@ export async function checkCurrentConditions(browser) {
   await checkCompoundMarkers(browser);
   await checkHasListAgainstSibling(browser);
   await checkHasListValidity(browser);
+  await checkObservedAnchors(browser);
   await checkNativeAttributeSubjects(browser);
   await checkTextEmphasis(browser);
   await checkLanguageDirection(browser);
@@ -917,4 +918,50 @@ async function checkOwnedCurrentConditions(browser) {
       }
     } finally { await page.close(); }
   }
+}
+
+async function checkObservedAnchors(browser) {
+  const page = await browser.newPage();
+  try {
+    const source = `
+      .card:has(> .flag, > .alt):has([ready]) > p { color: var(--Tone, red) }
+      .card:has(> .flag)::before { content: "flag" }
+      .card:has(> .flag) > .title:has(> .icon) span { opacity: .5 }
+      .card:has(> .flag) :global(.label) { padding-left: 7px }
+    `;
+    const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+    const update = session.replaceStylesheet({ id: '/p/Card.gss', source });
+    assert.deepEqual(update.diagnostics, []);
+    const names = update.module.scopeSchema.exports;
+    const black = 'rgb(0, 0, 0)', red = 'rgb(255, 0, 0)', blue = 'rgb(0, 0, 255)';
+    for (const native of [true, false]) {
+      const cls = key => native ? key : names[key].selfClassName;
+      const title = native ? 'title' : names.card.targets.title.selfClassName;
+      const css = native ? source.replace(':global(.label)', '.label') : session.finalize().css;
+      await page.setContent(`<style>body{color:black;--tone:green}${css}</style>
+        <section class="${cls('card')}"><i></i><p>text</p>
+          <div class="${title}"><b></b><span class="label">label</span></div>
+        </section>`);
+      for (const [flag, ready, icon, tone, expected] of [
+        ['', false, false, '', [black, 'none', '1', '0px']],
+        ['flag', false, true, '', [black, '"flag"', '0.5', '7px']],
+        ['flag', true, false, '', [red, '"flag"', '1', '7px']],
+        ['alt', true, true, 'blue', [blue, 'none', '1', '0px']],
+        ['', true, true, 'blue', [black, 'none', '1', '0px']]
+      ]) {
+        const actual = await page.locator('section').evaluate((node, args) => {
+          const style = el => node.ownerDocument.defaultView.getComputedStyle(el);
+          node.querySelector('i').className = args.flag;
+          node.querySelector('b').className = args.icon;
+          node.querySelector('b').toggleAttribute('ready', args.ready);
+          node.style.setProperty('--Tone', args.tone);
+          const span = style(node.querySelector('span'));
+          return [style(node.querySelector('p')).color,
+            node.ownerDocument.defaultView.getComputedStyle(node, '::before').content,
+            span.opacity, span.paddingLeft];
+        }, { flag: flag && cls(flag), ready, icon: icon ? cls('icon') : '', tone });
+        assert.deepEqual(actual, expected, css);
+      }
+    }
+  } finally { await page.close(); }
 }

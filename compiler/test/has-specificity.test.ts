@@ -201,3 +201,16 @@ describe('observed selector-list specificity', () => {
     expect(css).toContain(`.${errorSubject}:has(button,.${observed}):where(:has(.${observed})) {\n  color: red;\n}`);
   });
 });
+
+it.each(['.card:has(> .flag)::before', '.card:has(.flag) .title::after'])(
+  'never emits an unconditional pseudo-element alongside %s', (selector) => {
+    const compiler = createGssCompilerSession({ projectRoot: '/project' });
+    const result = compiler.replaceStylesheet({ id: moduleId, source: `${selector} { color: red }` });
+    expect(result.diagnostics).toEqual([]);
+    const rules = compiler.finalize().manifest.rules;
+    expect(rules).toHaveLength(1);
+    const flag = result.module!.scopeSchema.exports.flag!.selfClassName;
+    expect(rules[0]!.selector).toContain(`.${flag})`);
+    expect(rules[0]!.selector).toMatch(/:has\(.+\).*::(before|after)$/);
+  }
+);
