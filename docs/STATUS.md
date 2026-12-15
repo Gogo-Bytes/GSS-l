@@ -32,6 +32,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 | 产品提交 | 已有证据 | 没有证明什么 |
 | --- | --- | --- |
+| `bad9e83` | macOS 通过 `pnpm verify`（63 文件、2,851 项测试）、Chromium 的 `browser:check` 和 `playground:check`。React + Vite 7.3.6 的 6 个生产样例验证通配符、`:is()`、嵌套和深路径。三引擎原子排序各通过 162 对精确图像比较，保存的 1,696 份编译快照与最终构建一致。 | Chromium 专项中 88 组选择器、声明与内容对照一致。另测 2,070 组选择器竞争，交换模块注册顺序结果不变，其中 21 组因 GSS 的同权重条件细化顺序与原生 CSS 不同。未覆盖所有组合，[跨规则回退](#css-coverage)仍暂缓。未重跑 Article 或 Task Board。 |
 | `7063a0e` | macOS 通过 `pnpm verify`（63 文件、2,846 项测试）、Chromium 的 `browser:check` 和 `playground:check`。React + Vite 7.3.6 的 6 个生产样例验证直接导入、层序、转义层名和嵌套作用域。Chromium、Firefox、WebKit 各通过 162 对原子排序精确图像比较。 | 650 个属性名分别用 `inherit` 检查导出和输出。Chromium 接受的 521 个属性共 1,996 组单声明 CSSOM 对照一致，未覆盖全部属性值与组合。命名空间、递归资源和嵌套作用域差异见[处理边界](#css-coverage)。未重跑 Article 或 Task Board。 |
 | `9e379ef` | macOS 通过 `pnpm verify`（63 文件、2,838 项测试）。Chromium 通过 `browser:check`、`playground:check`，并在 React + Vite 7.3.6 生产构建中验证匿名层、本地作用域和两者组合的颜色。具名层和标签根对照保持一致。Chromium、Firefox、WebKit 通过原子排序验收，每个引擎完成 162 对精确图像比较。 | 匿名层及 `@scope` 新增浏览器对照只在 Chromium 运行。全局与局部规则的同权重竞争仍可复现。未重跑 Article 或 Task-board。 |
 | `841cfd8`（验收脚本 `c346684`） | macOS 和 Linux 均通过 `pnpm verify`（63 文件、2,831 项测试）。Chromium 通过 `browser:check`、`playground:check` 及六组 React + Vite 生产构建对照。交换模块顺序后，按钮和响应式卡片颜色与原生 CSS 一致。Chromium、Firefox、WebKit 均通过原子排序验收，每个引擎完成 162 对精确图像比较和 6 个外部选择器场景。 | 六组生产构建对照只覆盖 Vite 7.3.6。三引擎验收范围限于原子排序，未重跑 Article 或 Task-board。 |
