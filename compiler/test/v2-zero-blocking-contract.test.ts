@@ -49,6 +49,24 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     ]);
   });
 
+  it('carries scope declarations through nested groups without wrapping resource descriptors', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const id = '/project/Groups.gss';
+    const source = `.panel { @scope (&) { @layer ui { @media all { @supports (display:grid) {
+      @container box (width > 10px) { color: red; :scope { color: blue } color: green }
+      @starting-style { opacity: 0 }
+      @property --n { syntax: "<number>"; inherits: false; initial-value: 1 }
+    } } } } }`;
+    expect(session.replaceStylesheet({ id, source }).diagnostics).toEqual([]);
+    const { css } = session.finalize();
+    expect(css.match(/:where\(:scope\)/g)).toHaveLength(3);
+    expect(css.match(/color: \w+/g)).toEqual(['color: red', 'color: blue', 'color: green']);
+    expect(css).toMatch(/@starting-style \{\s+:where\(:scope\) \{\s+opacity: 0;/);
+    expect(css).toContain('@property --n { syntax: "<number>"');
+    expect(session.replaceStylesheet({ id, source: '@media all { color: red }' }).diagnostics)
+      .toMatchObject([{ code: 'GSS1001' }]);
+  });
+
   it('resolves the parent only in a nested scope start and binds child selectors as usual', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const source = '.panel { @media all { @scope (&) to (& .stop) { color: red; .card { color: blue } } } }';

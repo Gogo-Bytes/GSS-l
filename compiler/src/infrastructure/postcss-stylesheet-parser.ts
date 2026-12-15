@@ -203,20 +203,28 @@ function normalizeScopes(root: postcss.Root) {
       parent.after(scope.remove());
       if (!parent.nodes.length) parent.remove();
     }
-    // Direct declarations form consecutive zero-specificity runs, including
-    // declarations after a child rule. Keep each declaration's own source.
-    let run: postcss.Rule | undefined;
-    for (const child of [...(scope.nodes ?? [])]) {
-      if (child.type !== 'decl') {
-        run = undefined;
-        continue;
+    wrapScopeDeclarations(scope);
+  }
+}
+
+// Group rules inherit the scope root. Nested scopes are visited separately,
+// and style rules and resource descriptors have their own declaration context.
+function wrapScopeDeclarations(group: postcss.AtRule) {
+  let run: postcss.Rule | undefined;
+  for (const child of [...(group.nodes ?? [])]) {
+    if (child.type !== 'decl') {
+      run = undefined;
+      if (child.type === 'atrule' && child.name !== 'scope' &&
+          (child.name === 'layer' || isSupportedConditionKind(child.name))) {
+        wrapScopeDeclarations(child);
       }
-      if (!run) {
-        run = postcss.rule({ selector: ':where(:scope)', source: child.source! });
-        scope.insertBefore(child, run);
-      }
-      run.append(child.remove());
+      continue;
     }
+    if (!run) {
+      run = postcss.rule({ selector: ':where(:scope)', source: child.source! });
+      group.insertBefore(child, run);
+    }
+    run.append(child.remove());
   }
 }
 

@@ -111,6 +111,10 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 [CSS Cascade §3.5.6](https://drafts.csswg.org/css-cascade-6/) 规定作用域内直接声明的权重为零。编译器将每一段连续声明放到 `:where(:scope)` 中，保留其原始位置和声明映射。例如 `@scope (.panel) { :scope { color: blue } color: red }` 仍显示蓝色，最后的直接声明权重更低。
 
+作用域内再嵌套 `@media`、`@supports`、`@container`、`@layer` 或 `@starting-style` 时，直接声明仍指向作用域根。编译器在原分组内应用相同的零权重处理。新一层 `@scope` 独立处理自己的根，普通样式规则、关键帧和 `@property` 描述符保留各自的上下文。没有作用域或父样式规则的 `@media all { color: red }` 仍报 `GSS1001`。
+
+例如 `@scope (.panel) { @media all { padding: 3px } }` 等价于在媒体条件内写 `:where(:scope) { padding: 3px }`。Firefox 146 和 WebKit 26 能直接应用前一种写法，Chromium 145 忽略其中的直接声明。浏览器回归以显式写法和独立预期核对条件命中、失效与权重。现用的 `postcss-nesting` 13.0.2 与另测的 14.0.3 都原样保留这段输入，因此复用现有作用域处理，无需升级依赖。
+
 回归见[编译器契约](../compiler/test/v2-zero-blocking-contract.test.ts)、[源码映射](../compiler/test/css-source-map.test.ts)和[原生样式对照](../tests/browser/current-condition-check.mjs)。
 
 <a id="responsive-condition-order"></a>

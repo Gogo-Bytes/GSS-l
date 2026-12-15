@@ -219,6 +219,25 @@ async function checkScopeMarkers(browser) {
       nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
     const expected = ['rgb(0, 0, 255)', 'rgb(0, 0, 0)', 'rgb(0, 0, 0)'];
     assert.deepEqual(colors, [...expected, ...expected]);
+
+    // Chromium 145 drops bare declarations under a group inside @scope.
+    // Compare against the explicit zero-specificity equivalent on both sides of the threshold.
+    const nested = declarations => `@scope (.panel) { @media all { @supports (display: grid) {
+      @container box (width > 200px) { :scope { color: blue } ${declarations} }
+    } } }`;
+    const update = session.replaceStylesheet({ id: '/p/Scope.gss', source: nested('color: red; padding: 3px') });
+    assert.deepEqual(update.diagnostics, []);
+    const marker = update.module.scopeSchema.exports.panel.selfClassName;
+    const reference = nested(':where(:scope) { color: red; padding: 3px }');
+    await page.setContent(`<style>body { color: black }${reference}\n${session.finalize().css}</style>
+      <main style="container:box / inline-size"><div class="panel"></div><div class="${marker}"></div></main>`);
+    for (const [width, value] of [[300, ['rgb(0, 0, 255)', '3px']], [180, ['rgb(0, 0, 0)', '0px']]]) {
+      await page.locator('main').evaluate((el, w) => { el.style.width = w + 'px'; }, width);
+      assert.deepEqual(await page.locator('div').evaluateAll(nodes => nodes.map(node => {
+        const style = node.ownerDocument.defaultView.getComputedStyle(node);
+        return [style.color, style.paddingTop];
+      })), [value, value]);
+    }
   } finally { await page.close(); }
 }
 

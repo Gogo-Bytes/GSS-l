@@ -28,13 +28,16 @@ it('maps an import after a layer statement and nested scope declarations back to
     '.panel { @scope (&) {',
     '  color: green;',
     '  opacity: .5;',
+    '  @media all { @supports (display:grid) {',
+    '    padding: 3px;',
+    '  } }',
     '} }'
   ].join('\n');
   expect(session.replaceStylesheet({ id: '/project/T.gss', source }).diagnostics).toEqual([]);
   const { css, sourceMap } = session.finalize();
   expect(css).toMatch(/^@layer cards, theme;\s+@import ".\/theme.css" layer\(theme\);/);
   const map = new TraceMap(sourceMap);
-  for (const [text, line, column] of [['@import', 2, 0], ['color: green', 5, 2], ['opacity: .5', 6, 2]] as const) {
+  for (const [text, line, column] of [['@import', 2, 0], ['color: green', 5, 2], ['opacity: .5', 6, 2], ['padding: 3px', 8, 4]] as const) {
     expect(originalPositionFor(map, generatedPosition(css, text))).toMatchObject({ source: 'T.gss', line, column });
   }
 });
