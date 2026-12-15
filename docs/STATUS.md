@@ -14,6 +14,9 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## CSS 处理边界
 
+- 同文件同层的同名资源在不同条件同时命中时，顺序尚待确认。先写 640px 断点，再写 1200px 横屏条件，分别把 `fade` 的透明度和 `@property --tone` 初值设为 0.4、0.8。1280px 横屏时原生均为 0.8，当前 GSS 为 0.4 和 0.8。此处不涉及同一上下文的冲突诊断或跨文件动画名。
+- 条件中首次出现的层当前会提前占位。例如窄屏条件内首次出现 `b` 层，随后依次写无条件的 `a` 层红色、`b` 层蓝色。宽屏下原生显示蓝色，GSS 显示红色。是否改为动态层序尚待确认。需要固定优先级时可显式配置层序。
+- 跨规则的 `all` 默认先于具体属性输出。上一层为红色时，本层的 `.card { color: blue } .card { all: revert-layer }` 在 GSS 中显示蓝色。需要回退到红色时，将两条声明按原顺序写入同一规则。
 - [可能竞争的兼容属性](PROPERTY-ORDER-DESIGN.md#possible-writes)保留各自的拼写和必要顺序。`background-blend-mode:multiply; background:red` 保留两条声明，浏览器决定重置行为。旧式逻辑属性仍遵守 GSS 逻辑在前、物理在后的顺序。
 - [选择器权重与复用](PROPERTY-ORDER-DESIGN.md#atomic-class-weight)按声明原有路径和展开前的 `:is()` 最大权重计算。普通本地类与 `*.类名` 同权重，同一深路径增删无关状态规则时权重保持不变。
 - **按负责人决定暂缓[跨规则回退](PROPERTY-ORDER-DESIGN.md#cross-rule-fallback)**。同一个选择器分别写两条规则时，前一个值可能被剪掉。需要兼容不支持新值的浏览器时，将回退值和新值写在同一规则中。
@@ -32,6 +35,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 | 产品提交 | 已有证据 | 没有证明什么 |
 | --- | --- | --- |
+| `1deac68` | macOS 通过 `pnpm verify`（63 文件、2,883 项测试）、Chromium 的 `browser:check` 和 `playground:check`。三引擎核对嵌套条件命中与失效、零权重、注册变量动画与层回退。React + Vite 7.3.6 生产构建在 Chromium 核对三种视口与容器宽度组合。 | Chromium 145 对[嵌套作用域声明](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)使用显式零权重写法作对照。资源、层序和跨规则重置的差异见[处理边界](#css-coverage)。未重跑原子排序、Article 或 Task Board 专项。 |
 | `4276ba5`（含 `a3ab983`） | macOS 通过 `pnpm verify`（63 文件、2,882 项测试）、`browser:check`、`playground:check` 和 React + Vite 7.3.6 生产验证。三引擎各通过 162 对精确图像比较，1,696 份编译快照与最终构建一致。每个引擎另核对 94 组选择器、声明与内容、64 组属性竞争及动态 `:has()`。 | Chromium 的 1,452 组简写与 404 组别名专项核对 CSSOM 声明，未穷举所有属性值。三引擎按各自支持情况对照，横排 LTR 的 `margin-left` 与 `-webkit-margin-start` 按 GSS 预期判定。未重跑 Article 或 Task Board。 |
 | `bad9e83` | macOS 通过 `pnpm verify`（63 文件、2,851 项测试）、Chromium 的 `browser:check` 和 `playground:check`。React + Vite 7.3.6 的 6 个生产样例验证通配符、`:is()`、嵌套和深路径。三引擎原子排序各通过 162 对精确图像比较，保存的 1,696 份编译快照与最终构建一致。 | Chromium 专项中 88 组选择器、声明与内容对照一致。另测 2,070 组选择器竞争，交换模块注册顺序结果不变，其中 21 组因 GSS 的同权重条件细化顺序与原生 CSS 不同。未覆盖所有组合，[跨规则回退](#css-coverage)仍暂缓。未重跑 Article 或 Task Board。 |
 | `7063a0e` | macOS 通过 `pnpm verify`（63 文件、2,846 项测试）、Chromium 的 `browser:check` 和 `playground:check`。React + Vite 7.3.6 的 6 个生产样例验证直接导入、层序、转义层名和嵌套作用域。Chromium、Firefox、WebKit 各通过 162 对原子排序精确图像比较。 | 650 个属性名分别用 `inherit` 检查导出和输出。Chromium 接受的 521 个属性共 1,996 组单声明 CSSOM 对照一致，未覆盖全部属性值与组合。命名空间、递归资源和嵌套作用域差异见[处理边界](#css-coverage)。未重跑 Article 或 Task Board。 |
