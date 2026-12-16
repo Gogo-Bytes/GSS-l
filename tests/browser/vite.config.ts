@@ -78,10 +78,14 @@ export default defineConfig({
         }
       },
       resolveId(id) {
-        if (id === 'virtual:reference-fixtures') return '\0virtual:reference-fixtures';
+        if (id === 'virtual:reference-fixtures') {
+          return '\0virtual:reference-fixtures';
+        }
       },
       load(id) {
-        if (id !== '\0virtual:reference-fixtures') return;
+        if (id !== '\0virtual:reference-fixtures') {
+          return;
+        }
         const compile = (
           fixture: ReferenceFixture,
           nativeReference?: CompiledReferenceFixture['reference'],
@@ -95,7 +99,9 @@ export default defineConfig({
           const ports = {
             resolveAssetUrl(identity: string) {
               const url = fixture.assetUrls?.[identity];
-              if (!url) throw new Error(`Missing fixture Asset: ${identity}`);
+              if (!url) {
+                throw new Error(`Missing fixture Asset: ${identity}`);
+              }
               return url;
             }
           };
@@ -103,7 +109,9 @@ export default defineConfig({
             nativeReference ??
             (() => {
               const result = compileGssReference({ config, modules: fixture.modules }, ports);
-              if (!result.success) throw new Error(JSON.stringify(result.diagnostics));
+              if (!result.success) {
+                throw new Error(JSON.stringify(result.diagnostics));
+              }
               return result;
             })();
           const session = createGssCompilerSession(config);

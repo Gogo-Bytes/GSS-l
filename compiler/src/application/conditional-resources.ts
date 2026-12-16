@@ -30,7 +30,9 @@ function orderPositions(positions: Position[], config: RuleOrderConfig) {
       const prior = positions[j]!;
       const a = prior.conditions,
         b = current.conditions;
-      if (mediaDisjoint(a, b)) continue;
+      if (mediaDisjoint(a, b)) {
+        continue;
+      }
       current.slot = Math.max(current.slot, prior.slot + conditionGap(a, b, config));
     }
   }
@@ -52,7 +54,9 @@ export function orderConditionalResources<
 >(blocks: T[], config: RuleOrderConfig): T[] {
   const families = new Map<string, Map<string, Position[]>>();
   for (const [index, { definition, layer }] of blocks.entries()) {
-    if (!definition) continue;
+    if (!definition) {
+      continue;
+    }
     const { kind, name, conditions, origins } = definition;
     // Leave different supports/container contexts and explicit registrations
     // at their existing output positions.
@@ -83,8 +87,9 @@ export function orderConditionalResources<
       if (
         positions.length < 2 ||
         !positions.some((p) => p.conditions.some((c) => c.kind === 'media'))
-      )
+      ) {
         continue;
+      }
       const indices = positions.map((p) => p.index);
       orderPositions(positions, config);
       const pivot = positions.findIndex((p) => p.shared);

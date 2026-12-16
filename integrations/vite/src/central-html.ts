@@ -6,7 +6,9 @@ export function hasCentralStylesheet(html: string, href: string): boolean {
 
 export function injectCentralStylesheet(html: string, href: string): string {
   const document = parse(html, { sourceCodeLocationInfo: true });
-  if (containsLink(document, href)) return html;
+  if (containsLink(document, href)) {
+    return html;
+  }
   const escaped = href
     .replaceAll('&', '&amp;')
     .replaceAll('"', '&quot;')
@@ -36,8 +38,9 @@ function containsLink(node: DefaultTreeAdapterMap['node'], href: string): boolea
     if (
       attributes.get('rel')?.toLowerCase().split(/\s+/).includes('stylesheet') &&
       attributes.get('href')?.split(/[?#]/)[0] === href
-    )
+    ) {
       return true;
+    }
   }
   return 'childNodes' in node && node.childNodes.some((child) => containsLink(child, href));
 }

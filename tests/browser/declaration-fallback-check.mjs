@@ -11,7 +11,9 @@ async function checkExternalEdges(page) {
       [' ~ ', 3],
       [' + ', 4]
     ];
-    if (reverse) rules.reverse();
+    if (reverse) {
+      rules.reverse();
+    }
     const sheet = (target) =>
       rules.map(([edge, value]) => `.row${edge}${target}{margin-left:${value}px}`).join('');
     const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
@@ -88,7 +90,7 @@ async function checkEscapedLeadingDash(page) {
     [String.raw`\--Tone:.4;\--tone:.2`, '.4', '0.4'],
     [`--Tone:.1!important;${upper}:.4;${lower}`, '.1', '0.1'],
     [`${upper}:.4;${upper}:var(--missing);${lower}`, '', '0.8']
-  ])
+  ]) {
     for (const deep of [false, true]) {
       const selector = deep ? '.panel .card' : '.card';
       const source = `${selector}{${body};opacity:var(--Tone,.8)}`;
@@ -126,6 +128,7 @@ async function checkEscapedLeadingDash(page) {
         );
       }
     }
+  }
 }
 
 async function checkWholeCustomPropertyName(page) {
@@ -201,7 +204,7 @@ async function checkKeyframeCustomPropertyNames(page) {
   const upper = String.raw`\--Tone:.4`,
     lower = '--tone:.2';
   const animation = '.card{animation:fade 1s -2s both paused;opacity:var(--Tone,.8)}';
-  for (const target of [false, true])
+  for (const target of [false, true]) {
     for (const writes of [upper, `${upper};${lower}`, `${lower};${upper}`]) {
       const source = `@keyframes fade{to{${writes}}}${animation}`;
       const session = createGssCompilerSession({
@@ -236,6 +239,7 @@ async function checkKeyframeCustomPropertyNames(page) {
         );
       }
     }
+  }
 }
 
 async function checkMixedCustomPropertySlots(page) {
@@ -277,7 +281,7 @@ async function checkEscapedGridLine(page) {
     // Chromium 145 substitutes a replacement character for the bare terminal escape in this custom property.
     [String.raw`.card{--line:slot\ ;grid-column-start:var(--line)}`, ['slot\uFFFD', 90, 10]]
   ]) {
-    for (const preserved of [false, true])
+    for (const preserved of [false, true]) {
       for (const target of [false, true]) {
         const session = createGssCompilerSession({
           projectRoot: '/project',
@@ -310,6 +314,7 @@ async function checkEscapedGridLine(page) {
           `${result.module.compilationMode}, target=${target}: ${source}`
         );
       }
+    }
   }
 }
 
@@ -511,7 +516,9 @@ export async function checkDeclarationFallback(browser) {
       });
       const source = `.box { ${declarations} }`;
       const result = session.replaceStylesheet({ id: '/project/a.gss', source });
-      if (!result.committed) throw new Error(JSON.stringify(result.diagnostics));
+      if (!result.committed) {
+        throw new Error(JSON.stringify(result.diagnostics));
+      }
       const css = session.finalize().css;
       const classes = result.module.scopeSchema.exports.box.selfClassName;
       await page.setContent(`<style>body{color:black}div{box-sizing:border-box;width:140px;height:32px;padding:4px}
@@ -567,8 +574,9 @@ export async function checkDeclarationFallback(browser) {
         namingMode: 'production'
       });
       const update = session.replaceStylesheet({ id: '/project/Geometry.gss', source });
-      if (!update.committed || update.module.compilationMode !== 'atomic')
+      if (!update.committed || update.module.compilationMode !== 'atomic') {
         throw new Error(JSON.stringify(update.diagnostics));
+      }
       const { shape, edge } = update.module.scopeSchema.exports;
       for (const [css, box, line] of [
         [source.replaceAll(':global(.active)', '.active'), 'shape', 'edge'],
@@ -601,14 +609,16 @@ export async function checkDeclarationFallback(browser) {
           20,
           40
         ];
-        if (JSON.stringify(actual) !== JSON.stringify(expected))
+        if (JSON.stringify(actual) !== JSON.stringify(expected)) {
           throw new Error(`${source}: ${JSON.stringify(actual)}`);
+        }
         const svg = PNG.sync.read(await page.locator('svg').screenshot());
         for (const x of [10, 50, 90]) {
           const index = 4 * (8 * svg.width + x);
           const expectedRgb = x === 90 && !reverse ? '255,255,255' : '255,0,0';
-          if (svg.data.subarray(index, index + 3).join(',') !== expectedRgb)
+          if (svg.data.subarray(index, index + 3).join(',') !== expectedRgb) {
             throw new Error(`Wrong marker at ${x}: ${source}`);
+          }
         }
       }
     }
@@ -619,7 +629,9 @@ export async function checkDeclarationFallback(browser) {
       const source = reverse ? b + a : a + b;
       const session = createGssCompilerSession({ projectRoot: '/project' });
       const update = session.replaceStylesheet({ id: '/project/Conditional.gss', source });
-      if (!update.committed) throw new Error(JSON.stringify(update.diagnostics));
+      if (!update.committed) {
+        throw new Error(JSON.stringify(update.diagnostics));
+      }
       const classes = update.module.scopeSchema.exports.box.selfClassName;
       await page.setContent(
         `<style>${source}${session.finalize().css}</style>` +
@@ -641,8 +653,9 @@ export async function checkDeclarationFallback(browser) {
         ['0px', '3px'],
         ['1px', reverse ? '9px' : '3px']
       ];
-      if (JSON.stringify(actual) !== JSON.stringify([...expected, ...expected]))
+      if (JSON.stringify(actual) !== JSON.stringify([...expected, ...expected])) {
         throw new Error(`${source}: ${JSON.stringify(actual)}`);
+      }
     }
     // Same originating element, independent pseudo-element cascade. Observe both with and without a matching child.
     for (const reverse of [false, true]) {
@@ -653,7 +666,9 @@ export async function checkDeclarationFallback(browser) {
       const source = reverse ? other + local : local + other;
       const session = createGssCompilerSession({ projectRoot: '/project' });
       const update = session.replaceStylesheet({ id: '/project/Mixed.gss', source });
-      if (!update.committed) throw new Error(JSON.stringify(update.diagnostics));
+      if (!update.committed) {
+        throw new Error(JSON.stringify(update.diagnostics));
+      }
       const { box, child } = update.module.scopeSchema.exports;
       await page.setContent(
         `<style>${source}${session.finalize().css}</style>` +
@@ -684,8 +699,9 @@ export async function checkDeclarationFallback(browser) {
       );
       const common = ['flex', 'rgb(255, 0, 0)', '1px', '9px', '17px', '"•"'];
       const expected = ['0px', '7px', '0px', '7px'].map((padding) => [...common, padding]);
-      if (JSON.stringify(actual) !== JSON.stringify(expected))
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) {
         throw new Error(`${source}: ${JSON.stringify(actual)}`);
+      }
     }
     // Compose two scopes on one host. Only ::before competes; the host and ::after keep their own margins.
     for (const [last, top, left] of [
@@ -704,7 +720,9 @@ export async function checkDeclarationFallback(browser) {
           namingMode: 'production'
         });
         const update = session.replaceStylesheet({ id: '/project/Pseudo.gss', source });
-        if (!update.committed) throw new Error(JSON.stringify(update.diagnostics));
+        if (!update.committed) {
+          throw new Error(JSON.stringify(update.diagnostics));
+        }
         const scopes = update.module.scopeSchema.exports;
         const combinations = [['host'], ['host', 'a'], ['host', 'b'], ['host', 'a', 'b']];
         await page.setContent(
@@ -737,8 +755,9 @@ export async function checkDeclarationFallback(browser) {
           ['0px', '3px'],
           [top, reverse ? left : '3px']
         ].map((pair) => [...pair, '11px', '17px']);
-        if (JSON.stringify(actual) !== JSON.stringify([...expected, ...expected]))
+        if (JSON.stringify(actual) !== JSON.stringify([...expected, ...expected])) {
           throw new Error(`${source}: ${JSON.stringify(actual)}`);
+        }
       }
     }
     // The children supply witnesses; only their host receives the writes. Check a list, a conjunction, and their native tie.
@@ -756,7 +775,9 @@ export async function checkDeclarationFallback(browser) {
           namingMode: 'production'
         });
         const update = session.replaceStylesheet({ id: '/project/Observed.gss', source });
-        if (!update.committed) throw new Error(JSON.stringify(update.diagnostics));
+        if (!update.committed) {
+          throw new Error(JSON.stringify(update.diagnostics));
+        }
         const sets = ['', 'a', 'b', 'c', 'ab', 'abc'];
         const scopes = update.module.scopeSchema.exports;
         await page.setContent(
@@ -792,8 +813,9 @@ export async function checkDeclarationFallback(browser) {
           [top, left, '7px'],
           [top, reverse ? left : '3px', '7px']
         ].map((row) => [...row, true]);
-        if (JSON.stringify(actual) !== JSON.stringify([...expected, ...expected]))
+        if (JSON.stringify(actual) !== JSON.stringify([...expected, ...expected])) {
           throw new Error(`${source}: ${JSON.stringify(actual)}`);
+        }
       }
     }
     // A weaker base cannot lift just the attribute side of a specificity tie with :has().
@@ -812,7 +834,9 @@ export async function checkDeclarationFallback(browser) {
           namingMode: 'production'
         });
         const update = session.replaceStylesheet({ id: '/project/Tie.gss', source });
-        if (!update.committed) throw new Error(JSON.stringify(update.diagnostics));
+        if (!update.committed) {
+          throw new Error(JSON.stringify(update.diagnostics));
+        }
         const { box, child } = update.module.scopeSchema.exports;
         await page.setContent(
           `<style>${source}${session.finalize().css}</style>` +
@@ -843,8 +867,9 @@ export async function checkDeclarationFallback(browser) {
           ['0px', '4px'],
           [top, reverse ? '4px' : left]
         ];
-        if (JSON.stringify(actual) !== JSON.stringify([...expected, ...expected]))
+        if (JSON.stringify(actual) !== JSON.stringify([...expected, ...expected])) {
           throw new Error(`${source}: ${JSON.stringify(actual)}`);
+        }
       }
     }
     // The space before :global changes which node receives every declaration, not the fallback order.
@@ -862,7 +887,9 @@ export async function checkDeclarationFallback(browser) {
           namingMode: 'production'
         });
         const update = session.replaceStylesheet({ id: '/project/External.gss', source });
-        if (!update.committed) throw new Error(JSON.stringify(update.diagnostics));
+        if (!update.committed) {
+          throw new Error(JSON.stringify(update.diagnostics));
+        }
         const anchor = update.module.scopeSchema.exports.editor.selfClassName;
         await page.setContent(
           `<style>.editor${space}.active{${writes}}${session.finalize().css}</style>` +
@@ -882,8 +909,9 @@ export async function checkDeclarationFallback(browser) {
         const zero = ['0px', '0px'],
           hit = [top, left];
         const expected = [space ? zero : hit, space ? hit : zero, zero, zero, zero, zero];
-        if (JSON.stringify(actual) !== JSON.stringify([...expected, ...expected]))
+        if (JSON.stringify(actual) !== JSON.stringify([...expected, ...expected])) {
           throw new Error(`${source}: ${JSON.stringify(actual)}`);
+        }
       }
     }
     // External classes may co-occur; neither the anchor nor its DOM distance breaks a native tie.
@@ -891,7 +919,7 @@ export async function checkDeclarationFallback(browser) {
       [' ', ' '],
       ['', ''],
       ['', ' ']
-    ])
+    ]) {
       for (const reverse of [false, true]) {
         for (const [last, top, left, qualifier] of [
           ['gss-unsupported', '1px', '9px', ''],
@@ -907,7 +935,9 @@ export async function checkDeclarationFallback(browser) {
             namingMode: 'production'
           });
           const update = session.replaceStylesheet({ id: '/project/Competing.gss', source });
-          if (!update.committed) throw new Error(JSON.stringify(update.diagnostics));
+          if (!update.committed) {
+            throw new Error(JSON.stringify(update.diagnostics));
+          }
           const anchor = update.module.scopeSchema.exports.editor.selfClassName;
           const native = source.replaceAll(/:global\(([^)]+)\)/g, '$1');
           await page.setContent(
@@ -931,13 +961,15 @@ export async function checkDeclarationFallback(browser) {
             ['0px', '3px'],
             [top, !reverse || qualifier ? '3px' : left]
           ];
-          if (JSON.stringify(actual) !== JSON.stringify([...expected, ...expected]))
+          if (JSON.stringify(actual) !== JSON.stringify([...expected, ...expected])) {
             throw new Error(`${source}: ${JSON.stringify(actual)}`);
+          }
         }
       }
+    }
     // Separate stylesheets: the native control must not establish layer order for the compiler output.
-    for (const bLayer of ['theme', ''])
-      for (const reverse of [false, true])
+    for (const bLayer of ['theme', '']) {
+      for (const reverse of [false, true]) {
         for (const important of ['', '!important']) {
           const a = `@layer base{.editor:global(.a){margin:1px${important};margin-left:9px${important};margin:gss-unsupported${important}}}`;
           const bRule = `.editor :global(.b){margin-left:3px${important}}`;
@@ -949,7 +981,9 @@ export async function checkDeclarationFallback(browser) {
             layers: ['base', 'theme']
           });
           const update = session.replaceStylesheet({ id: '/project/ExternalLayers.gss', source });
-          if (!update.committed) throw new Error(JSON.stringify(update.diagnostics));
+          if (!update.committed) {
+            throw new Error(JSON.stringify(update.diagnostics));
+          }
           const expected = [
             ['0px', '0px'],
             ['1px', '9px'],
@@ -969,12 +1003,15 @@ export async function checkDeclarationFallback(browser) {
                 return [s.marginTop, s.marginLeft];
               })
             );
-            if (JSON.stringify(actual) !== JSON.stringify(expected))
+            if (JSON.stringify(actual) !== JSON.stringify(expected)) {
               throw new Error(`${source}: ${JSON.stringify(actual)}`);
+            }
           }
         }
+      }
+    }
     // The reference follows project query order, not GSS source order. Width and height can match independently.
-    for (const reverseQueryOrder of [false, true])
+    for (const reverseQueryOrder of [false, true]) {
       for (const reverseSource of [false, true]) {
         const width = '(min-width: 600px)',
           height = '(min-height: 500px)',
@@ -995,7 +1032,9 @@ export async function checkDeclarationFallback(browser) {
           id: '/project/ExternalQueries.gss',
           source: reverseSource ? b + a : a + b
         });
-        if (!update.committed) throw new Error(JSON.stringify(update.diagnostics));
+        if (!update.committed) {
+          throw new Error(JSON.stringify(update.diagnostics));
+        }
         for (const [css, anchor] of [
           [reverseQueryOrder ? nativeB + nativeA : nativeA + nativeB, 'editor'],
           [session.finalize().css, update.module.scopeSchema.exports.editor.selfClassName]
@@ -1013,13 +1052,15 @@ export async function checkDeclarationFallback(browser) {
             const actual = await page
               .locator('i')
               .evaluate((n) => [getComputedStyle(n).marginTop, getComputedStyle(n).marginLeft]);
-            if (actual[0] !== top || actual[1] !== left)
+            if (actual[0] !== top || actual[1] !== left) {
               throw new Error(`External queries at ${w}x${h}: ${actual} vs ${top},${left}`);
+            }
           }
         }
       }
+    }
     // Only the owned node with the external class gets the refinement, even when its child also has the class.
-    for (const reverse of [false, true])
+    for (const reverse of [false, true]) {
       for (const important of ['', '!important']) {
         const base = `.editor{margin:1px;margin-left:7px${important};margin:gss-unsupported}`;
         const active = '.editor:global(.active){margin:3px;margin-left:9px;margin:gss-unsupported}';
@@ -1029,7 +1070,9 @@ export async function checkDeclarationFallback(browser) {
           namingMode: 'production'
         });
         const update = session.replaceStylesheet({ id: '/project/MixedExternal.gss', source });
-        if (!update.committed) throw new Error(JSON.stringify(update.diagnostics));
+        if (!update.committed) {
+          throw new Error(JSON.stringify(update.diagnostics));
+        }
         const expected = [
           ['1px', '7px'],
           ['0px', '0px'],
@@ -1049,12 +1092,14 @@ export async function checkDeclarationFallback(browser) {
               return [s.marginTop, s.marginLeft];
             })
           );
-          if (JSON.stringify(actual) !== JSON.stringify(expected))
+          if (JSON.stringify(actual) !== JSON.stringify(expected)) {
             throw new Error(`${source}: ${JSON.stringify(actual)}`);
+          }
         }
       }
+    }
     // Drive real focus; a weak base must not lift the focus rule past an equally strong external class.
-    for (const reverse of [false, true])
+    for (const reverse of [false, true]) {
       for (const extra of ['', '.strong']) {
         const local = '.editor:focus{margin-left:4px}',
           ext = `.editor:global(.active${extra}){margin:1px;margin-left:9px;margin:gss-unsupported}`;
@@ -1064,7 +1109,9 @@ export async function checkDeclarationFallback(browser) {
           namingMode: 'production'
         });
         const update = session.replaceStylesheet({ id: '/project/FocusExternal.gss', source });
-        if (!update.committed) throw new Error(JSON.stringify(update.diagnostics));
+        if (!update.committed) {
+          throw new Error(JSON.stringify(update.diagnostics));
+        }
         for (const [css, c] of [
           [source.replace(`:global(.active${extra})`, `.active${extra}`), 'editor'],
           [session.finalize().css, update.module.scopeSchema.exports.editor.selfClassName]
@@ -1089,11 +1136,13 @@ export async function checkDeclarationFallback(browser) {
                     ['0px', '5px'],
                     ['1px', reverse && !extra ? '4px' : '9px']
                   ];
-            if (JSON.stringify(actual) !== JSON.stringify(expected))
+            if (JSON.stringify(actual) !== JSON.stringify(expected)) {
               throw new Error(`${source}: ${JSON.stringify(actual)}`);
+            }
           }
         }
       }
+    }
     // A name-only shorthand resets type, so its position can switch a descendant query on or off.
     for (const [declarations, type] of [
       ['container:card;container-type:inline-size', 'inline-size'],
@@ -1108,8 +1157,9 @@ export async function checkDeclarationFallback(browser) {
         conditions: { container: [query] }
       });
       const update = session.replaceStylesheet({ id: '/project/Container.gss', source });
-      if (!update.committed || update.module.compilationMode !== 'atomic')
+      if (!update.committed || update.module.compilationMode !== 'atomic') {
         throw new Error(JSON.stringify(update.diagnostics));
+      }
       const { box, leaf } = update.module.scopeSchema.exports;
       for (const [css, parent, child] of [
         [source, 'box', 'leaf'],
@@ -1137,8 +1187,9 @@ export async function checkDeclarationFallback(browser) {
           ['card', type, '1'],
           ['card', type, type === 'normal' ? '1' : '0.5']
         ];
-        if (JSON.stringify(values) !== JSON.stringify(expected))
+        if (JSON.stringify(values) !== JSON.stringify(expected)) {
           throw new Error(`${source}: ${JSON.stringify(values)}`);
+        }
       }
     }
     // The local ordered fallback must keep effective writes like order alongside unknown future-paint.
@@ -1152,11 +1203,14 @@ export async function checkDeclarationFallback(browser) {
         id: '/project/Owned.gss',
         source: reverse ? deep + shallow : shallow + deep
       });
-      if (!update.committed || update.module.compilationMode !== 'atomic')
+      if (!update.committed || update.module.compilationMode !== 'atomic') {
         throw new Error(JSON.stringify(update.diagnostics));
+      }
       const { button, panel } = update.module.scopeSchema.exports,
         css = session.finalize().css;
-      if (!css.includes('future-paint: 1;')) throw new Error('Unknown declaration was lost');
+      if (!css.includes('future-paint: 1;')) {
+        throw new Error('Unknown declaration was lost');
+      }
       await page.setContent(`<style>body{--paint:red}${css}</style><button class="${panel.targets.button.selfClassName}"></button>
         <section class="${panel.selfClassName}"><button class="${button.selfClassName}"></button></section>`);
       const actual = await page.locator('button').evaluateAll((nodes) =>
@@ -1171,8 +1225,9 @@ export async function checkDeclarationFallback(browser) {
           ['rgb(255, 0, 0)', '7px', '4', reverse ? 'size' : 'inline-size'],
           ['rgb(0, 0, 255)', '7px', '1', 'normal']
         ])
-      )
+      ) {
         throw new Error(JSON.stringify(actual));
+      }
     }
     // A compatibility expansion can also force fallback without any unknown authored property.
     for (const deepLast of [false, true]) {
@@ -1186,7 +1241,9 @@ export async function checkDeclarationFallback(browser) {
         id: '/project/Legacy.gss',
         source: deepLast ? shallow + deep : deep + shallow
       });
-      if (!update.committed) throw new Error(JSON.stringify(update.diagnostics));
+      if (!update.committed) {
+        throw new Error(JSON.stringify(update.diagnostics));
+      }
       const { panel, button } = update.module.scopeSchema.exports;
       await page.setContent(`<style>button{padding:0}${session.finalize().css}</style>
         <button class="${panel.targets.button.selfClassName}"></button><div class="${panel.selfClassName}"><button class="${button.selfClassName}"></button></div>`);
@@ -1202,8 +1259,9 @@ export async function checkDeclarationFallback(browser) {
           ['column', '7px'],
           ['row', '7px']
         ])
-      )
+      ) {
         throw new Error(`Compatibility scope binding: ${JSON.stringify(actual)}`);
+      }
     }
     // Corrupt the actual output; the independently written expected values must detect both faults.
     const lost = results.find((result) => result.name === 'unsupported-last');
@@ -1213,8 +1271,9 @@ export async function checkDeclarationFallback(browser) {
       'display: block;\n  display: flex;',
       'display: flex;\n  display: block;'
     );
-    if (lostCss === lost.css || reorderedCss === ordered.css)
+    if (lostCss === lost.css || reorderedCss === ordered.css) {
       throw new Error('Fallback controls did not alter the intended output.');
+    }
     await page.setContent(`<style>body{color:black}${lostCss}${reorderedCss}</style>
       <div id="lost" class="${lost.classes}">fallback</div><div id="reordered" class="${ordered.classes}">fallback</div>`);
     const controls = await page.evaluate(() => ({

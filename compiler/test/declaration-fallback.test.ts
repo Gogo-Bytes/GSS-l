@@ -48,7 +48,7 @@ it('keeps the spelling, order and source of each write to the same custom proper
 });
 
 it('keeps the case of a custom property with an escaped leading dash in atomic mode', () => {
-  for (const target of [false, true])
+  for (const target of [false, true]) {
     for (const deep of [false, true]) {
       const config = target ? { compatibilityTargetStages: [{ chrome: '120' }] } : {};
       for (const name of [
@@ -70,6 +70,7 @@ it('keeps the case of a custom property with an escaped leading dash in atomic m
         expect(snapshot.sourceMap.sourcesContent).toEqual([source]);
       }
     }
+  }
 });
 
 it.each([String.raw`--Tone\ `, String.raw`\--Tone\ `, String.raw`--Tone\20`])(
@@ -98,7 +99,7 @@ it.each([String.raw`--Tone\ `, String.raw`\--Tone\ `, String.raw`--Tone\20`])(
 );
 
 it('keeps both source locations when adjacent writes have one admission key but different custom-property case', () => {
-  for (const deep of [false, true])
+  for (const deep of [false, true]) {
     for (const target of [false, true]) {
       const source =
         (deep ? '.p .card' : '.card') +
@@ -123,6 +124,7 @@ it('keeps both source locations when adjacent writes have one admission key but 
         });
       }
     }
+  }
 });
 
 it('does not manufacture adjacent fallbacks by removing an intervening invalid padding', () => {

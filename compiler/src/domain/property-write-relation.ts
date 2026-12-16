@@ -7,8 +7,12 @@ function directionalFamily(
   physical: readonly string[],
   logical: readonly string[]
 ): void {
-  for (const effect of physical) directions.set(effect, { family, side: 'physical' });
-  for (const effect of logical) directions.set(effect, { family, side: 'logical' });
+  for (const effect of physical) {
+    directions.set(effect, { family, side: 'physical' });
+  }
+  for (const effect of logical) {
+    directions.set(effect, { family, side: 'logical' });
+  }
 }
 
 const sides = ['top', 'right', 'bottom', 'left'];
@@ -65,7 +69,9 @@ export function propertyWriteRelation(
   left: string,
   right: string
 ): 'shared-write' | 'directional' | 'disjoint' | 'unknown' {
-  if (left === right) return 'shared-write';
+  if (left === right) {
+    return 'shared-write';
+  }
   // W3C CSS Cascading: `all` resets every standard CSS property except custom properties (`--*`), `direction`, and `unicode-bidi`.
   if (
     left === 'all' &&
@@ -85,8 +91,12 @@ export function propertyWriteRelation(
   }
   const a = knownPropertyWrites(left);
   const b = knownPropertyWrites(right);
-  if (!a || !b) return 'unknown';
-  if (a.some((effect) => b.includes(effect))) return 'shared-write';
+  if (!a || !b) {
+    return 'unknown';
+  }
+  if (a.some((effect) => b.includes(effect))) {
+    return 'shared-write';
+  }
   for (const effect of a) {
     const direction = directions.get(effect);
     if (

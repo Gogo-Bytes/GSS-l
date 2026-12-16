@@ -9,7 +9,9 @@ describe('compileGssReference', () => {
     const source = '.card::before { color: red; } .card .icon::after { color: blue; }';
     const result = compileGssReference({ config, modules: [{ id: 'Pseudo.gss', source }] });
     expect(result.success).toBe(true);
-    if (!result.success) throw new Error('Expected pseudo reference output');
+    if (!result.success) {
+      throw new Error('Expected pseudo reference output');
+    }
     const card = result.scopeSchemas['Pseudo.gss']!.exports.card!;
     expect(Object.keys(result.scopeSchemas['Pseudo.gss']!.exports)).toEqual(['card']);
     expect(Object.keys(card.targets)).toEqual(['icon']);
@@ -29,7 +31,9 @@ describe('compileGssReference', () => {
     ].join('\n');
     const result = compileGssReference({ config, modules: [{ id: 'Content.gss', source }] });
     expect(result.success).toBe(true);
-    if (!result.success) throw new Error('Expected content reference output');
+    if (!result.success) {
+      throw new Error('Expected content reference output');
+    }
     const scopes = result.scopeSchemas['Content.gss']!.exports;
     const card = scopes.card!;
     const icon = scopes.icon!;
@@ -56,7 +60,9 @@ describe('compileGssReference', () => {
       '.group:checked .middle .control { margin-left: 9px; }'
     ].join('\n');
     const result = compileGssReference({ config, modules: [{ id: 'State.gss', source }] });
-    if (!result.success) throw new Error('Expected native state reference output');
+    if (!result.success) {
+      throw new Error('Expected native state reference output');
+    }
     const scopes = result.scopeSchemas['State.gss']!.exports;
     const control = scopes.control!;
     const group = scopes.group!;
@@ -82,7 +88,9 @@ describe('compileGssReference', () => {
       '.icon[data-empty=""] { height: 20px; }'
     ].join('\n');
     const result = compileGssReference({ config, modules: [{ id: 'Attribute.gss', source }] });
-    if (!result.success) throw new Error('Expected attribute reference output');
+    if (!result.success) {
+      throw new Error('Expected attribute reference output');
+    }
     const scopes = result.scopeSchemas['Attribute.gss']!.exports;
     const card = scopes.card!;
     const middle = card.targets.middle!;
@@ -106,7 +114,9 @@ describe('compileGssReference', () => {
         { id: 'A.gss', source: '.a /* authored .phantom selector comment */ .b { color: red; }' }
       ]
     });
-    if (!result.success) throw new Error('Expected reference output');
+    if (!result.success) {
+      throw new Error('Expected reference output');
+    }
     const a = result.scopeSchemas['A.gss']!.exports.a!;
     expect(result.css).toBe(
       `.${a.selfClassName} /* authored .phantom selector comment */ .${a.targets.b!.selfClassName} { color: red; }`
@@ -226,7 +236,9 @@ describe('compileGssReference', () => {
     ];
     const result = compileGssReference({ config, modules });
     expect(result.success).toBe(true);
-    if (!result.success) throw new Error('Expected registered reference output');
+    if (!result.success) {
+      throw new Error('Expected registered reference output');
+    }
     expect(compileGssReference({ config, modules: [...modules].reverse() })).toEqual(result);
     const root = postcss.parse(result.css);
     expect(root.nodes.map((node) => (node.type === 'atrule' ? node.params : 'base'))).toEqual([
@@ -250,7 +262,9 @@ describe('compileGssReference', () => {
       config: { ...config, conditions: { media: [...config.conditions.media].reverse() } },
       modules
     });
-    if (!reversed.success) throw new Error('Expected reverse configured order');
+    if (!reversed.success) {
+      throw new Error('Expected reverse configured order');
+    }
     expect(
       postcss
         .parse(reversed.css)
@@ -269,7 +283,9 @@ describe('compileGssReference', () => {
       modules: [{ id: 'Card.gss', source: '.card {}' }]
     });
     expect(result.success).toBe(true);
-    if (!result.success) throw new Error('Expected unused registration support');
+    if (!result.success) {
+      throw new Error('Expected unused registration support');
+    }
     expect(result.scopeSchemas['Card.gss']!.exports.card!.selfClassName).toBeTruthy();
     expect(result.css.startsWith('@layer base;')).toBe('layers' in ordering);
   });
@@ -284,7 +300,9 @@ describe('compileGssReference', () => {
         modules: [{ id: 'Order.gss', source }]
       });
     const values = (result: ReturnType<typeof compile>) => {
-      if (!result.success) throw new Error('Expected configured order');
+      if (!result.success) {
+        throw new Error('Expected configured order');
+      }
       const values: string[] = [];
       postcss.parse(result.css).walkDecls('color', (declaration) => {
         values.push(declaration.value);
@@ -334,7 +352,9 @@ describe('compileGssReference', () => {
         modules: [{ id: 'Layer.gss', source }]
       });
       expect(result.success).toBe(true);
-      if (!result.success) throw new Error('Expected layered reference');
+      if (!result.success) {
+        throw new Error('Expected layered reference');
+      }
       const root = postcss.parse(result.css);
       expect(
         root.nodes.map((node) => (node.type === 'atrule' ? [node.name, node.params] : 'rule'))
@@ -360,7 +380,9 @@ describe('compileGssReference', () => {
         config: { ...config, layers: ['late', 'early'], conditions: { [kind]: queries } },
         modules: [{ id: 'Layer.gss', source }]
       });
-      if (!reverse.success) throw new Error('Expected reversed layers');
+      if (!reverse.success) {
+        throw new Error('Expected reversed layers');
+      }
       expect(reverse.css.replace('@layer late, early;', '@layer early, late;')).toBe(result.css);
     }
   );
@@ -396,7 +418,9 @@ describe('compileGssReference', () => {
       ]
     });
     expect(result.success).toBe(true);
-    if (!result.success) throw new Error('Expected valid layer names');
+    if (!result.success) {
+      throw new Error('Expected valid layer names');
+    }
     expect(result.css).toContain('@layer not, and, or, NoT, AnD, OR;');
     expect(result.scopeSchemas['Layers.gss']!.exports.card!.selfClassName).toBeTruthy();
   });
@@ -478,7 +502,9 @@ describe('compileGssReference', () => {
       Object.freeze({ id: '/project/A.gss', source: '.card { color: red; } .empty {}' })
     ]);
     const result = compileGssReference({ config: Object.freeze(config), modules });
-    if (!result.success) throw new Error('Expected reference output');
+    if (!result.success) {
+      throw new Error('Expected reference output');
+    }
     const a = result.scopeSchemas['/project/A.gss']!;
     const b = result.scopeSchemas['/project/B.gss']!;
     expect(a.exports.card!.selfClassName).not.toBe(b.exports.card!.selfClassName);
@@ -498,7 +524,9 @@ describe('compileGssReference', () => {
         { ...modules[1]!, id: '/elsewhere/A.gss' }
       ]
     });
-    if (!relocated.success) throw new Error('Expected relocated reference output');
+    if (!relocated.success) {
+      throw new Error('Expected relocated reference output');
+    }
     expect(relocated.css).toBe(result.css);
   });
 
@@ -535,7 +563,9 @@ describe('compileGssReference', () => {
   ])('preserves declaration grouping, order and importance: %s', (declarations) => {
     const source = `/* authored */\n.box { ${declarations} }\n.box { color: red; }`;
     const result = compileGssReference({ config, modules: [{ id: 'Box.gss', source }] });
-    if (!result.success) throw new Error('Expected reference output');
+    if (!result.success) {
+      throw new Error('Expected reference output');
+    }
     const token = result.scopeSchemas['Box.gss']!.exports.box!.selfClassName;
     expect(result.css).toBe(source.replaceAll('.box', `.${token}`));
     expect(postcss.parse(result.css).nodes.filter((node) => node.type === 'rule')).toHaveLength(2);
@@ -546,7 +576,9 @@ describe('compileGssReference', () => {
       config,
       modules: [{ id: 'Card.gss', source: '.card { color: red !important; color: blue; }' }]
     });
-    if (!result.success) throw new Error('Expected reference output');
+    if (!result.success) {
+      throw new Error('Expected reference output');
+    }
     expect(result.css).toContain('color: red !important; color: blue;');
   });
 
@@ -560,7 +592,9 @@ describe('compileGssReference', () => {
         }
       ]
     });
-    if (!result.success) throw new Error('Expected reference output');
+    if (!result.success) {
+      throw new Error('Expected reference output');
+    }
     const exports = result.scopeSchemas.__proto__!.exports;
     expect(Object.keys(exports)).toEqual(['constructor', 'other']);
     expect(Object.keys(exports['constructor']!.targets)).toEqual(['__proto__']);
@@ -582,7 +616,9 @@ describe('compileGssReference', () => {
         }
       ]
     });
-    if (!result.success) throw new Error('Expected reference output');
+    if (!result.success) {
+      throw new Error('Expected reference output');
+    }
     const schema = result.scopeSchemas['Tree.gss']!.exports;
     const father = schema.father!;
     const son = father.targets.son!;
@@ -609,7 +645,9 @@ describe('compileGssReference', () => {
       modules: [{ id: '/project/Card.gss', source: '.card { color: red; display: block; }' }]
     });
     expect(result.success).toBe(true);
-    if (!result.success) throw new Error('Expected reference output');
+    if (!result.success) {
+      throw new Error('Expected reference output');
+    }
     expect(result.diagnostics).toEqual([]);
     const schema = result.scopeSchemas['/project/Card.gss']!;
     expect(schema.moduleId).toBe('/project/Card.gss');

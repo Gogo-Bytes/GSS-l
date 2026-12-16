@@ -300,7 +300,9 @@ describe('V2 real-world multi-file stress, atomic reuse, and modern CSS parity',
       };
       function compile(modules: (typeof card)[]) {
         const session = createGssCompilerSession({ projectRoot: '/app', namingMode });
-        for (const mod of modules) expect(session.replaceStylesheet(mod).committed).toBe(true);
+        for (const mod of modules) {
+          expect(session.replaceStylesheet(mod).committed).toBe(true);
+        }
         return session;
       }
       const session = compile([card, panel, button]);

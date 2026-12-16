@@ -48,8 +48,12 @@ export function trimCssWhitespace(text: string): string {
 
 /** W3C CSSOM §2.1 serialize an identifier. */
 export function serializeIdentifier(value: string): string {
-  if (value.length === 0) return '';
-  if (value === '-') return '\\-';
+  if (value.length === 0) {
+    return '';
+  }
+  if (value === '-') {
+    return '\\-';
+  }
   let result = '';
   const codeUnits = Array.from(value);
   for (let i = 0; i < codeUnits.length; i += 1) {
@@ -172,7 +176,9 @@ export function cssTokens(text: string): CssToken[] {
   const rawTokens = tokenize({ css: tokenizerInput });
   const result: CssToken[] = [];
   for (const raw of rawTokens) {
-    if (raw[0] === TokenType.EOF) break;
+    if (raw[0] === TokenType.EOF) {
+      break;
+    }
     result.push({
       type: raw[0],
       start: raw[2],
@@ -218,11 +224,16 @@ export function wholeIdentifier(text: string) {
 
 export function resourceIdentifier(text: string): string | undefined {
   const tokens = cssTokens(text);
-  if (tokens.length !== 1) return undefined;
+  if (tokens.length !== 1) {
+    return undefined;
+  }
   const token = tokens[0]!;
-  if (token.type === TokenType.Ident) return decodeIdentToken(text, token).value;
-  if (token.type === TokenType.String)
+  if (token.type === TokenType.Ident) {
+    return decodeIdentToken(text, token).value;
+  }
+  if (token.type === TokenType.String) {
     return decodeCssEscapes(normalizeScalars(text.slice(1, -1)), true);
+  }
   return undefined;
 }
 
@@ -336,9 +347,13 @@ function parseValuePriority(text: string, isCustomProperty: boolean) {
   for (let index = 0; index < tokens.length;) {
     const token = tokens[index]!;
     index = after.get(index) ?? index + 1;
-    if (token.type === TokenType.Whitespace) continue;
+    if (token.type === TokenType.Whitespace) {
+      continue;
+    }
     if (token.type === TokenType.Comment) {
-      if (protectTrailingComment) end = token.end;
+      if (protectTrailingComment) {
+        end = token.end;
+      }
       continue;
     }
     first ??= token.start;
@@ -386,7 +401,9 @@ export function declarationValue(
           exact.value.slice(token.start, token.end) !==
             parsed.value.slice(right[i]!.start, right[i]!.end)
       );
-    if (differs) return exact;
+    if (differs) {
+      return exact;
+    }
   }
   return parsed;
 }
@@ -401,7 +418,9 @@ function parseStaticUrlSlice(text: string): string | undefined {
       }
     }
   ).filter((token) => token[0] !== TokenType.EOF && !isTokenWhiteSpaceOrComment(token));
-  if (hasParseError) return undefined;
+  if (hasParseError) {
+    return undefined;
+  }
 
   const [first, argument, close] = tokens;
   if (first?.[0] === TokenType.URL && tokens.length === 1) {
@@ -441,7 +460,9 @@ export function importReference(text: string) {
   const { tokens, after } = pairComponentBlocks(text);
   const index = tokens.findIndex((token, i) => i > 0 && !isTrivia(token));
   const token = tokens[index];
-  if (!token) return undefined;
+  if (!token) {
+    return undefined;
+  }
   const start = token.start;
   const end = tokens[(after.get(index) ?? index + 1) - 1]!.end;
   const value = text.slice(start, end);
@@ -463,7 +484,9 @@ export function assetOccurrences(text: string) {
     }
     const level = levels[levels.length - 1]!;
     const token = tokens[index]!;
-    if (isTrivia(token)) continue;
+    if (isTrivia(token)) {
+      continue;
+    }
 
     const functionName =
       token.type === TokenType.Function

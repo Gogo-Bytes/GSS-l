@@ -56,7 +56,9 @@ export function emitExternalRules(
 
     for (const declaration of rule.declarations) {
       const write = declarationFor(declaration);
-      if (!write) continue;
+      if (!write) {
+        continue;
+      }
       const orderInfo = moduleOrder.get(declaration, { rule, targetPath });
       const stateDescriptor = isPureFlat
         ? `external-condition:${rule.externalCondition!}`
@@ -104,7 +106,9 @@ export function emitExternalRules(
 
     for (const declaration of rule.declarations) {
       const write = declarationFor(declaration);
-      if (!write) continue;
+      if (!write) {
+        continue;
+      }
       const orderInfo = moduleOrder.get(declaration, { rule, targetPath });
       const stateDescriptor = isShareableSingleAnchor
         ? `external:${suffix}`

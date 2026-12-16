@@ -12,7 +12,9 @@ const supportedBrowsers = new Set(['chrome', 'edge', 'firefox', 'safari', 'ios_s
 export function createCompatibilityTransformer(
   stages: readonly Readonly<Record<string, string>>[]
 ): CompatibilityTransformer | undefined {
-  if (!Array.isArray(stages) || stages.length === 0) return undefined;
+  if (!Array.isArray(stages) || stages.length === 0) {
+    return undefined;
+  }
   const targetStages: Targets[] = [];
   for (const versions of stages) {
     if (
@@ -21,14 +23,18 @@ export function createCompatibilityTransformer(
       Array.isArray(versions) ||
       Object.keys(versions).length === 0 ||
       Object.keys(versions).some((name) => !supportedBrowsers.has(name))
-    )
+    ) {
       return undefined;
+    }
     const targets: Targets = {};
     for (const [name, version] of Object.entries(versions)) {
-      if (typeof version !== 'string' || !/^\d{1,3}(?:\.\d{1,3}){0,2}$/.test(version))
+      if (typeof version !== 'string' || !/^\d{1,3}(?:\.\d{1,3}){0,2}$/.test(version)) {
         return undefined;
+      }
       const components = version.split('.').map(Number);
-      if (components.some((component) => component > 255)) return undefined;
+      if (components.some((component) => component > 255)) {
+        return undefined;
+      }
       (targets as Record<string, number>)[name] =
         ((components[0] ?? 0) << 16) | ((components[1] ?? 0) << 8) | (components[2] ?? 0);
     }
@@ -38,7 +44,9 @@ export function createCompatibilityTransformer(
   return {
     expand(declaration) {
       const key = JSON.stringify(declaration);
-      if (cache.has(key)) return cache.get(key);
+      if (cache.has(key)) {
+        return cache.get(key);
+      }
       let physical: readonly PhysicalDeclaration[] | undefined = [declaration];
       try {
         const probe = '.gss-compat-probe';
@@ -81,16 +89,22 @@ export function createCompatibilityTransformer(
         const root = parseCss(css);
         const wrappers: { name: string; params: string }[] = [];
         let current = root.nodes[0];
-        if (root.nodes.length !== 1) return undefined;
+        if (root.nodes.length !== 1) {
+          return undefined;
+        }
         while (
           current?.type === 'atrule' &&
           ['layer', 'media', 'supports', 'container'].includes(current.name)
         ) {
-          if (current.nodes?.length !== 1) return undefined;
+          if (current.nodes?.length !== 1) {
+            return undefined;
+          }
           wrappers.push({ name: current.name, params: current.params });
           current = current.nodes[0];
         }
-        if (current?.type !== 'atrule' || current.name !== kind) return undefined;
+        if (current?.type !== 'atrule' || current.name !== kind) {
+          return undefined;
+        }
         let transformed = current.toString();
         for (const targets of targetStages) {
           const result = transform({
@@ -99,7 +113,9 @@ export function createCompatibilityTransformer(
             targets,
             minify: false
           });
-          if (result.warnings.length) return undefined;
+          if (result.warnings.length) {
+            return undefined;
+          }
           const output = parseCss(result.code.toString());
           if (
             !output.nodes.length ||

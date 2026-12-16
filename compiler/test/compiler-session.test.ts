@@ -349,8 +349,9 @@ describe('GssCompilerSession', () => {
     const fonts = () =>
       [...session.finalize().css.matchAll(/src: local\("([^"]+)"\)/g)].map((match) => match[1]);
 
-    for (const name of [first, second])
+    for (const name of [first, second]) {
       replace(name, name === 'a' ? broad + narrow : narrow + broad);
+    }
     expect(fonts()).toEqual(['Arial', 'Courier New']);
     replace('b', broad + narrow);
     expect(fonts()).toEqual(['Courier New', 'Arial']);
@@ -1957,8 +1958,9 @@ describe('GssCompilerSession', () => {
           source: '.icon::before { color: red; } .icon:disabled::before { color: blue; }'
         }
       ];
-      for (const module of reverse ? modules.reverse() : modules)
+      for (const module of reverse ? modules.reverse() : modules) {
         expect(compiler.replaceStylesheet(module).committed).toBe(true);
+      }
       const strong =
         compiler.getScopeSchema('StrongPseudo.gss')!.exports.outer!.targets.middle!.targets.icon!
           .selfClassName;
@@ -1968,10 +1970,11 @@ describe('GssCompilerSession', () => {
       expect(weak).not.toContain(strong);
       const red = compiler.finalize().manifest.rules.filter(({ value }) => value === 'red');
       expect(red).toHaveLength(2);
-      for (const rule of red)
+      for (const rule of red) {
         expect(rule.selector).toBe(
           `${`.${rule.className}`.repeat(rule.className === strong ? 3 : 1)}::before`
         );
+      }
     }
   );
 
@@ -3015,7 +3018,9 @@ describe('GssCompilerSession', () => {
     });
 
     const exports = replacement.module?.scopeSchema.exports;
-    if (!exports) throw new Error('Expected compiled scope exports.');
+    if (!exports) {
+      throw new Error('Expected compiled scope exports.');
+    }
     expect(exports.icon?.selfClassName).toBe(`${colorGreenClass} ${displayInlineBlockClass}`);
     expect(exports.father?.targets.icon?.selfClassName).toBe(
       `${displayInlineBlockClass} ${deepRedClass}--rank_2--order_2`

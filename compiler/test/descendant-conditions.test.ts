@@ -250,7 +250,9 @@ function compile(source: string) {
   const rules = (path: string) => {
     const tokens = scope(path).selfClassName.split(' ');
     return postcss.parse(session.finalize().css).nodes.flatMap((rule) => {
-      if (rule.type !== 'rule') return [];
+      if (rule.type !== 'rule') {
+        return [];
+      }
       const selector = selectorParser().astSync(rule.selector).nodes[0]!;
       const finalClasses = selector.nodes
         .slice(
@@ -285,8 +287,9 @@ function classSpecificity(selector: string) {
         node.type === 'class' ||
         node.type === 'attribute' ||
         (node.type === 'pseudo' && !node.value.startsWith('::'))
-      )
+      ) {
         count++;
+      }
     });
   return count;
 }
@@ -336,7 +339,9 @@ describe('Compiler descendant condition cascade', () => {
         ).toBe(true);
         const selectors: string[] = [];
         postcss.parse(session.finalize().css).walkRules((rule) => {
-          if (rule.selector.includes(':has(')) selectors.push(rule.selector);
+          if (rule.selector.includes(':has(')) {
+            selectors.push(rule.selector);
+          }
         });
         expect(selectors).toHaveLength(1);
         const selector = selectorParser().astSync(selectors[0]!).nodes[0]!;
@@ -553,10 +558,12 @@ describe('Compiler descendant condition cascade', () => {
         { id: `${root}/Tree.gss`, source },
         { id: `${root}/Other.gss`, source: '.c { color: red; }' }
       ];
-      if (replace)
+      if (replace) {
         session.replaceStylesheet({ id: modules[0]!.id, source: '.old { color: pink; }' });
-      for (const module of reverse ? modules.reverse() : modules)
+      }
+      for (const module of reverse ? modules.reverse() : modules) {
         expect(session.replaceStylesheet(module).committed).toBe(true);
+      }
       return { css: session.finalize().css, schema: session.getScopeSchema(`${root}/Tree.gss`) };
     };
     expect(run('/project', true, true)).toEqual(run('/project', false, false));

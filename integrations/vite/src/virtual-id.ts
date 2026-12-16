@@ -22,7 +22,9 @@ export function toVirtualGssId(physicalId: string): string {
 }
 
 export function fromVirtualGssId(id: string): string | undefined {
-  if (!id.startsWith(GSS_PREFIX)) return undefined;
+  if (!id.startsWith(GSS_PREFIX)) {
+    return undefined;
+  }
   const physicalId = id.slice(GSS_PREFIX.length);
   return /^(?:\/|[A-Za-z]:\/)/.test(physicalId) && physicalId.endsWith('.gss')
     ? physicalId

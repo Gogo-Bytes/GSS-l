@@ -21,15 +21,27 @@ it('preserves host options and disables only GSS logical lowering', () => {
   const rules: RuleSetRule[] = [{ oneOf: [{ use: () => [loader] }] }];
   isolateCssLoaders(rules, '/project/.gss-internal/aggregate.css');
   const selected = rules[0]!.oneOf![0];
-  if (!selected || typeof selected !== 'object') throw new Error('Expected CSS rule');
+  if (!selected || typeof selected !== 'object') {
+    throw new Error('Expected CSS rule');
+  }
   const branch = selected.rules?.[0];
-  if (!branch || typeof branch !== 'object') throw new Error('Expected scoped rule');
+  if (!branch || typeof branch !== 'object') {
+    throw new Error('Expected scoped rule');
+  }
   const gssRule = branch.oneOf?.[0];
   const ordinaryRule = branch.oneOf?.[1];
-  if (!gssRule || typeof gssRule !== 'object' || !ordinaryRule || typeof ordinaryRule !== 'object')
+  if (
+    !gssRule ||
+    typeof gssRule !== 'object' ||
+    !ordinaryRule ||
+    typeof ordinaryRule !== 'object'
+  ) {
     throw new Error('Expected resource branches');
+  }
   const use = gssRule.use;
-  if (typeof use !== 'function') throw new Error('Expected native use callback');
+  if (typeof use !== 'function') {
+    throw new Error('Expected native use callback');
+  }
   const request = {
     resource: '/project/ordinary.css',
     realResource: '/project/ordinary.css',

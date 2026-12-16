@@ -16,7 +16,9 @@ let page;
 let expectedError = false;
 function address(server) {
   const value = server.httpServer.address();
-  if (!value || typeof value === 'string') throw new Error('Missing playground address');
+  if (!value || typeof value === 'string') {
+    throw new Error('Missing playground address');
+  }
   return `http://127.0.0.1:${value.port}/`;
 }
 async function color(testid, expected) {
@@ -91,7 +93,9 @@ async function liveChecks() {
   const data = await page.evaluate(async () => {
     const asset = getComputedStyle(document.querySelector('[data-testid="asset"]')).backgroundImage;
     const url = /^url\("([^"]+)"\)$/.exec(asset)?.[1];
-    if (!url) throw new Error('Missing computed Asset URL');
+    if (!url) {
+      throw new Error('Missing computed Asset URL');
+    }
     const image = new Image();
     image.src = url;
     await image.decode();
@@ -250,21 +254,28 @@ async function supportingTextContrast() {
       '.workspace-footer summary',
       'input[placeholder]'
     ];
-    for (const selector of selectors)
+    for (const selector of selectors) {
       for (const element of document.querySelectorAll(selector)) {
-        if (!element.getClientRects().length) continue;
+        if (!element.getClientRects().length) {
+          continue;
+        }
         const ancestors = [];
-        for (let node = element; node; node = node.parentElement) ancestors.unshift(node);
+        for (let node = element; node; node = node.parentElement) {
+          ancestors.unshift(node);
+        }
         let background = [255, 255, 255];
-        for (const node of ancestors)
+        for (const node of ancestors) {
           background = over(rgba(getComputedStyle(node).backgroundColor), background);
+        }
         const style = getComputedStyle(element, element.matches('input') ? '::placeholder' : null);
         const foreground = over(rgba(style.color), background);
         const [a, b] = [luminance(foreground), luminance(background)].sort((x, y) => y - x);
         const ratio = (a + 0.05) / (b + 0.05);
-        if (ratio < 4.5)
+        if (ratio < 4.5) {
           problems.push({ selector, color: style.color, ratio: Number(ratio.toFixed(2)) });
+        }
       }
+    }
     return problems;
   });
   assert.deepEqual(
@@ -276,15 +287,18 @@ async function supportingTextContrast() {
 async function layoutChecks() {
   for (const tab of ['live', 'fixtures', 'compiler', 'adapter']) {
     await page.getByTestId(`nav-${tab}`).click();
-    if (tab === 'fixtures')
+    if (tab === 'fixtures') {
       await page.locator('[data-testid="fixture-status"][data-state="passed"]').waitFor();
+    }
     await page.getByRole('heading', { level: 1 }).waitFor();
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 980 });
       for (const scene of tab === 'live'
         ? ['states', 'interactions', 'relations', 'external', 'resources', 'implicit']
         : [null]) {
-        if (scene) await page.getByTestId(`scene-${scene}`).click();
+        if (scene) {
+          await page.getByTestId(`scene-${scene}`).click();
+        }
         const dimensions = await page.evaluate(() => ({
           actual: document.documentElement.scrollWidth,
           viewport: window.innerWidth
@@ -293,7 +307,9 @@ async function layoutChecks() {
           dimensions.actual <= dimensions.viewport + 1,
           `${tab}/${scene}/${width}: page overflow ${JSON.stringify(dimensions)}`
         );
-        if (width === 1440) await supportingTextContrast();
+        if (width === 1440) {
+          await supportingTextContrast();
+        }
       }
     }
   }
@@ -440,14 +456,18 @@ try {
     } finally {
       try {
         if (server) {
-          if ('close' in server) await server.close();
-          else
+          if ('close' in server) {
+            await server.close();
+          } else {
             await new Promise((resolve, reject) =>
               server.httpServer.close((error) => (error ? reject(error) : resolve()))
             );
+          }
         }
       } finally {
-        if (sandbox) await rm(sandbox, { recursive: true, force: true });
+        if (sandbox) {
+          await rm(sandbox, { recursive: true, force: true });
+        }
       }
     }
   }

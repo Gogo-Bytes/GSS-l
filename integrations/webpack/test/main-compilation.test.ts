@@ -58,7 +58,9 @@ it('uses the main CSS graph across entries, lazy removal, failed input, recovery
       }
     ]
   });
-  if (!compiler) throw new Error('Missing webpack compiler');
+  if (!compiler) {
+    throw new Error('Missing webpack compiler');
+  }
   // Native watch may report extra rounds for initial timestamps or the preceding edit.
   // Select by inputs observed before compilation, never by the CSS result under test.
   let inputs: string[] = [];
@@ -94,14 +96,20 @@ it('uses the main CSS graph across entries, lazy removal, failed input, recovery
       rejectRun?.(error);
       return;
     }
-    if (!stats) return;
+    if (!stats) {
+      return;
+    }
     if (deliver) {
       const resolve = deliver;
       deliver = undefined;
       resolve(stats);
-    } else pending.push(stats);
+    } else {
+      pending.push(stats);
+    }
   });
-  if (!watching) throw new Error('Missing webpack watcher');
+  if (!watching) {
+    throw new Error('Missing webpack watcher');
+  }
   const run = () =>
     pending.length
       ? Promise.resolve(pending.shift()!)
@@ -119,8 +127,9 @@ it('uses the main CSS graph across entries, lazy removal, failed input, recovery
       if (
         JSON.stringify(observed?.inputs) !== JSON.stringify(expected) ||
         (changedFile && !observed?.changed.has(changedFile))
-      )
+      ) {
         continue;
+      }
       // watchRun can read new bytes before their invalidation reaches the cached module graph.
       // Require the entry module to have consumed this edit; never wait for the desired CSS.
       const entry = [...stats.compilation.modules].find(
@@ -128,12 +137,17 @@ it('uses the main CSS graph across entries, lazy removal, failed input, recovery
       );
       const entryText = String(entry?.originalSource()?.source() ?? '');
       if (!stats.hasErrors()) {
-        if (expected[0]!.includes('a.card') && entryText.includes('a.card')) continue;
-        if (expected[0]!.includes('no gss') && entryText !== expected[0]) continue;
+        if (expected[0]!.includes('a.card') && entryText.includes('a.card')) {
+          continue;
+        }
+        if (expected[0]!.includes('no gss') && entryText !== expected[0]) {
+          continue;
+        }
         if (
           expected[0]!.includes("import('./lazy.js')") !== entryText.includes("import('./lazy.js')")
-        )
+        ) {
           continue;
+        }
       }
       return stats;
     }

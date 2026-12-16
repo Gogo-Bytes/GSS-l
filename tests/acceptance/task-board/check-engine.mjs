@@ -113,7 +113,9 @@ async function snapshot(page) {
 }
 async function parity(name, record = true) {
   // Normalize pointer position, but leave keyboard focus intact to compare its styles.
-  for (const page of [gssPage, nativePage]) await page.mouse.move(0, 0);
+  for (const page of [gssPage, nativePage]) {
+    await page.mouse.move(0, 0);
+  }
   const actual = await snapshot(gssPage),
     expected = await snapshot(nativePage);
   assert.deepEqual(actual, expected, `Native oracle mismatch: ${name}`);
@@ -123,7 +125,7 @@ async function parity(name, record = true) {
     );
     assert.ok(overflow <= 1, `${name}: horizontal overflow ${overflow}`);
   }
-  if (record)
+  if (record) {
     report.phases.push({
       name,
       probes: Object.keys(actual).length,
@@ -131,9 +133,12 @@ async function parity(name, record = true) {
       geometry: true,
       behavior: true
     });
+  }
 }
 async function both(action) {
-  for (const page of [gssPage, nativePage]) await action(page);
+  for (const page of [gssPage, nativePage]) {
+    await action(page);
+  }
 }
 async function boardImage(page) {
   await page.bringToFront();
@@ -149,7 +154,9 @@ async function boardImage(page) {
   let previous = await probe(page, 'board').screenshot(options);
   for (let attempt = 0; attempt < 4; attempt++) {
     const current = await probe(page, 'board').screenshot(options);
-    if (comparePng(current, previous).passed) return current;
+    if (comparePng(current, previous).passed) {
+      return current;
+    }
     previous = current;
   }
   await writeFile(
@@ -166,7 +173,9 @@ async function visualParity(name, negative = false) {
   const expected = await boardImage(nativePage);
   await writeFile(join(directory, 'native.png'), expected);
   const { diff, ...metric } = comparePng(actual, expected);
-  if (!metric.passed) await writeFile(join(directory, 'diff.png'), diff);
+  if (!metric.passed) {
+    await writeFile(join(directory, 'diff.png'), diff);
+  }
   const result = { name, ...metric, directory, ...(negative ? { detected: !metric.passed } : {}) };
   await writeFile(join(directory, 'metric.json'), JSON.stringify(result, null, 2));
   (negative ? report.visualNegativeControls : report.screenshots).push(result);
@@ -207,7 +216,9 @@ async function sequence(mode, width) {
     );
   });
   await parity(`${mode}/${width}/initial`);
-  if (visual && mode === 'production') await visualParity(`${mode}/${width}/initial`);
+  if (visual && mode === 'production') {
+    await visualParity(`${mode}/${width}/initial`);
+  }
   await both(async (page) => {
     await probe(page, 'search').focus();
     await page.keyboard.press('Tab');
@@ -226,7 +237,9 @@ async function sequence(mode, width) {
     assert.equal(await page.locator('[data-probe^="card-"]').count(), 1);
   });
   await parity(`${mode}/${width}/search-owner`);
-  if (visual && mode === 'production') await visualParity(`${mode}/${width}/filtering`);
+  if (visual && mode === 'production') {
+    await visualParity(`${mode}/${width}/filtering`);
+  }
   await both(async (page) => {
     await probe(page, 'filter').selectOption('done');
     await probe(page, 'empty').waitFor();
@@ -256,7 +269,9 @@ async function sequence(mode, width) {
     )
   );
   await parity(`${mode}/${width}/lazy-detail`);
-  if (visual && mode === 'production') await visualParity(`${mode}/${width}/detail`);
+  if (visual && mode === 'production') {
+    await visualParity(`${mode}/${width}/detail`);
+  }
   await both(async (page) => {
     await probe(page, 'edit-FW-102').click();
     await probe(page, 'edit-title').fill('   ');
@@ -280,7 +295,9 @@ async function sequence(mode, width) {
     );
   });
   await parity(`${mode}/${width}/edited-draft`);
-  if (visual && mode === 'production') await visualParity(`${mode}/${width}/editor`);
+  if (visual && mode === 'production') {
+    await visualParity(`${mode}/${width}/editor`);
+  }
   await both(async (page) => {
     await probe(page, 'save').click();
     assert.equal(await probe(page, 'editor').count(), 0);
@@ -345,12 +362,16 @@ async function sequence(mode, width) {
   });
 }
 async function closeServer() {
-  if (!server) return;
-  if ('close' in server) await server.close();
-  else
+  if (!server) {
+    return;
+  }
+  if ('close' in server) {
+    await server.close();
+  } else {
     await new Promise((resolve, reject) =>
       server.httpServer.close((error) => (error ? reject(error) : resolve()))
     );
+  }
   server = undefined;
 }
 try {
@@ -399,10 +420,11 @@ try {
     fonts:
       'Host system-ui, same installed fonts within each engine; no cross-engine or cross-host baseline'
   };
-  for (const page of [gssPage, nativePage])
+  for (const page of [gssPage, nativePage]) {
     page.on('pageerror', (error) =>
       (invalidEdit ? report.expectedDevErrors : report.pageErrors).push(String(error))
     );
+  }
   await sequence('dev', 1440);
   report.browserEnvironment = await gssPage.evaluate(() => ({
     userAgent: window.navigator.userAgent,
@@ -602,7 +624,9 @@ try {
     centralCssLinksBeforeAndAfter: 1,
     lazyCssInInitialCensus: true
   };
-  for (const width of [1440, 390, 320]) await sequence('production', width);
+  for (const width of [1440, 390, 320]) {
+    await sequence('production', width);
+  }
   for (const [name, declaration] of [
     ['card-color', 'background-color: rgb(255, 0, 255) !important'],
     ['card-geometry', 'padding: 37px !important']
@@ -660,7 +684,9 @@ try {
     try {
       await closeServer();
     } finally {
-      if (sandbox) await rm(sandbox, { recursive: true, force: true });
+      if (sandbox) {
+        await rm(sandbox, { recursive: true, force: true });
+      }
     }
   }
 }

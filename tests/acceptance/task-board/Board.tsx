@@ -37,7 +37,9 @@ export function Board({ native }: { native: boolean }) {
   const editorOpener = useRef<HTMLButtonElement | null>(null);
   const searchInput = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
-    if (draft || !editorOpener.current) return;
+    if (draft || !editorOpener.current) {
+      return;
+    }
     (editorOpener.current.isConnected ? editorOpener.current : searchInput.current)?.focus();
     editorOpener.current = null;
   }, [draft]);
@@ -125,7 +127,9 @@ export function Board({ native }: { native: boolean }) {
           className={native ? 'native-editor' : styles.editor}
           onSubmit={(event) => {
             event.preventDefault();
-            if (!draft.title.trim() || !draft.owner.trim()) return;
+            if (!draft.title.trim() || !draft.owner.trim()) {
+              return;
+            }
             setTasks((current) =>
               current.map((task) =>
                 task.id === draft.id

@@ -61,12 +61,16 @@ it('uses the main CSS graph across entries, lazy removal, failed input, recovery
       rejectRun?.(error);
       return;
     }
-    if (!stats) return;
+    if (!stats) {
+      return;
+    }
     if (deliver) {
       const resolve = deliver;
       deliver = undefined;
       resolve(stats);
-    } else pending.push(stats);
+    } else {
+      pending.push(stats);
+    }
   });
   const run = () =>
     pending.length
@@ -85,8 +89,9 @@ it('uses the main CSS graph across entries, lazy removal, failed input, recovery
       if (
         JSON.stringify(observed?.inputs) !== JSON.stringify(expected) ||
         (changedFile && !observed?.changed.has(changedFile))
-      )
+      ) {
         continue;
+      }
       // watchRun can read new bytes before their invalidation reaches the cached module graph.
       // Require the entry module to have consumed this edit; never wait for the desired CSS.
       const entry = [...stats.compilation.modules].find(
@@ -94,12 +99,17 @@ it('uses the main CSS graph across entries, lazy removal, failed input, recovery
       );
       const entryText = String(entry?.originalSource()?.source() ?? '');
       if (!stats.hasErrors()) {
-        if (expected[0]!.includes('a.card') && entryText.includes('a.card')) continue;
-        if (expected[0]!.includes('no gss') && entryText !== expected[0]) continue;
+        if (expected[0]!.includes('a.card') && entryText.includes('a.card')) {
+          continue;
+        }
+        if (expected[0]!.includes('no gss') && entryText !== expected[0]) {
+          continue;
+        }
         if (
           expected[0]!.includes("import('./lazy.js')") !== entryText.includes("import('./lazy.js')")
-        )
+        ) {
           continue;
+        }
       }
       return stats;
     }

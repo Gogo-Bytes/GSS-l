@@ -83,7 +83,6 @@ export function prepareContribution(
     };
   }
 
-  // Stage 1: Single-pass lossless CSS & selector parsing
   const moduleId = toLogicalModuleId(config.projectRoot, input.id);
   const parsed = cssParser.parseStylesheet(input.id, input.source, moduleId);
   if (parsed.diagnostics.some(({ severity }) => severity === 'error')) {
@@ -138,7 +137,6 @@ export function prepareContribution(
     };
   }
 
-  // Stage 2 & 3: Declaration fallback grouping, optional safe box shorthand expansion & sequence ordering
   const roots = new Map<string, MutableScopeNode>();
   const bindScopes = bindScopeConditions(moduleId, nameAllocator, roots);
   const groupedRules = groupAdjacentDeclarations(parsed.rules.map(bindScopes));
@@ -173,9 +171,13 @@ export function prepareContribution(
   >();
   for (const [index, resource] of parsed.resources.entries()) {
     const planned = plannedResources[index];
-    if (!planned) continue;
+    if (!planned) {
+      continue;
+    }
     resources.push(planned);
-    if (resource.kind !== 'keyframes') continue;
+    if (resource.kind !== 'keyframes') {
+      continue;
+    }
     const previous = keyframeRegistrations.get(resource.name) ?? [];
     if (
       previous.some(
@@ -208,7 +210,6 @@ export function prepareContribution(
     (rule) => rule.externalTarget === undefined && rule.externalCondition === undefined
   );
 
-  // Stage 4: Bind scope paths, plan relations & order slots
   const relationPlanning = planModuleRelations(localRules, semanticRules, orderedRules);
 
   const allRulesForCompatibility = [
@@ -222,7 +223,6 @@ export function prepareContribution(
   );
   const { getPhysicalDeclarations, getDeclarationOffsets } = compatibilityAnalysis;
 
-  // Stage 5: Emit atomic rules & pass-through global rules
   const { rules } = emitAtomicRules({
     moduleId,
     config,

@@ -6,9 +6,13 @@ export function reachableModuleIds(context: Rollup.PluginContext): string[] {
   const visited = new Set<string>();
   while (pending.length > 0) {
     const id = pending.pop()!;
-    if (visited.has(id)) continue;
+    if (visited.has(id)) {
+      continue;
+    }
     const info = context.getModuleInfo(id);
-    if (!info || info.isExternal) continue;
+    if (!info || info.isExternal) {
+      continue;
+    }
     visited.add(id);
     // Rolldown (Vite 8) exposes static/lazy edges but not Rollup's implicit-load field.
     pending.push(

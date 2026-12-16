@@ -44,6 +44,7 @@ it('declines the whole split when any component or the grammar is outside the re
   }
   expect(boxValueSyntax('border-width')!.distribute(['1rem'])).toBeUndefined();
   expect(boxValueSyntax('scroll-margin')!.distribute(['10%'])).toBeUndefined();
-  for (const property of ['gap', 'border-radius', 'border', 'future-paint'])
+  for (const property of ['gap', 'border-radius', 'border', 'future-paint']) {
     expect(boxValueSyntax(property)).toBeUndefined();
+  }
 });

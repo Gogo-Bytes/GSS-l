@@ -110,13 +110,14 @@ describe('rank closure, isolation and reuse through the public session', () => {
   it('shares versions across modules without depending on registration order', () => {
     const make = (ids: string[]) => {
       const session = createGssCompilerSession({ projectRoot: '/project' });
-      for (const name of ids)
+      for (const name of ids) {
         expect(
           session.replaceStylesheet({
             id: `/project/${name}.gss`,
             source: name === 'B' ? reverse : forward
           }).committed
         ).toBe(true);
+      }
       return session;
     };
     const session = make(['A', 'B', 'C']);
@@ -264,8 +265,9 @@ it('converges actual replacement/deletion/invalidation histories including maps,
   const assertClean = () => {
     for (const root of ['/project', '/relocated']) {
       const clean = createGssCompilerSession({ projectRoot: root });
-      for (const [id, source] of [...live].reverse())
+      for (const [id, source] of [...live].reverse()) {
         expect(clean.replaceStylesheet({ id: `${root}/${id}`, source }).committed).toBe(true);
+      }
       expect(view(session, '/project')).toEqual(view(clean, root));
     }
   };

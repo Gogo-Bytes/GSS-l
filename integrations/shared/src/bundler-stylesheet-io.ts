@@ -38,7 +38,9 @@ export async function readBundlerStylesheetInput(
   id: string
 ): Promise<Omit<ReplaceStylesheetInput, 'id'>> {
   const fs = compiler.inputFileSystem;
-  if (!fs) throw new Error('GSS requires the host input filesystem.');
+  if (!fs) {
+    throw new Error('GSS requires the host input filesystem.');
+  }
   compilation.fileDependencies.add(id);
   const source = await new Promise<string>((accept, reject) => {
     fs.readFile(id, (error, bytes) => {
@@ -53,7 +55,9 @@ export async function readBundlerStylesheetInput(
     });
   });
   const discovery = discoverStylesheetAssets({ id, source });
-  if (discovery.diagnostics.some((d) => d.severity === 'error')) return { source };
+  if (discovery.diagnostics.some((d) => d.severity === 'error')) {
+    return { source };
+  }
   const resolver = compiler.resolverFactory.get('normal', {
     dependencyType: 'url',
     preferRelative: true
@@ -61,7 +65,9 @@ export async function readBundlerStylesheetInput(
   const assetReferences = [];
   for (const url of discovery.urls) {
     // Root URLs, remote/data URLs and local fragments already have a directory-independent meaning.
-    if (/^(?:[a-z][a-z\d+.-]*:|\/|#)/i.test(url)) continue;
+    if (/^(?:[a-z][a-z\d+.-]*:|\/|#)/i.test(url)) {
+      continue;
+    }
     const split = url.search(/[?#]/);
     const pathname = split < 0 ? url : url.slice(0, split);
     const suffix = split < 0 ? '' : url.slice(split);
@@ -72,8 +78,9 @@ export async function readBundlerStylesheetInput(
         decodeURIComponent(pathname),
         compilation,
         (error, result) => {
-          if (error) reject(error);
-          else if (typeof result !== 'string') {
+          if (error) {
+            reject(error);
+          } else if (typeof result !== 'string') {
             reject(new Error(`Cannot resolve GSS asset ${url} from ${id}.`));
           } else {
             accept(result);

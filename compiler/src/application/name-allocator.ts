@@ -57,18 +57,24 @@ export function createDefaultNameAllocator(
   mode: GssCompilerConfig['namingMode'] = 'development',
   digest: (identity: string) => string = shortDigest
 ): NameAllocator {
-  if (mode !== 'development' && mode !== 'production')
+  if (mode !== 'development' && mode !== 'production') {
     throw new TypeError('Invalid GSS namingMode.');
+  }
   const identities = new Map<string, string>();
   const allocated = new Map<string, string>();
   const allocate = (identity: string, readable: string) => {
     const existing = allocated.get(identity);
-    if (existing !== undefined) return existing;
+    if (existing !== undefined) {
+      return existing;
+    }
     const suffix = digest(identity);
     const name = mode === 'production' ? `g${suffix}` : `g-${readable}-${suffix}`;
     const previous = identities.get(name);
-    if (previous !== undefined && previous !== identity) allocator.collision = name;
-    else identities.set(name, identity);
+    if (previous !== undefined && previous !== identity) {
+      allocator.collision = name;
+    } else {
+      identities.set(name, identity);
+    }
     allocated.set(identity, name);
     return name;
   };
@@ -78,8 +84,11 @@ export function createDefaultNameAllocator(
     reserveExternalName(name) {
       const identity = `external:${name}`;
       const previous = identities.get(name);
-      if (previous !== undefined && previous !== identity) allocator.collision = name;
-      else identities.set(name, identity);
+      if (previous !== undefined && previous !== identity) {
+        allocator.collision = name;
+      } else {
+        identities.set(name, identity);
+      }
     },
     createScopeMarker: (moduleId, path) =>
       allocate(createReadableScopeMarker(moduleId, path), 'scope'),

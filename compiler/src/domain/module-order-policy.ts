@@ -56,8 +56,12 @@ for (const [legacy, side] of [
 
 function orderProperty(property: string): string {
   const alias = orderAliases.get(property);
-  if (alias) return alias;
-  if (!property.startsWith('-webkit-')) return property;
+  if (alias) {
+    return alias;
+  }
+  if (!property.startsWith('-webkit-')) {
+    return property;
+  }
   const standard = property.slice('-webkit-'.length);
   return !standard.startsWith('-') && isRegisteredPropertyEffect(standard) ? standard : property;
 }
@@ -80,7 +84,9 @@ export function admittedPropertiesMayOverlap(left: string, right: string): boole
 }
 
 function priorityOfEffects(property: string, effects: readonly string[]): number {
-  if (property === 'all') return -1;
+  if (property === 'all') {
+    return -1;
+  }
   return effects.some((effect) => effectDirection(effect) === 'logical') ? 0 : 1;
 }
 
@@ -91,7 +97,9 @@ export function propertyOrderPriority(property: string): number {
 }
 
 export function isPropertyOrderReuseBarrier(property: string): boolean {
-  if (property === 'all') return true;
+  if (property === 'all') {
+    return true;
+  }
   return effectsOfProperty(orderProperty(property)).some(
     (effect) => effectDirection(effect) !== undefined
   );
@@ -107,9 +115,13 @@ export function isPhysicalSingleEffectLonghand(property: string): boolean {
 const renderDepths = new Map<string, number>();
 
 function renderDepth(property: string): number {
-  if (property === 'all') return -1;
+  if (property === 'all') {
+    return -1;
+  }
   const cached = renderDepths.get(property);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) {
+    return cached;
+  }
   const effects = localEffectKeys(property);
   const myPriority = priorityOfEffects(property, effects);
   const containers = PROPERTY_EFFECT_SHORTHANDS.filter((shorthand) => {

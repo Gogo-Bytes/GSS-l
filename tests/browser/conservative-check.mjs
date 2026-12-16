@@ -14,7 +14,9 @@ function fixtureOutputs(source) {
       css: session.finalize().css,
       classes(path) {
         let node = result.module.scopeSchema.exports[path[0]];
-        for (const step of path.slice(1)) node = node.targets[step];
+        for (const step of path.slice(1)) {
+          node = node.targets[step];
+        }
         return node.selfClassName;
       }
     }

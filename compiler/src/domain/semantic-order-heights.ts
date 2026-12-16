@@ -37,7 +37,7 @@ export function semanticOrderHeights(
       (JSON.stringify(tests(a)) !== JSON.stringify(tests(b)) ||
         JSON.stringify(a.instance.rule.relations) !== JSON.stringify(b.instance.rule.relations)));
   const tiedStrengths = new Set<string>();
-  if (withinNativeStrength)
+  if (withinNativeStrength) {
     for (const a of family) {
       const band = strength(a);
       if (
@@ -50,24 +50,28 @@ export function semanticOrderHeights(
             strength(b) === band &&
             independent(a, b)
         )
-      )
+      ) {
         tiedStrengths.add(band);
+      }
     }
+  }
   const precedes = (a: OrderOccurrence, b: OrderOccurrence) => {
     // The browser already resolves unequal strengths. Do not carry that edge into an unrelated native tie.
     if (withinNativeStrength) {
       const left = strength(a),
         right = strength(b);
-      if (left !== undefined && right !== undefined && left !== right && tiedStrengths.has(right))
+      if (left !== undefined && right !== undefined && left !== right && tiedStrengths.has(right)) {
         return false;
+      }
     }
     if (
       opaque(a.instance.rule) ||
       opaque(b.instance.rule) ||
       !propertiesMayOverlapForModuleOrder(a.propertyKey, b.propertyKey) ||
       context(a.instance.targetPath) !== context(b.instance.targetPath)
-    )
+    ) {
       return false;
+    }
     // A target predicate cannot erase the broader authored ownership requirement.
     if (
       matchesOwnedTarget(
@@ -75,8 +79,9 @@ export function semanticOrderHeights(
         getOwnershipPath(b.instance.rule.nodes)
       ) &&
       strictlyRefines(b.instance, a.instance)
-    )
+    ) {
       return true;
+    }
     // Equivalent predicates retain the owned-resolution specificity proof.
     return (
       !strictlyRefines(a.instance, b.instance) &&
@@ -92,8 +97,12 @@ export function semanticOrderHeights(
   const visiting = new Set<OrderOccurrence>();
   const height = (occurrence: OrderOccurrence): number => {
     const cached = heights.get(occurrence);
-    if (cached !== undefined) return cached;
-    if (visiting.has(occurrence)) throw new Error('Cyclic module semantic ordering constraints');
+    if (cached !== undefined) {
+      return cached;
+    }
+    if (visiting.has(occurrence)) {
+      throw new Error('Cyclic module semantic ordering constraints');
+    }
     visiting.add(occurrence);
     const value = family
       .filter((other) => precedes(other, occurrence))
@@ -102,6 +111,8 @@ export function semanticOrderHeights(
     heights.set(occurrence, value);
     return value;
   };
-  for (const occurrence of family) height(occurrence);
+  for (const occurrence of family) {
+    height(occurrence);
+  }
   return heights;
 }

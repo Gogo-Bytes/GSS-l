@@ -39,10 +39,12 @@ async function compile(fixture) {
     return value?.$class ?? '';
   };
   const snapshot = session.finalize();
-  if (fixture.sharedScopes)
+  if (fixture.sharedScopes) {
     assert.equal(classes(fixture.sharedScopes[0]), classes(fixture.sharedScopes[1]));
-  if (fixture.distinctScopes)
+  }
+  if (fixture.distinctScopes) {
     assert.notEqual(classes(fixture.distinctScopes[0]), classes(fixture.distinctScopes[1]));
+  }
   if (fixture.expandedBorderWidth !== undefined) {
     assert.equal(
       snapshot.manifest.rules.some(({ property }) => property === 'border-width'),
@@ -77,12 +79,17 @@ async function sample(page, fixture, state) {
   await page.bringToFront();
   await page.evaluate(() => window.scrollTo(0, 0));
   const target = page.locator('#target');
-  if (((await target.getAttribute('aria-pressed')) === 'true') !== state.pressed)
+  if (((await target.getAttribute('aria-pressed')) === 'true') !== state.pressed) {
     await target.click();
+  }
   await page.locator('#sink').click();
-  if (state.focus) await target.focus();
+  if (state.focus) {
+    await target.focus();
+  }
   await page.mouse.move(0, 0);
-  if (state.hover) await target.hover();
+  if (state.hover) {
+    await target.hover();
+  }
   await page.evaluate(async () => {
     await document.fonts.ready;
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -119,8 +126,12 @@ async function sample(page, fixture, state) {
   assert.equal(result.disabled, fixture.disabled ?? false);
   assert.equal(result.visibility, 'visible');
   assert.deepEqual(result.scroll, [0, 0]);
-  if (fixture.after) assert.equal(result.after, fixture.after);
-  if (fixture.opaque) assert.equal(result.has, true);
+  if (fixture.after) {
+    assert.equal(result.after, fixture.after);
+  }
+  if (fixture.opaque) {
+    assert.equal(result.has, true);
+  }
   return result;
 }
 const image = (page) =>
@@ -161,20 +172,22 @@ export async function checkFixedModuleRanks(native, atomic, directory, report) {
         const state = states[stateName],
           expectation = fixture.expected[index];
         const reference = await sample(native, fixture, state);
-        for (const [property, value] of Object.entries(expectation))
+        for (const [property, value] of Object.entries(expectation)) {
           assert.equal(
             reference[property],
             value,
             `${fixture.name}/${stateName}: independent reference ${property}`
           );
+        }
         const referenceImage = !reverse ? await image(native) : undefined;
         const actual = await sample(atomic, fixture, state);
-        for (const [property, value] of Object.entries(expectation))
+        for (const [property, value] of Object.entries(expectation)) {
           assert.equal(
             actual[property],
             value,
             `${fixture.name}/${stateName}: compiled ${property}`
           );
+        }
         assert.deepEqual(
           actual,
           reference,
@@ -196,7 +209,9 @@ export async function checkFixedModuleRanks(native, atomic, directory, report) {
           await writeFile(join(directory, `${name}-compiled.png`), actualImage);
           const { diff, ...summary } = comparison;
           report.images.push({ name, ...summary });
-          if (!comparison.passed) await writeFile(join(directory, `${name}-diff.png`), diff);
+          if (!comparison.passed) {
+            await writeFile(join(directory, `${name}-diff.png`), diff);
+          }
           assert.equal(comparison.passed, true, `${name}: exact RGBA pair`);
         }
       }
@@ -281,7 +296,9 @@ export async function checkFixedModuleRanks(native, atomic, directory, report) {
       if (fixture.corruptNested) {
         assert.equal(corrupted.marginLeft, '1px');
         assert.notDeepEqual(corrupted.geometry, reference.geometry);
-      } else assert.equal(comparison.passed, false);
+      } else {
+        assert.equal(comparison.passed, false);
+      }
       report.negativeControls.push({
         name: fixture.name,
         property,

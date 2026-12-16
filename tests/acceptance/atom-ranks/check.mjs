@@ -41,7 +41,9 @@ function compile(fixture, entries = Object.entries(fixture.modules)) {
   const classes = Object.fromEntries(
     fixture.targets.map((target) => {
       let node = { targets: session.getScopeSchema(`/rank-acceptance/${target.module}`).exports };
-      for (const part of target.path) node = node.targets[part];
+      for (const part of target.path) {
+        node = node.targets[part];
+      }
       return [target.name, node.selfClassName];
     })
   );
@@ -56,10 +58,11 @@ async function mount(page, fixture, compiled) {
       )
       .join('')}`);
   await page.evaluate(() => {
-    for (const button of document.querySelectorAll('[data-target]'))
+    for (const button of document.querySelectorAll('[data-target]')) {
       button.addEventListener('click', () => {
         button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
       });
+    }
   });
 }
 async function settle(page) {
@@ -72,15 +75,21 @@ async function sample(page, target, state) {
   await page.bringToFront();
   await page.evaluate(() => window.scrollTo(0, 0));
   const button = page.locator(`[data-target="${target.name}"]`);
-  if (((await button.getAttribute('aria-pressed')) === 'true') !== state.pressed)
+  if (((await button.getAttribute('aria-pressed')) === 'true') !== state.pressed) {
     await button.click();
+  }
   await page.locator('#sink').click();
-  if (state.focus) await button.focus();
+  if (state.focus) {
+    await button.focus();
+  }
   // Foreground switching can retain the last pointer coordinates without dispatching
   // a new mousemove. Force a real excursion before requesting hover on either page.
   await page.mouse.move(0, 0);
-  if (state.hover) await button.hover();
-  else await page.mouse.move(0, 0);
+  if (state.hover) {
+    await button.hover();
+  } else {
+    await page.mouse.move(0, 0);
+  }
   await settle(page);
   const reading = await button.evaluate((node) => {
     const style = getComputedStyle(node),
@@ -158,7 +167,9 @@ async function checkExternalTargetBoundary(native, atomic, engineReport) {
         reference.background,
         property === 'color' ? 'rgb(0, 0, 255)' : 'rgb(0, 128, 0)'
       );
-      if (property === 'color') assert.equal(reference.color, 'rgb(0, 128, 0)');
+      if (property === 'color') {
+        assert.equal(reference.color, 'rgb(0, 128, 0)');
+      }
       assert.deepEqual(actual, reference, `External ${property} must match native cascade`);
 
       const snapshot = session.finalize(),
@@ -238,8 +249,9 @@ try {
       });
       const native = await context.newPage(),
         atomic = await context.newPage();
-      for (const page of [native, atomic])
+      for (const page of [native, atomic]) {
         page.on('pageerror', (error) => engineReport.errors.push(String(error)));
+      }
       for (const fixture of fixtures) {
         await mount(native, fixture);
         await mount(atomic, fixture, compiled.get(fixture.name));
@@ -278,7 +290,9 @@ try {
               await writeFile(join(directory, `${name}-native.png`), expectedImage);
               await writeFile(join(directory, `${name}-compiled.png`), actualImage);
               const { diff, ...summary } = comparison;
-              if (!comparison.passed) await writeFile(join(directory, `${name}-diff.png`), diff);
+              if (!comparison.passed) {
+                await writeFile(join(directory, `${name}-diff.png`), diff);
+              }
               engineReport.screenshots.push({ name, ...summary });
               assert.equal(comparison.passed, true, `${name}: exact representative screenshot`);
             }

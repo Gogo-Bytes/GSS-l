@@ -85,7 +85,9 @@ function syntaxErrorRange(error: CssSyntaxError, source: string): GssSourceRange
   const bom = /^[\uFEFF\uFFFE]/.test(source) ? 1 : 0;
   const css = source.slice(bom);
   const input = error.input;
-  if (!input || input.source !== css) return undefined;
+  if (!input || input.source !== css) {
+    return undefined;
+  }
   const lines = css.split('\n');
   const offset = (line: number | undefined, column: number | undefined): number | undefined => {
     if (
@@ -99,7 +101,9 @@ function syntaxErrorRange(error: CssSyntaxError, source: string): GssSourceRange
       return undefined;
     }
     const text = lines[line - 1];
-    if (text === undefined || column > text.length + 1) return undefined;
+    if (text === undefined || column > text.length + 1) {
+      return undefined;
+    }
     const position =
       bom + lines.slice(0, line - 1).reduce((size, part) => size + part.length + 1, 0) + column - 1;
     if (
@@ -111,7 +115,9 @@ function syntaxErrorRange(error: CssSyntaxError, source: string): GssSourceRange
     return position;
   };
   const start = offset(input.line, input.column);
-  if (start === undefined) return undefined;
+  if (start === undefined) {
+    return undefined;
+  }
   const end =
     input.endLine === undefined && input.endColumn === undefined
       ? start
@@ -121,14 +127,20 @@ function syntaxErrorRange(error: CssSyntaxError, source: string): GssSourceRange
 
 function validateInlineSourceMap(source: string): boolean {
   const annotation = new PreviousMap(source, { map: { prev: false } });
-  if (!annotation.inline) return false;
+  if (!annotation.inline) {
+    return false;
+  }
   try {
     const map = new PreviousMap(source, {});
-    if (!map.text) return false;
+    if (!map.text) {
+      return false;
+    }
     map.consumer();
     return true;
   } catch (error) {
-    if (!(error instanceof Error)) throw error;
+    if (!(error instanceof Error)) {
+      throw error;
+    }
     throw new CssSyntaxError('Invalid inline source map.');
   }
 }
@@ -144,7 +156,9 @@ function parseAuthoredStylesheet(id: string, source: string): postcss.Root {
     try {
       return originalPositionFor.apply(this, args);
     } catch (error) {
-      if (!(error instanceof Error)) throw error;
+      if (!(error instanceof Error)) {
+        throw error;
+      }
       throw new CssSyntaxError('Invalid inline source map.');
     }
   };
@@ -202,7 +216,9 @@ function normalizeScopes(root: postcss.Root) {
     const parent = scope.parent;
     if (parent?.type === 'rule') {
       scope.params = mapScopeSelectors(scope.params, (selector, isStart) => {
-        if (!isStart) return selector;
+        if (!isStart) {
+          return selector;
+        }
         const start = postcss.rule({ selector, source: scope.source! });
         return resolveNestedSelector(
           selectorParser().astSync(start),
@@ -211,9 +227,13 @@ function normalizeScopes(root: postcss.Root) {
       });
       // Split around each nested group, preserving the order and original sources.
       const rest = parent.nodes.slice(parent.index(scope) + 1);
-      if (rest.length) parent.cloneAfter({ nodes: [] }).append(rest);
+      if (rest.length) {
+        parent.cloneAfter({ nodes: [] }).append(rest);
+      }
       parent.after(scope.remove());
-      if (!parent.nodes.length) parent.remove();
+      if (!parent.nodes.length) {
+        parent.remove();
+      }
     }
     wrapScopeDeclarations(scope);
   }
@@ -291,7 +311,9 @@ function parseAndNormalizeStylesheet(
   };
 
   const selectorFailure = validateAuthoredSelectors(authored, id, source, spanOf);
-  if (selectorFailure) return selectorFailure;
+  if (selectorFailure) {
+    return selectorFailure;
+  }
 
   // Top-level stray declarations outside any rule or at-rule are CSS syntax errors.
   for (const topNode of authored.nodes) {
@@ -353,7 +375,9 @@ function parseAndNormalizeStylesheet(
     layer: string | null
   ): ParsedStylesheet | undefined => {
     for (const node of nodes) {
-      if (node.type === 'comment') continue;
+      if (node.type === 'comment') {
+        continue;
+      }
 
       if (node.type === 'decl') {
         const { start, end } = spanOf(node);
@@ -366,8 +390,11 @@ function parseAndNormalizeStylesheet(
         }
         if (node.name === 'font-face') {
           const fontFace = parseFontFaceResource(node, conditions, layer, spanOf);
-          if (fontFace) resources.push(fontFace);
-          else pushRawAtRule(node, conditions, layer);
+          if (fontFace) {
+            resources.push(fontFace);
+          } else {
+            pushRawAtRule(node, conditions, layer);
+          }
           continue;
         }
         if (node.name === 'keyframes' || asciiLowercase(node.name).endsWith('-keyframes')) {
@@ -375,83 +402,81 @@ function parseAndNormalizeStylesheet(
             node.name === 'keyframes'
               ? parseKeyframesRegistration(node, conditions, layer, spanOf)
               : undefined;
-          if (keyframes) resources.push(keyframes);
-          else pushRawAtRule(node, conditions, layer);
+          if (keyframes) {
+            resources.push(keyframes);
+          } else {
+            pushRawAtRule(node, conditions, layer);
+          }
           continue;
         }
         if (node.name === 'property') {
           const registration = parsePropertyRegistration(node, conditions, layer, spanOf);
-          if (registration) resources.push(registration);
-          else pushRawAtRule(node, conditions, layer);
+          if (registration) {
+            resources.push(registration);
+          } else {
+            pushRawAtRule(node, conditions, layer);
+          }
           continue;
         }
-        if (node.name === 'layer') {
-          // Support `@layer reset, base, utilities;` order declaration statements!
-          if (!node.nodes) {
-            const names = parseLayerNames(node.params);
-            if (node.parent?.type === 'root') pendingLayerNames.push(...names);
-            for (const item of names) {
-              const qualified = layer === null ? item : `${layer}.${item}`;
-              if (!declaredLayers.includes(qualified)) {
-                declaredLayers.push(qualified);
-              }
-            }
+        if (node.name === 'layer' && !node.nodes) {
+          const names = parseLayerNames(node.params);
+          if (node.parent?.type === 'root') {
+            pendingLayerNames.push(...names);
+          }
+          registerQualifiedLayers(declaredLayers, layer, names);
+          continue;
+        }
+        if (node.name === 'layer' && node.nodes) {
+          const names = parseLayerNames(node.params);
+          if (trimCssWhitespace(node.params) && names.length !== 1) {
+            pushRawAtRule(node, conditions, layer);
             continue;
           }
-          const names = parseLayerNames(node.params);
-          if (!trimCssWhitespace(node.params) || names.length === 1) {
-            // '#' cannot start an authored layer segment. The encoded logical
-            // module id contains no dots, so nested layers remain unambiguous.
-            const name = names[0] ?? `#${encodeReadableNamePart(moduleId)}-${anonymousLayer++}`;
-            const nextLayer = layer === null ? name : `${layer}.${name}`;
-            if (!declaredLayers.includes(nextLayer)) {
-              declaredLayers.push(nextLayer);
-            }
-            const failure = visitNodes(node.nodes, conditions, nextLayer);
-            if (failure) return failure;
-            continue;
+          // '#' cannot start an authored layer segment. The encoded logical
+          // module id contains no dots, so nested layers remain unambiguous.
+          const name = names[0] ?? `#${encodeReadableNamePart(moduleId)}-${anonymousLayer++}`;
+          const nextLayer = layer === null ? name : `${layer}.${name}`;
+          registerQualifiedLayers(declaredLayers, layer, [name]);
+          const failure = visitNodes(node.nodes, conditions, nextLayer);
+          if (failure) {
+            return failure;
+          }
+          continue;
+        }
+        if (node.name === 'scope' && node.nodes) {
+          const scopeError = validateScopeSelectors(node, externalClassSet, id, source, spanOf);
+          if (scopeError) {
+            return scopeError;
           }
         }
         if (isSupportedConditionKind(node.name) && node.nodes) {
-          if (node.name === 'scope') {
-            // Selector offsets are relative to each list, so report the
-            // enclosing at-rule just as we report a malformed style rule.
-            try {
-              mapScopeSelectors(node.params, (selector) => {
-                const input = postcss.rule({ selector, source: node.source! });
-                const parsed = selectorParser().astSync(input);
-                for (const branch of parsed.nodes) {
-                  collectExternalClassesAndCheckLocal(branch, externalClassSet);
-                }
-                return selector;
-              });
-            } catch (error) {
-              if (!(error instanceof CssSyntaxError) || !syntaxErrorRange(error, source))
-                throw error;
-              const { start, end } = spanOf(node);
-              return syntaxFailure(id, { start, end });
-            }
-          }
           const failure = visitNodes(
             node.nodes,
             [...conditions, { kind: node.name, query: node.params }],
             layer
           );
-          if (failure) return failure;
+          if (failure) {
+            return failure;
+          }
           continue;
         }
 
-        // Any other valid CSS at-rule (`@page`, `@counter-style`, `@font-palette-values`, etc.) passes through cleanly!
         pushRawAtRule(node, conditions, layer);
         continue;
       }
 
-      if (node.type !== 'rule') continue;
+      if (node.type !== 'rule') {
+        continue;
+      }
 
       const declarations: ParsedDeclaration[] = [];
       for (const child of node.nodes) {
-        if (child.type === 'comment') continue;
-        if (child.type !== 'decl') continue;
+        if (child.type === 'comment') {
+          continue;
+        }
+        if (child.type !== 'decl') {
+          continue;
+        }
         const declSpan = spanOf(child);
         const rawProp = declarationSource(child).name;
         if (!rawProp && /[()[\]{}!]/.test(child.prop)) {
@@ -516,7 +541,9 @@ function parseAndNormalizeStylesheet(
   };
 
   const earlyFailure = visitNodes(root.nodes, [], null);
-  if (earlyFailure) return earlyFailure;
+  if (earlyFailure) {
+    return earlyFailure;
+  }
 
   return {
     rules,
@@ -527,4 +554,43 @@ function parseAndNormalizeStylesheet(
     resources,
     diagnostics
   };
+}
+
+function validateScopeSelectors(
+  node: postcss.AtRule,
+  externalClassSet: Set<string>,
+  id: string,
+  source: string,
+  spanOf: (node: postcss.Node) => GssSourceRange
+): ParsedStylesheet | undefined {
+  // Selector offsets are relative to each list, so report the enclosing at-rule.
+  try {
+    mapScopeSelectors(node.params, (selector) => {
+      const input = postcss.rule({ selector, source: node.source! });
+      const parsed = selectorParser().astSync(input);
+      for (const branch of parsed.nodes) {
+        collectExternalClassesAndCheckLocal(branch, externalClassSet);
+      }
+      return selector;
+    });
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof CssSyntaxError) || !syntaxErrorRange(error, source)) {
+      throw error;
+    }
+    return syntaxFailure(id, spanOf(node));
+  }
+}
+
+function registerQualifiedLayers(
+  declaredLayers: string[],
+  parentLayer: string | null,
+  names: readonly string[]
+): void {
+  for (const item of names) {
+    const qualified = parentLayer === null ? item : `${parentLayer}.${item}`;
+    if (!declaredLayers.includes(qualified)) {
+      declaredLayers.push(qualified);
+    }
+  }
 }

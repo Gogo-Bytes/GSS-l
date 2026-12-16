@@ -54,10 +54,14 @@ export default function FixtureExplorer({
       })
     )
       .then((results) => {
-        if (!cancelled) setRows(results.flat());
+        if (!cancelled) {
+          setRows(results.flat());
+        }
       })
       .catch((reason: unknown) => {
-        if (!cancelled) setError(String(reason));
+        if (!cancelled) {
+          setError(String(reason));
+        }
       })
       .finally(() => {
         if (!cancelled) {
@@ -93,8 +97,9 @@ export default function FixtureExplorer({
           values.push(readings);
           container.replaceChildren();
         }
-        if (JSON.stringify(values[0]) !== JSON.stringify(values[1]))
+        if (JSON.stringify(values[0]) !== JSON.stringify(values[1])) {
           throw new Error(`${entry.name}: native/atomic mismatch`);
+        }
         comparisons += values[0]!.length;
       }
       setProgress(`全部通过 · ${fixtures.length} 个案例 / ${comparisons} 项对比`);

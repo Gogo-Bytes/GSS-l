@@ -46,7 +46,9 @@ it.each(['.a::before, .a::after', '.a::after, .a::before'])(
 
 function rulesFor(session: ReturnType<typeof compile>, path: string[]) {
   let node = { selfClassName: '', targets: session.getScopeSchema('/project/Fixed.gss')!.exports };
-  for (const part of path) node = node.targets[part]!;
+  for (const part of path) {
+    node = node.targets[part]!;
+  }
   const classes = node.selfClassName.split(' ');
   return session.finalize().manifest.rules.filter((rule) => classes.includes(rule.className));
 }
@@ -81,7 +83,7 @@ it('orders child blue above ordinary green and owned red without unrelated struc
 it('uses original declaration ordinals on every comma branch and retains shorthand winners', () => {
   for (const selectors of ['.a, .b', '.b, .a']) {
     const session = compile(`${selectors} { margin-left: 2px; margin: 1px; }`);
-    for (const path of [['a'], ['b']])
+    for (const path of [['a'], ['b']]) {
       expect(
         Object.fromEntries(rulesFor(session, path).map((rule) => [rule.property, rule.value]))
       ).toEqual({
@@ -90,8 +92,9 @@ it('uses original declaration ordinals on every comma branch and retains shortha
         'margin-bottom': '1px',
         'margin-left': '1px'
       });
+    }
     const reversed = compile(`${selectors} { margin: 1px; margin-left: 2px; }`);
-    for (const path of [['a'], ['b']])
+    for (const path of [['a'], ['b']]) {
       expect(
         Object.fromEntries(rulesFor(reversed, path).map((rule) => [rule.property, rule.value]))
       ).toEqual({
@@ -100,6 +103,7 @@ it('uses original declaration ordinals on every comma branch and retains shortha
         'margin-bottom': '1px',
         'margin-left': '2px'
       });
+    }
   }
   const nested = compile('.root .item { margin-left: 2px; } .item { margin: 1px; }');
   expect(rulesFor(nested, ['root', 'item']).map((rule) => rule.property)).toEqual([
@@ -370,12 +374,13 @@ it('retains padding shorthand when a cross-scope side is unsafe or a directional
   for (const source of [
     '.a { padding: 1px; } .b { padding-left: -2px; }',
     '.a { padding: 1px; } .b { padding-left: 2px; } .c { padding-inline-start: 3px; }'
-  ])
+  ]) {
     expect(
       compile(source)
         .finalize()
         .manifest.rules.some((rule) => rule.property === 'padding')
     ).toBe(true);
+  }
 });
 
 it('expands safe padding shorthand cleanly even when unknown properties are present in the module', () => {
@@ -616,14 +621,16 @@ it('converges new fixed-rank contexts after real replace/reorder/add/delete/inva
     };
   };
   const assertClean = () => {
-    for (const root of ['/project', '/relocated'])
+    for (const root of ['/project', '/relocated']) {
       for (const reverse of [false, true]) {
         const clean = createGssCompilerSession({ projectRoot: root });
         const entries = [...live];
-        for (const [id, source] of reverse ? entries.reverse() : entries)
+        for (const [id, source] of reverse ? entries.reverse() : entries) {
           expect(clean.replaceStylesheet({ id: `${root}/${id}`, source }).committed).toBe(true);
+        }
         expect(view(session, '/project')).toEqual(view(clean, root));
       }
+    }
   };
   for (const source of sources) {
     for (const id of ['A.gss', 'B.gss']) {
@@ -844,21 +851,23 @@ for (const family of ['scroll-margin', 'scroll-padding']) {
       `.a{${family}:1px;${family}-left:9px}.b{${family}-inline-start:3px}`,
       `.a{${family}:1px;${family}-left:9px;${family}-inline-start:3px}`,
       `.a:hover{${family}:1px;${family}-left:9px}`
-    ])
+    ]) {
       expect(
         compile(source)
           .finalize()
           .manifest.rules.some(({ property }) => property === family)
       ).toBe(true);
+    }
     for (const source of [
       `.a{${family}:1px}.root .b{${family}-left:9px}`,
       `.a{${family}:1px}.b{${family}-left:var(--space)}`
-    ])
+    ]) {
       expect(
         compile(source)
           .finalize()
           .manifest.rules.some(({ property }) => property === family)
       ).toBe(true);
+    }
   });
 
   it(`keeps ${family} compatibility and unknown-property atomic expansion intact`, () => {
@@ -897,7 +906,7 @@ it('allows negative scroll-margin but leaves negative scroll-padding on the exis
   ]);
 });
 
-for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-padding'])
+for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-padding']) {
   for (const axis of ['inline', 'block']) {
     const shorthand = `${family}-${axis}`;
     it.each(['1px', '1px 2px', '0 +0.0'])(
@@ -986,12 +995,13 @@ for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-pad
         `.a{${shorthand}:1px}.root .b{${shorthand}-start:9px}`,
         `.a{${shorthand}:1px}.b{${shorthand}-start:var(--space)}`,
         `.a{${shorthand}:1px;${shorthand}-start:9px}.b{${family === 'inset' ? 'left' : `${family}-left`}:3px}`
-      ])
+      ]) {
         expect(
           compile(source)
             .finalize()
             .manifest.rules.some(({ property }) => property === shorthand)
         ).toBe(true);
+      }
       const source = `.a{${shorthand}:1px;${shorthand}-start:9px}`;
       const compatibility = createGssCompilerSession({
         projectRoot: '/project',
@@ -1013,6 +1023,7 @@ for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-pad
       expect(atomic.finalize().css).toContain(`${shorthand}-start: 9px;`);
     });
   }
+}
 
 it('expands signed logical margins and insets while preserving padding negative-value boundaries', () => {
   for (const family of ['margin', 'inset', 'scroll-margin']) {
@@ -1058,7 +1069,7 @@ it('keeps inline and block expansions independent and supports end-side competit
 });
 
 it('keeps same-rule scroll logical/physical alias competition on the original shorthand path', () => {
-  for (const family of ['scroll-margin', 'scroll-padding'])
+  for (const family of ['scroll-margin', 'scroll-padding']) {
     for (const axis of ['inline', 'block']) {
       const shorthand = `${family}-${axis}`;
       const session = compile(`.a{${shorthand}:1px 2px;${shorthand}-start:9px;${family}-left:3px}`);
@@ -1066,9 +1077,10 @@ it('keeps same-rule scroll logical/physical alias competition on the original sh
         true
       );
     }
+  }
 });
 
-for (const family of ['margin', 'padding', 'inset', 'scroll-padding'])
+for (const family of ['margin', 'padding', 'inset', 'scroll-padding']) {
   for (const axis of ['', 'inline', 'block']) {
     const shorthand = axis ? `${family}-${axis}` : family;
     const side = axis ? `${shorthand}-start` : family === 'inset' ? 'left' : `${family}-left`;
@@ -1122,6 +1134,7 @@ for (const family of ['margin', 'padding', 'inset', 'scroll-padding'])
       }
     );
   }
+}
 
 it('keeps unsupported percentage forms and padding negative filtering unchanged', () => {
   for (const property of ['scroll-margin', 'scroll-margin-inline', 'scroll-margin-block']) {
@@ -1132,7 +1145,7 @@ it('keeps unsupported percentage forms and padding negative filtering unchanged'
         .manifest.rules.some((rule) => rule.property === property)
     ).toBe(true);
   }
-  for (const family of ['padding', 'scroll-padding'])
+  for (const family of ['padding', 'scroll-padding']) {
     for (const axis of ['', '-inline', '-block']) {
       const property = `${family}${axis}`;
       const side = axis ? `${property}-start` : `${family}-left`;
@@ -1144,6 +1157,7 @@ it('keeps unsupported percentage forms and padding negative filtering unchanged'
         ).toBe(true);
       }
     }
+  }
 });
 
 it('expands signed margin and inset percentages while retaining existing guarded paths', () => {
@@ -1190,7 +1204,7 @@ it('expands signed margin and inset percentages while retaining existing guarded
   ).toBe(true);
 });
 
-for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-padding'])
+for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-padding']) {
   for (const axis of ['', 'inline', 'block']) {
     const shorthand = axis ? `${family}-${axis}` : family;
     const side = axis ? `${shorthand}-start` : family === 'inset' ? 'left' : `${family}-left`;
@@ -1232,6 +1246,7 @@ for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-pad
       });
     });
   }
+}
 
 it('keeps unsupported and negative font lengths on existing paths', () => {
   for (const family of ['padding', 'scroll-padding']) {

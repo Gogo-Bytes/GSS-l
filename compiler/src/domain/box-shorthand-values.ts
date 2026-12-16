@@ -16,7 +16,9 @@ export function boxValueSyntax(shorthand: string) {
     shorthand
   );
   const borderWidth = shorthand === 'border-width';
-  if (!match && !borderWidth) return undefined;
+  if (!match && !borderWidth) {
+    return undefined;
+  }
   const family = match?.[1];
   const nonnegative = borderWidth || family === 'padding' || family === 'scroll-padding';
   const properties: readonly string[] = match?.[2]
@@ -29,8 +31,9 @@ export function boxValueSyntax(shorthand: string) {
   if (
     writes?.length !== properties.length ||
     !properties.every((property) => writes.includes(property))
-  )
+  ) {
     return undefined;
+  }
   const acceptsComponent = (value: string) =>
     (!nonnegative || !value.startsWith('-')) &&
     (isPixelLengthOrZero(value) ||
@@ -44,8 +47,9 @@ export function boxValueSyntax(shorthand: string) {
         !components.length ||
         components.length > properties.length ||
         !components.every(acceptsComponent)
-      )
+      ) {
         return undefined;
+      }
       const [first, second = first, third = first, fourth = second] = components;
       const values = [first, second, third, fourth];
       return properties.map((property, index) => ({ property, value: values[index]! }));
@@ -64,7 +68,9 @@ const nonCssWhitespace = /[^\S \t\n\f\r]/u;
 /** In a flat box value, a unit or keyword containing NBSP (or a stray vertical tab) is not a component.
  * Never use whitespace inside a comment or a substitution function to prove a declaration invalid. */
 export function hasInvalidBoxWhitespace(property: string, value: string): boolean {
-  if (!nonCssWhitespace.test(value) || !boxProperties.has(property)) return false;
+  if (!nonCssWhitespace.test(value) || !boxProperties.has(property)) {
+    return false;
+  }
   let invalid = false;
   for (const { type, start, end } of cssTokens(value)) {
     if (
@@ -72,10 +78,12 @@ export function hasInvalidBoxWhitespace(property: string, value: string): boolea
       type === cssToken.Comment ||
       type === cssToken.Number ||
       type === cssToken.Percentage
-    )
+    ) {
       continue;
-    if (type !== cssToken.Dimension && type !== cssToken.Ident && type !== cssToken.Delim)
+    }
+    if (type !== cssToken.Dimension && type !== cssToken.Ident && type !== cssToken.Delim) {
       return false;
+    }
     invalid ||= nonCssWhitespace.test(value.slice(start, end));
   }
   return invalid;

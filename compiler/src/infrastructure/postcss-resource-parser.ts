@@ -26,10 +26,16 @@ function resourceDeclarations(
 ): ParsedDeclaration[] | undefined {
   const declarations: ParsedDeclaration[] = [];
   for (const child of nodes) {
-    if (child.type === 'comment') continue;
-    if (child.type !== 'decl') return undefined;
+    if (child.type === 'comment') {
+      continue;
+    }
+    if (child.type !== 'decl') {
+      return undefined;
+    }
     const declaration = { source: spanOf(child), ...readDeclaration(child, context) };
-    if (declaration.important) return undefined;
+    if (declaration.important) {
+      return undefined;
+    }
     declarations.push(declaration);
   }
   return declarations;
@@ -45,9 +51,13 @@ export function parseFontFaceResource(
     return undefined;
   }
   const declarations = resourceDeclarations(node.nodes, spanOf, 'descriptor');
-  if (!declarations) return undefined;
+  if (!declarations) {
+    return undefined;
+  }
   const descriptors = new Set(declarations.map(({ property }) => property));
-  if (!descriptors.has('font-family') || !descriptors.has('src')) return undefined;
+  if (!descriptors.has('font-family') || !descriptors.has('src')) {
+    return undefined;
+  }
   return { kind: 'font-face', declarations, source: spanOf(node) };
 }
 
@@ -72,12 +82,20 @@ export function parseKeyframesRegistration(
 
   const frames: ParsedKeyframesRegistration['frames'][number][] = [];
   for (const child of node.nodes) {
-    if (child.type === 'comment') continue;
-    if (child.type !== 'rule') return undefined;
+    if (child.type === 'comment') {
+      continue;
+    }
+    if (child.type !== 'rule') {
+      return undefined;
+    }
     const selector = asciiLowercase(trimCssWhitespace(child.selector));
-    if (!isKeyframeSelector(selector)) return undefined;
+    if (!isKeyframeSelector(selector)) {
+      return undefined;
+    }
     const declarations = resourceDeclarations(child.nodes, spanOf, 'style');
-    if (!declarations) return undefined;
+    if (!declarations) {
+      return undefined;
+    }
     frames.push({ selector, declarations, source: spanOf(child) });
   }
   return { kind: 'keyframes', name, conditions, layer, frames, source: spanOf(node) };
@@ -86,7 +104,9 @@ export function parseKeyframesRegistration(
 function isKeyframeSelector(selector: string): boolean {
   return selector.split(',').every((part) => {
     const value = trimCssWhitespace(part);
-    if (value === 'from' || value === 'to') return true;
+    if (value === 'from' || value === 'to') {
+      return true;
+    }
     const tokens = cssTokens(value);
     const percentage = Number(value.slice(0, -1));
     return (
@@ -117,7 +137,9 @@ export function parsePropertyRegistration(
   }
 
   const declarations = resourceDeclarations(node.nodes, spanOf, 'descriptor');
-  if (!declarations) return undefined;
+  if (!declarations) {
+    return undefined;
+  }
   const descriptorNames = declarations.map(({ property }) => property);
   if (
     new Set(descriptorNames).size !== descriptorNames.length ||
@@ -135,17 +157,23 @@ export function parseLayerNames(value: string): string[] {
   let name = '';
   let spaced = false;
   for (const token of cssTokens(value)) {
-    if (token.type === cssToken.Comment) continue;
+    if (token.type === cssToken.Comment) {
+      continue;
+    }
     if (token.type === cssToken.WhiteSpace) {
       // Whitespace around a list comma is allowed, but "a . b" is not a.b.
-      if (name.endsWith('.')) return [];
+      if (name.endsWith('.')) {
+        return [];
+      }
       spaced = true;
       continue;
     }
     const part = value.slice(token.start, token.end);
     if (!name || name.endsWith('.')) {
       const ident = wholeIdentifier(part);
-      if (!ident) return [];
+      if (!ident) {
+        return [];
+      }
       name += serializeIdentifier(ident.value)
         .replaceAll('\\.', '\\2e ')
         .replaceAll('\\#', '\\23 ');
@@ -154,9 +182,13 @@ export function parseLayerNames(value: string): string[] {
     } else if (token.type === cssToken.Comma) {
       names.push(name);
       name = '';
-    } else return [];
+    } else {
+      return [];
+    }
     spaced = false;
   }
-  if (!name || name.endsWith('.')) return [];
+  if (!name || name.endsWith('.')) {
+    return [];
+  }
   return [...names, name];
 }

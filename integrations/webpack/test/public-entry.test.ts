@@ -14,14 +14,19 @@ import { gss, gssCssMinimizers } from '../dist/index.js';
 const require = createRequire(import.meta.url);
 async function build(config: Configuration): Promise<Stats> {
   const compiler = webpack(config);
-  if (!compiler) throw new Error('Missing compiler');
+  if (!compiler) {
+    throw new Error('Missing compiler');
+  }
   try {
     return await new Promise((resolve, reject) =>
       compiler.run((error, stats) => {
-        if (error) reject(error);
-        else if (!stats || stats.hasErrors())
+        if (error) {
+          reject(error);
+        } else if (!stats || stats.hasErrors()) {
           reject(new Error(stats?.toString({ all: false, errors: true })));
-        else resolve(stats);
+        } else {
+          resolve(stats);
+        }
       })
     );
   } finally {
@@ -36,7 +41,9 @@ it.each([false, true])(
   async (linked) => {
     const root = await realpath(await mkdtemp(path.join(tmpdir(), 'gss-webpack-public-')));
     const alias = `${root}-alias`;
-    if (linked) await symlink(root, alias, 'dir');
+    if (linked) {
+      await symlink(root, alias, 'dir');
+    }
     const options = {
       parallel: false,
       minimizerOptions: {

@@ -48,13 +48,27 @@ export function relationshipChanges(before, after) {
 }
 
 export function reviewReason(relation, row, onReviewList) {
-  if (!relation) return 'no-explicit-relationship';
-  if (!row) return 'outside-catalog';
-  if (!row.observed.length) return 'not-observed';
+  if (!relation) {
+    return 'no-explicit-relationship';
+  }
+  if (!row) {
+    return 'outside-catalog';
+  }
+  if (!row.observed.length) {
+    return 'not-observed';
+  }
   const names = [...relation.writes].sort();
-  if (!isDeepStrictEqual(row.observed, names)) return 'cssom-difference';
-  if (row.registeredWrites === null) return 'unregistered';
-  if (!isDeepStrictEqual([...row.registeredWrites].sort(), names)) return 'registry-difference';
-  if (!isDeepStrictEqual(row.registeredWrites, relation.writes)) return 'registry-order';
+  if (!isDeepStrictEqual(row.observed, names)) {
+    return 'cssom-difference';
+  }
+  if (row.registeredWrites === null) {
+    return 'unregistered';
+  }
+  if (!isDeepStrictEqual([...row.registeredWrites].sort(), names)) {
+    return 'registry-difference';
+  }
+  if (!isDeepStrictEqual(row.registeredWrites, relation.writes)) {
+    return 'registry-order';
+  }
   return onReviewList ? 'reviewed-writes-match' : 'not-on-review-list';
 }

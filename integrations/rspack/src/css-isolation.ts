@@ -49,12 +49,17 @@ export function isolateCssLoaders(
   aggregateId: string
 ): void {
   const adapt = (item: RuleSetUseItem): RuleSetUseItem => {
-    if (!item) return item;
+    if (!item) {
+      return item;
+    }
     const loader = typeof item === 'string' ? item : item.loader;
-    if (loader !== 'builtin:lightningcss-loader') return item;
+    if (loader !== 'builtin:lightningcss-loader') {
+      return item;
+    }
     const options = typeof item === 'string' ? {} : (item.options ?? {});
-    if (typeof options !== 'object')
+    if (typeof options !== 'object') {
       throw new Error('GSS CSS isolation requires object Lightning CSS loader options.');
+    }
     return {
       ...(typeof item === 'string' ? { loader } : item),
       ...(typeof item !== 'string' && item.ident ? { ident: `${item.ident}:gss-logical` } : {}),
@@ -62,7 +67,9 @@ export function isolateCssLoaders(
     };
   };
   for (const rule of rules) {
-    if (!rule || typeof rule !== 'object') continue;
+    if (!rule || typeof rule !== 'object') {
+      continue;
+    }
     if (rule.loader) {
       Object.assign(rule, {
         use: { loader: rule.loader, ...(rule.options ? { options: rule.options } : {}) }
@@ -70,8 +77,12 @@ export function isolateCssLoaders(
       Reflect.deleteProperty(rule, 'loader');
       Reflect.deleteProperty(rule, 'options');
     }
-    if (rule.rules) isolateCssLoaders(rule.rules, aggregateId);
-    if (rule.oneOf) isolateCssLoaders(rule.oneOf, aggregateId);
+    if (rule.rules) {
+      isolateCssLoaders(rule.rules, aggregateId);
+    }
+    if (rule.oneOf) {
+      isolateCssLoaders(rule.oneOf, aggregateId);
+    }
     if (rule.use) {
       const original = rule.use;
       const scope = (use: RuleSetUseItem | RuleSetUseItem[]) =>
@@ -93,8 +104,9 @@ export function isolateCssLoaders(
 export function installCssIsolation(compiler: Compiler, aggregateId: string): void {
   isolateCssLoaders(compiler.options.module.rules, aggregateId);
   const previous = compiler.options.optimization.splitChunks;
-  if (previous && previous.cacheGroups?.[GSS_CSS_CHUNK])
+  if (previous && previous.cacheGroups?.[GSS_CSS_CHUNK]) {
     throw new Error('GSS CSS chunk name is already configured.');
+  }
   compiler.options.optimization.splitChunks = {
     ...(previous || {}),
     cacheGroups: {
@@ -114,7 +126,9 @@ export function installCssIsolation(compiler: Compiler, aggregateId: string): vo
   compiler.hooks.thisCompilation.tap('GssCssIsolation', (compilation) => {
     compilation.hooks.afterProcessAssets.tap('GssCssIsolation', () => {
       for (const chunk of compilation.chunks) {
-        if (chunk.name !== GSS_CSS_CHUNK) continue;
+        if (chunk.name !== GSS_CSS_CHUNK) {
+          continue;
+        }
         for (const file of chunk.files) {
           if (file.endsWith('.css') && !gssCssAsset.test(file)) {
             compilation.errors.push(

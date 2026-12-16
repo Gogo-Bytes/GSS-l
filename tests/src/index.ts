@@ -38,12 +38,13 @@ export function compileGssReference(
   ports: ReferenceCompilerPorts = {}
 ): ReferenceCompileResult {
   const ordering = referenceOrdering(input.config);
-  if (!ordering)
+  if (!ordering) {
     return failure(
       '<config>',
       'unsupported-reference-config',
       'Reference ordering requires one bounded condition kind and unique simple named layers.'
     );
+  }
   const scopeSchemas: Record<string, ScopeSchema> = Object.create(null);
   const css: { rank: number; css: string }[] = [];
   const prepared: postcss.Root[] = [];
@@ -86,15 +87,20 @@ export function compileGssReference(
       inCondition = false
     ): boolean => {
       for (const node of container.nodes ?? []) {
-        if (node.type === 'comment') continue;
+        if (node.type === 'comment') {
+          continue;
+        }
         if (node.type === 'rule') {
           rules.push(node);
           continue;
         }
-        if (node.type !== 'atrule' || !node.nodes) return false;
+        if (node.type !== 'atrule' || !node.nodes) {
+          return false;
+        }
         if (node.name === 'keyframes') {
-          if (inLayer || inCondition || keyframes.has(node.params) || !referenceKeyframes(node))
+          if (inLayer || inCondition || keyframes.has(node.params) || !referenceKeyframes(node)) {
             return false;
+          }
           keyframes.add(node.params);
         } else if (node.name === 'layer') {
           if (
@@ -102,26 +108,29 @@ export function compileGssReference(
             inCondition ||
             !ordering.layers.includes(node.params) ||
             !validate(node, true, false)
-          )
+          ) {
             return false;
+          }
         } else {
           if (
             inCondition ||
             node.name !== ordering.kind ||
             !ordering.queries.includes(node.params) ||
             !validate(node, inLayer, true)
-          )
+          ) {
             return false;
+          }
         }
       }
       return true;
     };
-    if (!validate(root))
+    if (!validate(root)) {
       return failure(
         module.id,
         'unsupported-reference-syntax',
         'Reference wrappers require registered flat conditions, optionally inside one configured named layer.'
       );
+    }
     for (const node of rules) {
       const selector = parseReferenceSelector(node.raws.selector?.raw ?? node.selector);
       if (!selector) {
@@ -134,7 +143,9 @@ export function compileGssReference(
       selectors.set(node, selector);
       const seen = new Set<string>();
       for (const child of node.nodes) {
-        if (child.type === 'comment') continue;
+        if (child.type === 'comment') {
+          continue;
+        }
         if (
           child.type !== 'decl' ||
           !properties.has(child.prop) ||
@@ -161,13 +172,16 @@ export function compileGssReference(
           const image = child.raws.between?.includes('/*')
             ? undefined
             : referenceImageUrl(child.raws.value?.raw ?? child.value);
-          if (!image)
+          if (!image) {
             return failure(
               module.id,
               'unsupported-reference-syntax',
               'Reference background-image requires none or one bounded URL.'
             );
-          if (image.url !== undefined) images.set(child, image.url);
+          }
+          if (image.url !== undefined) {
+            images.set(child, image.url);
+          }
         } else if (
           child.prop === 'content'
             ? !referenceContentValue(child.value)
@@ -209,7 +223,9 @@ export function compileGssReference(
     }
     for (const [declaration, url] of images) {
       const identity = bindings.get(url);
-      if (identity !== undefined) bound.push({ id: module.id, declaration, identity });
+      if (identity !== undefined) {
+        bound.push({ id: module.id, declaration, identity });
+      }
     }
     const exports: Record<string, ScopeNodeSchema> = Object.create(null);
     for (const rule of rules) {
@@ -221,27 +237,34 @@ export function compileGssReference(
             continue;
           }
           if (node.type === 'class') {
-            if (global) continue;
+            if (global) {
+              continue;
+            }
             const name = node.value;
             const className = `gss_ref_${encode(logicalId)}__${encode(name)}`;
             exports[name] ??= { selfClassName: className, targets: Object.create(null) };
             node.value = className;
             continue;
           }
-          if (node.type !== 'pseudo' || !node.nodes) continue;
+          if (node.type !== 'pseudo' || !node.nodes) {
+            continue;
+          }
           if (node.value === ':global' && node.nodes.length === 1) {
             const children = node.nodes[0]!.nodes;
             node.replaceWith(...children);
             continue;
           }
-          for (const child of node.nodes)
+          for (const child of node.nodes) {
             mapNestedClasses(child.nodes, global || node.value === ':global');
+          }
         }
       };
       for (const authored of selector.nodes) {
         let branchTargets = exports;
         for (const node of authored.nodes) {
-          if (node.type === 'pseudo' && node.nodes) mapNestedClasses(node.nodes);
+          if (node.type === 'pseudo' && node.nodes) {
+            mapNestedClasses(node.nodes);
+          }
         }
         for (const node of authored.nodes) {
           if (node.type === 'class') {
@@ -269,7 +292,9 @@ export function compileGssReference(
       let value = resolved.get(identity);
       if (value === undefined) {
         const url = ports.resolveAssetUrl?.(identity);
-        if (typeof url !== 'string' || !url) throw new Error('Missing output URL');
+        if (typeof url !== 'string' || !url) {
+          throw new Error('Missing output URL');
+        }
         value = renderReferenceUrl(url);
         resolved.set(identity, value);
       }
@@ -284,8 +309,9 @@ export function compileGssReference(
     }
   }
   for (const root of prepared) {
-    for (const [rank, group] of partitionByCondition(root, ordering.queries))
+    for (const [rank, group] of partitionByCondition(root, ordering.queries)) {
       css.push({ rank, css: group.toString() });
+    }
   }
   // Stable sort moves whole authored groups, never declarations or specificity. Native CSS
   // resolves importance/layers/selectors; only registered condition appearance is synthesized.
@@ -304,19 +330,24 @@ function referenceOrdering(config: GssCompilerConfig) {
   if (
     layers.some((name) => !simpleName.test(name) || reservedNames.has(name.toLowerCase())) ||
     new Set(layers).size !== layers.length
-  )
+  ) {
     return undefined;
+  }
   const entries = Object.entries(config.conditions ?? {});
-  if (entries.some(([kind]) => !['media', 'supports', 'container'].includes(kind)))
+  if (entries.some(([kind]) => !['media', 'supports', 'container'].includes(kind))) {
     return undefined;
+  }
   const active = entries.filter(([, queries]) => queries.length);
-  if (active.length > 1) return undefined;
+  if (active.length > 1) {
+    return undefined;
+  }
   const [kind, queries] = active[0] ?? ['', []];
   if (
     new Set(queries).size !== queries.length ||
     queries.some((query) => !boundedQuery(kind, query))
-  )
+  ) {
     return undefined;
+  }
   return { layers, kind, queries };
 }
 const reservedNames = new Set([
@@ -331,9 +362,13 @@ const reservedNames = new Set([
 const containerOperators = new Set(['not', 'and', 'or']);
 const simpleName = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 function boundedQuery(kind: string, query: string): boolean {
-  if (kind === 'supports') return /^\(display: (?:block|grid|gss-unsupported)\)$/.test(query);
+  if (kind === 'supports') {
+    return /^\(display: (?:block|grid|gss-unsupported)\)$/.test(query);
+  }
   const width = /^\((?:min|max)-width: (?:0|[1-9][0-9]*)px\)$/;
-  if (kind === 'media') return width.test(query);
+  if (kind === 'media') {
+    return width.test(query);
+  }
   if (kind === 'container') {
     const name = query.split(' ')[0]!.toLowerCase();
     return (
@@ -362,10 +397,16 @@ function partitionByCondition<T extends postcss.Root | postcss.AtRule>(
   };
   for (const node of container.nodes ?? []) {
     if (node.type === 'atrule' && node.name === 'layer') {
-      for (const [rank, layer] of partitionByCondition(node, queries)) append(rank, layer);
-    } else append(node.type === 'atrule' ? queries.indexOf(node.params) + 1 : 0, node);
+      for (const [rank, layer] of partitionByCondition(node, queries)) {
+        append(rank, layer);
+      }
+    } else {
+      append(node.type === 'atrule' ? queries.indexOf(node.params) + 1 : 0, node);
+    }
   }
-  if (!groups.size) groups.set(0, container.clone() as T);
+  if (!groups.size) {
+    groups.set(0, container.clone() as T);
+  }
   return groups;
 }
 
@@ -381,15 +422,21 @@ function parseReferenceSelector(source: string): selectorParser.Root | undefined
   } catch {
     return undefined;
   }
-  if (root.nodes.length !== 1) return undefined;
+  if (root.nodes.length !== 1) {
+    return undefined;
+  }
   let expectClass = true;
   let position = 0;
   let statePosition: number | undefined;
   let hasAttribute = false;
   let hasPseudoElement = false;
   for (const node of root.nodes[0]!.nodes) {
-    if (node.type === 'comment') continue;
-    if (hasPseudoElement) return undefined;
+    if (node.type === 'comment') {
+      continue;
+    }
+    if (hasPseudoElement) {
+      return undefined;
+    }
     if (
       expectClass &&
       node.type === 'class' &&
@@ -410,8 +457,9 @@ function parseReferenceSelector(source: string): selectorParser.Root | undefined
       /^::(before|after)$/.test(node.value) &&
       node.nodes.length === 0
     ) {
-      if (hasAttribute || (statePosition !== undefined && statePosition !== position))
+      if (hasAttribute || (statePosition !== undefined && statePosition !== position)) {
         return undefined;
+      }
       hasPseudoElement = true;
     } else if (
       !expectClass &&
@@ -419,8 +467,9 @@ function parseReferenceSelector(source: string): selectorParser.Root | undefined
       /^:(checked|disabled)$/.test(node.value) &&
       node.nodes.length === 0
     ) {
-      if (hasAttribute || (statePosition !== undefined && statePosition !== position))
+      if (hasAttribute || (statePosition !== undefined && statePosition !== position)) {
         return undefined;
+      }
       statePosition = position;
     } else if (
       !expectClass &&
@@ -428,8 +477,9 @@ function parseReferenceSelector(source: string): selectorParser.Root | undefined
       /^:(?:nth-child|nth-last-child|nth-of-type|nth-last-of-type)$/.test(node.value) &&
       node.nodes.length > 0
     ) {
-      if (hasAttribute || (statePosition !== undefined && statePosition !== position))
+      if (hasAttribute || (statePosition !== undefined && statePosition !== position)) {
         return undefined;
+      }
       statePosition = position;
     } else if (
       !expectClass &&
@@ -445,15 +495,18 @@ function parseReferenceSelector(source: string): selectorParser.Root | undefined
         )
       )
     ) {
-      if (hasAttribute || (statePosition !== undefined && statePosition !== position))
+      if (hasAttribute || (statePosition !== undefined && statePosition !== position)) {
         return undefined;
+      }
       statePosition = position;
     } else if (
       !expectClass &&
       node.type === 'attribute' &&
       attributeEquality.test(node.toString().replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, ''))
     ) {
-      if (hasAttribute || statePosition !== undefined) return undefined;
+      if (hasAttribute || statePosition !== undefined) {
+        return undefined;
+      }
       hasAttribute = true;
     } else {
       return undefined;

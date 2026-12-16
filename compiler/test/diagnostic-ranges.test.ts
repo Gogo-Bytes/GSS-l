@@ -140,7 +140,9 @@ it.each([
 ] as const)('omits unreliable CSS syntax ranges: %s', (_label, coordinates) => {
   const source = '.card { content: "😀"; }';
   const error = new CssSyntaxError('controlled', 1, 1, source);
-  if (coordinates) Object.assign(error, { input: { source, ...coordinates } });
+  if (coordinates) {
+    Object.assign(error, { input: { source, ...coordinates } });
+  }
   const parser = vi.spyOn(postcss, 'parse').mockImplementation(() => {
     throw error;
   });
@@ -182,7 +184,9 @@ it('does not attribute resource/registry or cross-candidate errors to an unrelat
     const result = compiler.replaceStylesheet({ id, source });
     expect(result.committed).toBe(false);
     expect(result.diagnostics.length).toBeGreaterThan(0);
-    for (const diagnostic of result.diagnostics) expect(diagnostic).not.toHaveProperty('range');
+    for (const diagnostic of result.diagnostics) {
+      expect(diagnostic).not.toHaveProperty('range');
+    }
     expect(compiler.finalize()).toEqual(previous);
   }
 });

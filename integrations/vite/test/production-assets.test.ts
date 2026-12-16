@@ -49,13 +49,17 @@ async function bundle(root: string, config: InlineConfig = {}): Promise<Rollup.R
     ...config,
     build: { write: false, minify: false, ...config.build }
   });
-  if (Array.isArray(result) || !('output' in result)) throw new Error('Expected one bundle.');
+  if (Array.isArray(result) || !('output' in result)) {
+    throw new Error('Expected one bundle.');
+  }
   return result;
 }
 
 function asset(output: Rollup.RollupOutput, name: string): string {
   const entry = output.output.find((item) => item.fileName === name);
-  if (entry?.type !== 'asset') throw new Error(`Missing asset ${name}.`);
+  if (entry?.type !== 'asset') {
+    throw new Error(`Missing asset ${name}.`);
+  }
   return typeof entry.source === 'string' ? entry.source : new TextDecoder().decode(entry.source);
 }
 
@@ -73,7 +77,9 @@ it('emits distinct local resources for same-spelling URLs in different source di
   const manifest = JSON.parse(asset(output, 'gss-manifest.json'));
   expect(manifest.compiler.rules).toHaveLength(2);
   const css = asset(output, manifest.cssAsset);
-  for (const image of images) expect(css).toContain(`url("/${image.fileName}")`);
+  for (const image of images) {
+    expect(css).toContain(`url("/${image.fileName}")`);
+  }
   expect(css).not.toContain('data:');
 });
 
@@ -231,7 +237,9 @@ it('emits lazy font resources but excludes assets belonging only to speculative 
         name: 'speculative-loader',
         async buildStart() {
           const resolved = await this.resolve('./Ghost.gss', `${root}/main.ts`);
-          if (!resolved) throw new Error('Expected dependency.');
+          if (!resolved) {
+            throw new Error('Expected dependency.');
+          }
           await this.load({ id: resolved.id });
         }
       }
@@ -277,10 +285,13 @@ it('fails instead of choosing between inconsistent snapshots of one physical ass
           async buildStart() {
             for (const name of ['a.gss', 'b.gss']) {
               const resolved = await this.resolve(`./${name}`, `${root}/main.ts`);
-              if (!resolved) throw new Error('Expected dependency.');
+              if (!resolved) {
+                throw new Error('Expected dependency.');
+              }
               await this.load({ id: resolved.id });
-              if (name === 'a.gss')
+              if (name === 'a.gss') {
                 await writeFile(join(root, 'icon.svg'), 'changed-between-modules');
+              }
             }
           }
         }
@@ -300,8 +311,11 @@ it('deduplicates canonical file aliases without putting asset bytes into JavaScr
   expect(manifest.compiler.rules).toHaveLength(1);
   expect(manifest.compiler.rules[0].sources).toEqual(['Card.gss', 'Other.gss']);
   expect(output.output.filter((entry) => entry.fileName.endsWith('.svg'))).toHaveLength(1);
-  for (const entry of output.output)
-    if (entry.type === 'chunk') expect(entry.code).not.toContain('<svg');
+  for (const entry of output.output) {
+    if (entry.type === 'chunk') {
+      expect(entry.code).not.toContain('<svg');
+    }
+  }
 });
 
 it('keeps root-external asset names and outputs stable across workspace relocation', async () => {
@@ -366,8 +380,11 @@ function nextBuild(watcher: Rollup.RollupWatcher): Promise<void> {
     function receive(event: Rollup.RollupWatcherEvent) {
       if (event.code === 'BUNDLE_END' || event.code === 'ERROR') {
         watcher.off('event', receive);
-        if (event.code === 'ERROR') reject(event.error);
-        else resolve();
+        if (event.code === 'ERROR') {
+          reject(event.error);
+        } else {
+          resolve();
+        }
       }
     }
     watcher.on('event', receive);
@@ -392,7 +409,9 @@ it('converges shared registration owners across watched replacement and clean bu
     logLevel: 'silent',
     build: { minify: false, watch: watchOptions }
   });
-  if (!('on' in watcher)) throw new Error('Expected watcher.');
+  if (!('on' in watcher)) {
+    throw new Error('Expected watcher.');
+  }
   watchers.push(watcher);
 
   async function check(expectedOwners: string[]) {
@@ -475,7 +494,9 @@ it('converges shared font and authored keyframe references through watch resourc
     logLevel: 'silent',
     build: { minify: false, assetsInlineLimit: 0, watch: watchOptions }
   });
-  if (!('on' in watcher)) throw new Error('Expected watcher.');
+  if (!('on' in watcher)) {
+    throw new Error('Expected watcher.');
+  }
   watchers.push(watcher);
 
   async function check(fontOwners: string[], keyframeOwners: string[]) {
@@ -505,7 +526,9 @@ it('converges shared font and authored keyframe references through watch resourc
         'fixture-font-bytes'
       );
       expect(asset(clean, `assets/${fontAsset}`)).toBe('fixture-font-bytes');
-    } else expect(css).not.toContain('demo.woff2');
+    } else {
+      expect(css).not.toContain('demo.woff2');
+    }
     expect(css.match(/@font-face\s*\{/g)?.length ?? 0).toBe(fontOwners.length ? 1 : 0);
     expect(css.match(/@keyframes\s+/g)?.length ?? 0).toBe(keyframeOwners.length);
     expect(
@@ -526,7 +549,9 @@ it('converges shared font and authored keyframe references through watch resourc
     expect(animations).toMatchObject(
       keyframeOwners.length ? [{ value: 'pulse', sources: keyframeOwners }] : []
     );
-    if (keyframeOwners.length) expect(css).toContain('animation-name: pulse;');
+    if (keyframeOwners.length) {
+      expect(css).toContain('animation-name: pulse;');
+    }
     return { css, manifest };
   }
 
@@ -582,7 +607,9 @@ it.each(['background-image', 'future-paint'])(
         rollupOptions: { output: { entryFileNames: 'entry.js' } }
       }
     });
-    if (!('on' in watcher)) throw new Error('Expected watcher.');
+    if (!('on' in watcher)) {
+      throw new Error('Expected watcher.');
+    }
     watchers.push(watcher);
     await nextBuild(watcher);
     const first = JSON.parse(await readFile(join(root, 'dist/gss-manifest.json'), 'utf8'));

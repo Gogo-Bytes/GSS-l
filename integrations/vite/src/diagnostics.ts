@@ -9,7 +9,9 @@ function location(
   snapshot: SourceSnapshot
 ): Pick<Rollup.RollupLog, 'loc' | 'frame'> {
   const range = diagnostic.range;
-  if (diagnostic.id !== snapshot.id || !range) return {};
+  if (diagnostic.id !== snapshot.id || !range) {
+    return {};
+  }
   const { source } = snapshot;
   const { start, end } = range;
   const boundary = (offset: number) =>
@@ -21,15 +23,21 @@ function location(
       /[\uD800-\uDBFF]/.test(source[offset - 1]!) &&
       /[\uDC00-\uDFFF]/.test(source[offset] ?? '')
     );
-  if (!boundary(start) || !boundary(end) || end < start) return {};
+  if (!boundary(start) || !boundary(end) || end < start) {
+    return {};
+  }
   const lines = source.split('\n');
   const starts: number[] = [];
   let offset = 0;
   let first = 0;
   let last = 0;
   for (const line of lines) {
-    if (offset <= start) first = starts.length;
-    if (offset <= (end > start ? end - 1 : end)) last = starts.length;
+    if (offset <= start) {
+      first = starts.length;
+    }
+    if (offset <= (end > start ? end - 1 : end)) {
+      last = starts.length;
+    }
     starts.push(offset);
     offset += line.length + 1;
   }
@@ -78,7 +86,9 @@ export function reportDiagnostics(
   for (const diagnostic of diagnostics) {
     let presentation: Pick<Rollup.RollupLog, 'loc' | 'frame'> = {};
     try {
-      if (snapshot) presentation = location(diagnostic, snapshot);
+      if (snapshot) {
+        presentation = location(diagnostic, snapshot);
+      }
     } catch {
       // Presentation is best-effort; a formatter failure must not replace the diagnostic.
     }
@@ -88,8 +98,12 @@ export function reportDiagnostics(
       // Already formatted against its owning CSS, not the active importing JSX/map.
       ...(presentation.loc ? { plugin: 'gss-l', pluginCode: diagnostic.code, ...presentation } : {})
     };
-    if (diagnostic.severity === 'error') context.error(log);
-    else if (diagnostic.severity === 'warning') context.warn(log);
-    else context.info(log);
+    if (diagnostic.severity === 'error') {
+      context.error(log);
+    } else if (diagnostic.severity === 'warning') {
+      context.warn(log);
+    } else {
+      context.info(log);
+    }
   }
 }

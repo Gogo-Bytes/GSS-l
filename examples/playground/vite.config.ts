@@ -15,14 +15,20 @@ export default mergeConfig(
       {
         name: 'playground-compiler-cases',
         resolveId(id) {
-          if (id === 'virtual:playground-compiler') return '\0virtual:playground-compiler';
-          if (id === 'virtual:playground-adapter') return '\0virtual:playground-adapter';
+          if (id === 'virtual:playground-compiler') {
+            return '\0virtual:playground-compiler';
+          }
+          if (id === 'virtual:playground-adapter') {
+            return '\0virtual:playground-adapter';
+          }
         },
         load(id) {
-          if (id === '\0virtual:playground-compiler')
+          if (id === '\0virtual:playground-compiler') {
             return `export default ${JSON.stringify(compilePlaygroundCases())};`;
-          if (id === '\0virtual:playground-adapter')
+          }
+          if (id === '\0virtual:playground-adapter') {
             return `export default ${JSON.stringify(transformPlaygroundCases())};`;
+          }
         }
       }
     ],

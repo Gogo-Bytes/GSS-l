@@ -58,7 +58,9 @@ export function createBundlerSourcePreparation(
         }
       }
       const errors = diagnostics.filter((d) => d.severity === 'error');
-      if (errors.length) throw new SourceDiagnosticError(errors, input);
+      if (errors.length) {
+        throw new SourceDiagnosticError(errors, input);
+      }
     };
     try {
       if (loader.resourcePath.endsWith('.gss')) {
@@ -75,8 +77,9 @@ export function createBundlerSourcePreparation(
               loader.context ?? dirname(loader.resourcePath),
               specifier,
               (error, id) => {
-                if (error) reject(error);
-                else if (typeof id !== 'string') {
+                if (error) {
+                  reject(error);
+                } else if (typeof id !== 'string') {
                   reject(new Error(`Cannot resolve GSS import: ${specifier}.`));
                 } else {
                   resolve(id);
@@ -87,9 +90,13 @@ export function createBundlerSourcePreparation(
         watch: (id) => loader.addDependency(id),
         prepare
       });
-      if (!output) return null;
+      if (!output) {
+        return null;
+      }
       report(output.stylesheetDiagnostics);
-      if (output.transformed) report(output.transformed.diagnostics, input);
+      if (output.transformed) {
+        report(output.transformed.diagnostics, input);
+      }
       return output.transformed;
     } catch (error) {
       if (error instanceof StylesheetPreparationError) {
@@ -109,7 +116,9 @@ export function decodeAggregatePayload(resourceQuery: string): {
   sourceMap: unknown;
 } {
   const encoded = new URLSearchParams(resourceQuery).get('gss');
-  if (!encoded) throw new Error('Missing GSS aggregate payload.');
+  if (!encoded) {
+    throw new Error('Missing GSS aggregate payload.');
+  }
   return JSON.parse(Buffer.from(encoded, 'base64url').toString()) as {
     css: string;
     sourceMap: unknown;

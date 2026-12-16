@@ -45,16 +45,22 @@ it('publishes only emitted successful rounds and replaces recovery dependencies 
         publication.stage(compilation, next);
         compilation.emitAsset('gss.css', new compiler.rspack.sources.RawSource(next.snapshot.css));
         // A late unrelated error must block publication just like a GSS error.
-        if (fail) compilation.errors.push(new Error('unrelated JS error'));
+        if (fail) {
+          compilation.errors.push(new Error('unrelated JS error'));
+        }
       }
     );
   });
   const run = () =>
     new Promise<Stats>((resolve, reject) =>
       compiler.run((error, stats) => {
-        if (error) reject(error);
-        else if (stats) resolve(stats);
-        else reject(new Error('No stats'));
+        if (error) {
+          reject(error);
+        } else if (stats) {
+          resolve(stats);
+        } else {
+          reject(new Error('No stats'));
+        }
       })
     );
   const dependencies = (

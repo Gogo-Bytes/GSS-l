@@ -27,6 +27,10 @@ export function matchesOwnedTarget(path: readonly string[], target: readonly str
 
 export function isSubsequence(path: readonly string[], target: readonly string[]): boolean {
   let next = 0;
-  for (const name of target) if (name === path[next]) next++;
+  for (const name of target) {
+    if (name === path[next]) {
+      next++;
+    }
+  }
   return next === path.length;
 }

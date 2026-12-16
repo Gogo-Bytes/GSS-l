@@ -252,7 +252,7 @@ for (const [label, value, ordinary, overridden] of [
   ['three', '1px 2px 3px', '1px 2px 3px 2px', '1px 2px 3px 9px'],
   ['four', '1px 2px 3px 4px', '1px 2px 3px 4px', '1px 2px 3px 9px'],
   ['zero', '0 +0.0 0px', '0px 0px 0px 0px', '0px 0px 0px 9px']
-])
+]) {
   for (const reverse of [false, true]) {
     const declarations = reverse
       ? `border-left-width:9px;border-width:${value}`
@@ -268,7 +268,8 @@ for (const [label, value, ordinary, overridden] of [
       )
     );
   }
-for (const importance of ['short', 'long', 'both'])
+}
+for (const importance of ['short', 'long', 'both']) {
   for (const reverse of [false, true]) {
     const short = `border-width:1px 2px${importance !== 'long' ? '!important' : ''}`;
     const long = `border-left-width:9px${importance !== 'short' ? '!important' : ''}`;
@@ -289,6 +290,7 @@ for (const importance of ['short', 'long', 'both'])
       )
     );
   }
+}
 for (const [label, source, scopes, borderWidths] of [
   [
     'cross-scope',
@@ -303,7 +305,7 @@ for (const [label, source, scopes, borderWidths] of [
     '1px 1px 1px 9px'
   ],
   ['variable', '.a{border-width:var(--widths,1px);border-left-width:9px}', ['a'], '1px 1px 1px 9px']
-])
+]) {
   fixedFixtures.push(
     one(
       `border-width-retained-${label}`,
@@ -314,6 +316,7 @@ for (const [label, source, scopes, borderWidths] of [
       { expandedBorderWidth: false }
     )
   );
+}
 
 // Reuse must preserve arbitrary same-module subsets, not merely the all-class case.
 const physicalReuseSource =
@@ -324,7 +327,7 @@ for (const [label, scopes, marginLeft] of [
   ['second', ['b', 'middle'], '9px'],
   ['late', ['middle', 'late'], '1px'],
   ['all', ['a', 'b', 'middle', 'late'], '1px']
-])
+]) {
   fixedFixtures.push(
     one(
       `physical-reuse-${label}`,
@@ -339,10 +342,11 @@ for (const [label, scopes, marginLeft] of [
       }
     )
   );
+}
 for (const [label, source] of [
   ['logical', '.a{margin-left:1px}.b{margin-left:1px}.x{margin-inline-start:2px}'],
   ['shorthand', '.a{margin-left:1px}.b{margin-left:1px}.x{margin:var(--space,3px)}']
-])
+]) {
   fixedFixtures.push(
     one(
       `physical-reuse-barrier-${label}`,
@@ -353,13 +357,14 @@ for (const [label, source] of [
       { distinctScopes: ['a', 'b'] }
     )
   );
+}
 
 // Same ordered condition chains share; the browser independently evaluates them.
 for (const [kind, activeQuery, inactiveQuery] of [
   ['media', '(min-width:1px)', '(max-width:1px)'],
   ['supports', '(display:grid)', '(display:gss-invalid-display)'],
   ['container', '(min-width:1px)', '(max-width:1px)']
-])
+]) {
   for (const [label, query, scopes, marginLeft] of [
     ['early', activeQuery, ['a', 'b', 'middle'], '9px'],
     ['late', activeQuery, ['middle', 'late'], '1px'],
@@ -383,6 +388,7 @@ for (const [kind, activeQuery, inactiveQuery] of [
       )
     );
   }
+}
 const nestedReuseSource = `@media (min-width:1px){@supports (display:grid){${physicalReuseSource}}}`;
 fixedFixtures.push(
   one(

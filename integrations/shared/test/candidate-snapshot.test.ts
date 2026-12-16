@@ -20,8 +20,9 @@ it('replays the reachable set deterministically, including modules not prepared 
   const actual = await prepareCandidateSnapshot(config, [b, a, b], prepare);
   const other = await prepareCandidateSnapshot(config, [a, b], prepare);
   const oracle = createGssCompilerSession(config);
-  for (const [id, source] of sources)
+  for (const [id, source] of sources) {
     expect(oracle.replaceStylesheet({ id, source }).committed).toBe(true);
+  }
   expect(actual.snapshot).toEqual(oracle.finalize());
   expect(actual.snapshot).toEqual(other.snapshot);
   expect(actual.stylesheets.map(({ input }) => input.id)).toEqual([a, b]);

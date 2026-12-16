@@ -42,7 +42,9 @@ export type GssOptions = { adapter: GssSourceAdapter };
 
 /** Pair with MiniCssExtractPlugin, HtmlWebpackPlugin and gssCssMinimizers. */
 export function gss({ adapter }: GssOptions): WebpackPluginInstance {
-  if (!adapter) throw new Error('gss({ adapter }) requires an explicit framework Adapter.');
+  if (!adapter) {
+    throw new Error('gss({ adapter }) requires an explicit framework Adapter.');
+  }
   return {
     apply(compiler) {
       const main = installMainCompilation(compiler, {

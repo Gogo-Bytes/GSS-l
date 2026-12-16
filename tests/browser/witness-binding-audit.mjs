@@ -17,8 +17,9 @@ function fixtureOutput(source) {
     const path = [];
     for (const node of nodes) {
       path.push(node.name);
-      if (!paths.has(path.join('.')))
+      if (!paths.has(path.join('.'))) {
         paths.set(path.join('.'), { path: [...path], marker: `w${paths.size}` });
+      }
     }
   }
   const css = [];
@@ -47,14 +48,16 @@ function fixtureOutput(source) {
       if (
         structural >= 0 &&
         (path.length !== nodes.length || nodes.some((n, i) => n.name !== path[i]))
-      )
+      ) {
         continue;
+      }
       // Enumerate tiny fixtures only. Multiple embeddings can project onto the same witness tuple.
       function bind(i, start, positions) {
         if (i < nodes.length) {
           for (let j = start; j <= path.length - (nodes.length - i); j++) {
-            if (nodes[i].name === path[j] && (i !== last || j === path.length - 1))
+            if (nodes[i].name === path[j] && (i !== last || j === path.length - 1)) {
               bind(i + 1, j + 1, [...positions, j]);
+            }
           }
           return;
         }
@@ -105,19 +108,23 @@ async function run(name, source, native, cases, admission = 'GSS1101') {
       (scope) => {
         const [root, ...rest] = scope.split('.');
         let node = update.module.scopeSchema.exports[root];
-        for (const part of rest) node = node?.targets[part];
+        for (const part of rest) {
+          node = node?.targets[part];
+        }
         return node?.selfClassName ?? '';
       }
     ]);
   }
-  for (const [mode, css, marker] of outputs)
+  for (const [mode, css, marker] of outputs) {
     for (const [html, focus, expected, gssWinner] of cases) {
       const marked = html.replace(
         /s="([\w.]+)"/g,
         (_, scope) => `data-s="${scope}" class="${marker(scope)}"`
       );
       await page.setContent(`<style>button{color:red}${css}</style>${marked}`);
-      if (focus) await page.locator('button').focus();
+      if (focus) {
+        await page.locator('button').focus();
+      }
       const actual = await page
         .locator('button')
         .evaluate((el) => el.ownerDocument.defaultView.getComputedStyle(el).color);
@@ -128,6 +135,7 @@ async function run(name, source, native, cases, admission = 'GSS1101') {
       );
       reads++;
     }
+  }
 }
 try {
   const target = '<button s="p.b"></button>',

@@ -19,8 +19,9 @@ export function referenceDeclarationValue(declaration: Declaration): string | un
     !/^[\t\n\r\f ]*:[\t\n\r\f ]*$/.test(declaration.raws.between ?? ':') ||
     declaration.raws.important?.includes('/*') ||
     /[_*]/.test(declaration.raws.before ?? '')
-  )
+  ) {
     return undefined;
+  }
   return (declaration.raws.value?.raw ?? declaration.value).replace(
     /^[\t\n\r\f ]+|[\t\n\r\f ]+$/g,
     ''
@@ -50,12 +51,17 @@ export function referenceKeyframes(rule: AtRule): boolean {
     rule.raws.afterName?.includes('/*') ||
     rule.raws.between?.includes('/*') ||
     !rule.nodes
-  )
+  ) {
     return false;
+  }
   const offsets = new Set<number>();
   for (const frame of rule.nodes) {
-    if (frame.type === 'comment') continue;
-    if (frame.type !== 'rule' || frame.raws.between?.includes('/*')) return false;
+    if (frame.type === 'comment') {
+      continue;
+    }
+    if (frame.type !== 'rule' || frame.raws.between?.includes('/*')) {
+      return false;
+    }
     const selector = frame.raws.selector?.raw ?? frame.selector;
     const offset =
       selector === 'from'
@@ -65,13 +71,22 @@ export function referenceKeyframes(rule: AtRule): boolean {
           : new RegExp(`^${number}%$`).test(selector)
             ? Number(selector.slice(0, -1))
             : NaN;
-    if (!Number.isFinite(offset) || offset > 100 || offsets.has(offset)) return false;
+    if (!Number.isFinite(offset) || offset > 100 || offsets.has(offset)) {
+      return false;
+    }
     offsets.add(offset);
     const properties = new Set<string>();
     for (const declaration of frame.nodes) {
-      if (declaration.type === 'comment') continue;
-      if (declaration.type !== 'decl' || declaration.important || properties.has(declaration.prop))
+      if (declaration.type === 'comment') {
+        continue;
+      }
+      if (
+        declaration.type !== 'decl' ||
+        declaration.important ||
+        properties.has(declaration.prop)
+      ) {
         return false;
+      }
       const value = referenceDeclarationValue(declaration);
       if (
         value === undefined ||
@@ -79,8 +94,9 @@ export function referenceKeyframes(rule: AtRule): boolean {
           ? new RegExp(`^${number}px$`, 'i').test(value)
           : ['color', 'background-color'].includes(declaration.prop) &&
             /^(?:red|blue|green|black|white)$/i.test(value))
-      )
+      ) {
         return false;
+      }
       properties.add(declaration.prop);
     }
   }

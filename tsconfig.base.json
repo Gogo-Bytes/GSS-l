@@ -9,6 +9,8 @@
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
     "noEmitOnError": true,
+    "verbatimModuleSyntax": true,
+    "forceConsistentCasingInFileNames": true,
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,

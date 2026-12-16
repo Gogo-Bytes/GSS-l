@@ -448,13 +448,15 @@ it('uses a transitive total property order instead of pairwise containment/lexic
     'row-gap',
     'inline-size'
   ];
-  for (const a of properties)
-    for (const b of properties)
+  for (const a of properties) {
+    for (const b of properties) {
       for (const c of properties) {
         if (comparePropertyRenderOrder(a, b) < 0 && comparePropertyRenderOrder(b, c) < 0) {
           expect(comparePropertyRenderOrder(a, c), `${a} < ${b} < ${c}`).toBeLessThan(0);
         }
       }
+    }
+  }
   const permutations = (items: string[]): string[][] =>
     items.length === 0
       ? [[]]
@@ -462,6 +464,7 @@ it('uses a transitive total property order instead of pairwise containment/lexic
           permutations(items.filter((_, i) => i !== index)).map((rest) => [item, ...rest])
         );
   const expected = ['inset', 'bottom', 'height'].sort(comparePropertyRenderOrder);
-  for (const permutation of permutations(['inset', 'bottom', 'height']))
+  for (const permutation of permutations(['inset', 'bottom', 'height'])) {
     expect(permutation.sort(comparePropertyRenderOrder)).toEqual(expected);
+  }
 });

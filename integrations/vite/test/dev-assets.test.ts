@@ -44,7 +44,9 @@ async function fixture(files: Record<string, string> = {}, config: InlineConfig 
   servers.push(server);
   await server.listen();
   const address = server.httpServer!.address();
-  if (!address || typeof address === 'string') throw new Error('Expected server address.');
+  if (!address || typeof address === 'string') {
+    throw new Error('Expected server address.');
+  }
   return { root, server, origin: `http://127.0.0.1:${address.port}` };
 }
 async function css(server: ViteDevServer) {
@@ -331,7 +333,9 @@ it('does not let a delayed stylesheet read overwrite a newer asset-triggered con
           name: 'observe-completion',
           enforce: 'post',
           hotUpdate(context) {
-            if (context.file.endsWith('/Card.gss')) done();
+            if (context.file.endsWith('/Card.gss')) {
+              done();
+            }
           }
         }
       ]

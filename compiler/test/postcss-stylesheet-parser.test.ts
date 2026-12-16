@@ -157,7 +157,9 @@ describe('PostCSS adapter original-source provenance', () => {
     const parsed = parseStylesheet(id, source);
     expect(parsed.diagnostics).toEqual([]);
     const resource = parsed.resources[0];
-    if (resource?.kind !== 'keyframes') throw new Error('Expected keyframes');
+    if (resource?.kind !== 'keyframes') {
+      throw new Error('Expected keyframes');
+    }
     expect(resource.frames).toMatchObject([{ selector: 'from, -0%, .5%, +25%, 5e1%, 1e+2%' }]);
     const { start, end } = resource.frames[0]!.source;
     expect(source.slice(start, end)).toBe(frame);
@@ -301,7 +303,9 @@ describe('PostCSS adapter original-source provenance', () => {
       '@font-face { font-family: "😀"; src: url(font.woff2) }'
     ]);
     const frames = parsed.resources[0]!;
-    if (frames.kind !== 'keyframes') throw new Error('Expected keyframes');
+    if (frames.kind !== 'keyframes') {
+      throw new Error('Expected keyframes');
+    }
     expect(frames.frames.map(({ source: span }) => source.slice(span.start, span.end))).toEqual([
       'from, 50% { width: 1px; }',
       'to { width: 2px; }'
@@ -386,7 +390,9 @@ it.each(['\uFEFF', '\uFFFE'])(
       '@font-face { font-family:Demo; src:url(font.woff2) }'
     ]);
     const resource = parsed.resources[0]!;
-    if (resource.kind !== 'keyframes') throw new Error('Expected keyframes');
+    if (resource.kind !== 'keyframes') {
+      throw new Error('Expected keyframes');
+    }
     const frame = resource.frames[0]!;
     expect(source.slice(frame.source.start, frame.source.end)).toBe('from { width:1px }');
     const declaration = frame.declarations[0]!;

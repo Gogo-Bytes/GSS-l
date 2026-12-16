@@ -60,7 +60,9 @@ async function sample(page, fixture, mode, properties) {
     node.style.direction = mode.direction;
   }, mode);
   await page.mouse.move(700, 600);
-  if (fixture.hover) await page.locator('#target').hover();
+  if (fixture.hover) {
+    await page.locator('#target').hover();
+  }
   await page.evaluate(async () => {
     await document.fonts.ready;
     await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -87,17 +89,21 @@ async function sample(page, fixture, mode, properties) {
 function expectedSemantic(fixture, mode) {
   const result = Object.fromEntries(sides.map((side) => [physical(fixture.family, side), '0px']));
   const applyLogical = () => {
-    for (const side of fixture.shorthand ? mode.inline : [mode.inline[0]])
+    for (const side of fixture.shorthand ? mode.inline : [mode.inline[0]]) {
       result[physical(fixture.family, side)] = '1px';
+    }
   };
-  if (fixture.logicalStrong && fixture.strong)
+  if (fixture.logicalStrong && fixture.strong) {
     result[physical(fixture.family, fixture.side)] = '2px';
+  }
   applyLogical();
-  if (!fixture.logicalStrong && fixture.strong)
+  if (!fixture.logicalStrong && fixture.strong) {
     result[physical(fixture.family, fixture.side)] = '2px';
+  }
   if (fixture.partial) {
-    for (const side of sides)
+    for (const side of sides) {
       result[physical(fixture.family, side)] = side === 'top' ? '3px' : '2px';
+    }
   }
   return result;
 }
@@ -143,12 +149,13 @@ export async function checkLogicalPhysicalOrder(native, atomic, directory, repor
           }, fixture.gssOracle);
         }
         const reference = await sample(native, fixture, mode, properties);
-        if (expected)
+        if (expected) {
           assert.deepEqual(
             reference.properties,
             expected,
             `${fixture.name}: independent literal oracle`
           );
+        }
         // Capture while this page still owns the foreground/pointer. Firefox
         // removes hover when the other page is brought forward.
         const referenceImage =
@@ -161,12 +168,13 @@ export async function checkLogicalPhysicalOrder(native, atomic, directory, repor
           reference,
           `${fixture.name}/${mode.writingMode}/${mode.direction}/${reverse}`
         );
-        if (expected)
+        if (expected) {
           assert.deepEqual(
             actual.properties,
             expected,
             `${fixture.name}: required GSS/native value`
           );
+        }
         report.readings.push({ name: fixture.name, mode, reverse, reference, actual });
         if (referenceImage) {
           const a = referenceImage,
@@ -177,8 +185,9 @@ export async function checkLogicalPhysicalOrder(native, atomic, directory, repor
           await writeFile(join(directory, `logical-${name}-compiled.png`), b);
           const { diff, ...summary } = comparison;
           report.images.push({ name, ...summary });
-          if (!comparison.passed)
+          if (!comparison.passed) {
             await writeFile(join(directory, `logical-${name}-diff.png`), diff);
+          }
           assert.equal(comparison.passed, true, `${fixture.name}: exact RGBA pair`);
         }
       }
@@ -217,7 +226,7 @@ export async function checkLogicalPhysicalOrder(native, atomic, directory, repor
   assert.equal(report.negativeControls.length, 2);
   // The same-rule oracle is deliberately physical-last even when authored in reverse.
   report.sameRuleReadings = [];
-  for (const family of ['margin', 'padding', 'inset'])
+  for (const family of ['margin', 'padding', 'inset']) {
     for (const reverseSource of [false, true]) {
       const logical = `${family}-inline-start`,
         phys = physical(family, 'left');
@@ -250,4 +259,5 @@ export async function checkLogicalPhysicalOrder(native, atomic, directory, repor
         }
       }
     }
+  }
 }

@@ -14,7 +14,9 @@ it('maps a value starting with NBSP to the character itself', () => {
 
 function generatedPosition(css: string, token: string, occurrence = 0) {
   let index = -1;
-  for (let i = 0; i <= occurrence; i++) index = css.indexOf(token, index + 1);
+  for (let i = 0; i <= occurrence; i++) {
+    index = css.indexOf(token, index + 1);
+  }
   expect(index).toBeGreaterThanOrEqual(0);
   const lines = css.slice(0, index).split('\n');
   return { line: lines.length, column: lines.at(-1)!.length };
@@ -292,11 +294,12 @@ it('orders distinct Unicode Module origins independent of registration order', (
   const ids = ['caf\u00e9.gss', 'cafe\u0301.gss'] as const;
   const origins = (order: readonly string[]) => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    for (const id of order)
+    for (const id of order) {
       expect(
         session.replaceStylesheet({ id: `/project/${id}`, source: '.card { color: red; }' })
           .committed
       ).toBe(true);
+    }
     return session.finalize().manifest.rules[0]!.origins;
   };
   const expected = ids
@@ -804,10 +807,11 @@ it.each(['margin', 'padding', 'inset', 'scroll-margin', 'scroll-padding'])(
       expect(session.replaceStylesheet({ id: '/project/box.gss', source }).committed).toBe(true);
       const snapshot = session.finalize();
       const map = new TraceMap(snapshot.sourceMap);
-      for (const side of ['start', 'end'])
+      for (const side of ['start', 'end']) {
         expect(
           originalPositionFor(map, generatedPosition(snapshot.css, `${property}-${side}:`))
         ).toMatchObject({ source: 'box.gss', line: 1, column: source.indexOf(`${property}:`) });
+      }
       expect(
         originalPositionFor(map, generatedPosition(snapshot.css, `${property}-start: 9px;`))
       ).toMatchObject({ source: 'box.gss', line: 1, column: source.indexOf(`${property}-start:`) });

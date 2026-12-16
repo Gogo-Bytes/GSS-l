@@ -13,15 +13,19 @@ export function isProductionStylesheet(value: unknown): value is ProductionStyle
     typeof value.source !== 'string' ||
     !('assets' in value) ||
     !Array.isArray(value.assets)
-  )
+  ) {
     return false;
+  }
   return value.assets.every((asset: unknown) => {
-    if (!asset || typeof asset !== 'object') return false;
+    if (!asset || typeof asset !== 'object') {
+      return false;
+    }
     if (
       !('publicPath' in asset) ||
       (asset.publicPath !== null && typeof asset.publicPath !== 'string')
-    )
+    ) {
       return false;
+    }
     return ['url', 'identity', 'path', 'name', 'contents', 'suffix'].every(
       (key) => key in asset && typeof Reflect.get(asset, key) === 'string'
     );
@@ -46,12 +50,15 @@ export function emitProductionAssets(
     assets.flatMap((asset) => (asset.publicPath === null ? [] : [asset.publicPath.slice(1)]))
   );
   for (const name of ['gss-manifest.json', 'gss-report.json', 'gss.css.map']) {
-    if (publicFiles.has(name))
+    if (publicFiles.has(name)) {
       context.error(`GSS output ${name} collides with a referenced public resource.`);
+    }
   }
   const outputs = new Map<string, { fileName: string; suffix: string }>();
   for (const asset of assets) {
-    if (outputs.has(asset.identity)) continue;
+    if (outputs.has(asset.identity)) {
+      continue;
+    }
     const fileName =
       asset.publicPath !== null
         ? asset.publicPath.slice(1)
@@ -68,11 +75,14 @@ export function emitProductionAssets(
     outputs.set(asset.identity, { fileName, suffix: asset.suffix });
   }
   return (cssFileName: string) => {
-    if (publicFiles.has(cssFileName))
+    if (publicFiles.has(cssFileName)) {
       context.error(`GSS CSS output ${cssFileName} collides with a referenced public resource.`);
+    }
     return (identity: string) => {
       const output = outputs.get(identity);
-      if (output === undefined) context.error(`Missing emitted GSS Asset ${identity}.`);
+      if (output === undefined) {
+        context.error(`Missing emitted GSS Asset ${identity}.`);
+      }
       const relativeBase = base === '' || base === './';
       const path = relativeBase
         ? posix.relative(posix.dirname(cssFileName), output.fileName)

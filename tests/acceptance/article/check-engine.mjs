@@ -106,7 +106,9 @@ const report = {
 let browser, server, gssPage, nativePage;
 const probe = (page, name) => page.locator(`[data-probe="${name}"]`);
 async function both(action) {
-  for (const page of [gssPage, nativePage]) await action(page);
+  for (const page of [gssPage, nativePage]) {
+    await action(page);
+  }
 }
 function address() {
   const value = server.httpServer.address();
@@ -137,7 +139,7 @@ async function snapshot(page) {
           const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT),
             textRects = [];
           // Direct text nodes only: nested elements carry their own probes, avoiding repeated subtree geometry.
-          for (let text = walker.nextNode(); text; text = walker.nextNode())
+          for (let text = walker.nextNode(); text; text = walker.nextNode()) {
             if (text.parentNode === node && text.textContent.trim()) {
               const range = document.createRange();
               range.selectNodeContents(text);
@@ -145,6 +147,7 @@ async function snapshot(page) {
                 ...[...range.getClientRects()].filter((r) => r.width && r.height).map(rect)
               );
             }
+          }
           return [
             node.dataset.probe,
             {
@@ -207,8 +210,9 @@ async function pairedInteraction(name, action) {
         if (
           sample > 0 &&
           JSON.stringify(step.samples[sample]) === JSON.stringify(step.samples[sample - 1])
-        )
+        ) {
           break;
+        }
       }
       step.settled = step.samples.at(-1);
       steps.push(step);
@@ -224,12 +228,13 @@ async function pairedInteraction(name, action) {
   assert.equal(pair[0].steps.length, pair[1].steps.length);
   for (const [index, step] of pair[0].steps.entries()) {
     const other = pair[1].steps[index];
-    for (const value of [step, other])
+    for (const value of [step, other]) {
       assert.deepEqual(
         value.samples.at(-1),
         value.samples.at(-2),
         `Browser state settled: ${name}/${value.name}`
       );
+    }
     assert.equal(step.name, other.name);
     assert.deepEqual(step.before, other.before, `Step starting state: ${name}/${step.name}`);
     assert.deepEqual(
@@ -254,7 +259,9 @@ async function parity(name, { negative = false, hover = false } = {}) {
     await page.mouse.move(0, 0);
     await page.evaluate(() => window.scrollTo(0, 0));
     await settle(page);
-    if (hover) await probe(page, 'size').hover();
+    if (hover) {
+      await probe(page, 'size').hover();
+    }
     snapshots.push(await snapshot(page));
   });
   const path = join(artifacts, 'snapshots', name.replaceAll('/', '-'));
@@ -262,7 +269,7 @@ async function parity(name, { negative = false, hover = false } = {}) {
   await writeFile(join(path, 'gss.json'), JSON.stringify(snapshots[0], null, 2));
   await writeFile(join(path, 'native.json'), JSON.stringify(snapshots[1], null, 2));
   assert.deepEqual(snapshots[0], snapshots[1], `Native oracle mismatch: ${name}`);
-  if (!negative)
+  if (!negative) {
     report.phases.push({
       name,
       probes: Object.keys(snapshots[0]).length,
@@ -271,6 +278,7 @@ async function parity(name, { negative = false, hover = false } = {}) {
       geometry: 'Element and direct text Range rectangles, exact numbers at matched scroll origin',
       snapshots: path
     });
+  }
 }
 async function articleImage(page, hover, name) {
   await page.bringToFront();
@@ -280,7 +288,9 @@ async function articleImage(page, hover, name) {
     window.scrollTo(0, 0);
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
-  if (hover) await probe(page, 'size').hover();
+  if (hover) {
+    await probe(page, 'size').hover();
+  }
   // The only hovered image scene is hover-pressed; require its literal state.
   const expected = {
     hover,
@@ -294,7 +304,9 @@ async function articleImage(page, hover, name) {
   let previous = await capture();
   for (let attempt = 0; attempt < 4; attempt++) {
     const current = await capture();
-    if (comparePng(current, previous).passed) return current;
+    if (comparePng(current, previous).passed) {
+      return current;
+    }
     previous = current;
   }
   await writeFile(
@@ -357,8 +369,9 @@ async function inheritance(page, large, warm) {
     'closing',
     ...(data.thread ? ['copy-lin', 'copy-zhou', 'reply-copy', 'reply-emphasis'] : [])
   ]) {
-    for (const property of ['color', 'font-family', 'font-size', 'line-height', 'letter-spacing'])
+    for (const property of ['color', 'font-family', 'font-size', 'line-height', 'letter-spacing']) {
       assert.equal(data[name].styles[property], parent[property], `${name} inherits ${property}`);
+    }
   }
   assert.equal(data.emphasis.styles['font-style'], 'italic');
   assert.equal(data.strong.styles['font-weight'], '700');
@@ -399,18 +412,22 @@ async function inheritance(page, large, warm) {
     const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT),
       overflow = [];
     for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-      if (!text.textContent.trim() || text.parentElement.closest('textarea')) continue;
+      if (!text.textContent.trim() || text.parentElement.closest('textarea')) {
+        continue;
+      }
       const range = document.createRange();
       range.selectNodeContents(text);
-      for (const rect of range.getClientRects())
+      for (const rect of range.getClientRects()) {
         if (
           rect.width &&
           (rect.left < bounds.left ||
             rect.right > bounds.right ||
             rect.left < 0 ||
             rect.right > window.innerWidth)
-        )
+        ) {
           overflow.push(text.textContent);
+        }
+      }
     }
     return {
       overflow,
@@ -431,16 +448,20 @@ async function inheritance(page, large, warm) {
     [32, 28],
     'Outside markers retain dedicated indentation at every size'
   );
-  if (page.viewportSize().width <= 390)
+  if (page.viewportSize().width <= 390) {
     assert.ok(
       data['long-word'].textRects.length > 1,
       'Long English token actually wraps on mobile'
     );
+  }
 }
 async function buttonState(page, pressed, hover) {
   await page.bringToFront();
-  if (hover) await probe(page, 'size').hover();
-  else await page.mouse.move(0, 0);
+  if (hover) {
+    await probe(page, 'size').hover();
+  } else {
+    await page.mouse.move(0, 0);
+  }
   const state = await probe(page, 'size').evaluate((node) => ({
     pressed: node.getAttribute('aria-pressed'),
     background: getComputedStyle(node).backgroundColor,
@@ -457,7 +478,9 @@ async function sequence(mode, width) {
   let group = 0;
   const act = (action) => pairedInteraction(`${prefix}/group-${++group}`, action);
   const image = async (scene, options) => {
-    if (mode === 'production') await visualParity(`${prefix}/${scene}`, options);
+    if (mode === 'production') {
+      await visualParity(`${prefix}/${scene}`, options);
+    }
   };
   await both(async (page) => {
     await page.setViewportSize({ width, height: 980 });
@@ -475,7 +498,9 @@ async function sequence(mode, width) {
   await act(async (page) => {
     // macOS WebKit defaults to text-control Tab traversal; Option+Tab includes buttons/links.
     const key = report.keyboardTraversal;
-    for (let step = 0; step < 3; step++) await page.keyboard.press(key);
+    for (let step = 0; step < 3; step++) {
+      await page.keyboard.press(key);
+    }
     await focused(page, 'size');
     assert.equal(
       await probe(page, 'size').evaluate((node) => getComputedStyle(node).outlineWidth),
@@ -606,12 +631,16 @@ async function sequence(mode, width) {
   await parity(`${prefix}/reload-resets-local-state`);
 }
 async function closeServer() {
-  if (!server) return;
-  if ('close' in server) await server.close();
-  else
+  if (!server) {
+    return;
+  }
+  if ('close' in server) {
+    await server.close();
+  } else {
     await new Promise((resolve, reject) =>
       server.httpServer.close((error) => (error ? reject(error) : resolve()))
     );
+  }
   server = undefined;
 }
 try {
@@ -640,7 +669,9 @@ try {
   });
   await server.listen();
   report.scope = (await server.ssrLoadModule('/scope.ts')).scope;
-  for (const width of [1440, 390, 320]) await sequence('dev', width);
+  for (const width of [1440, 390, 320]) {
+    await sequence('dev', width);
+  }
   report.browserEnvironment = await gssPage.evaluate(() => ({
     userAgent: window.navigator.userAgent,
     devicePixelRatio: window.devicePixelRatio,
@@ -654,8 +685,9 @@ try {
     ['gss-manifest.json', 'gss-manifest.json'],
     ['gss-report.json', 'gss-report.json'],
     ['.vite/manifest.json', 'vite-manifest.json']
-  ])
+  ]) {
     await cp(join(source, 'dist', from), join(artifacts, to));
+  }
   report.compilation = {
     modules: manifest.compiler.moduleDetails,
     atomicRules: manifest.compiler.rules.length,
@@ -674,7 +706,9 @@ try {
     logLevel: 'silent',
     preview: { port: 0, strictPort: false }
   });
-  for (const width of [1440, 390, 320]) await sequence('production', width);
+  for (const width of [1440, 390, 320]) {
+    await sequence('production', width);
+  }
   for (const [name, declaration] of [
     ['computed-color', 'color: rgb(255, 0, 255) !important'],
     ['geometry', 'padding-left: 47px !important']
@@ -710,7 +744,7 @@ try {
   assert.equal(report.visualNegativeControls.length, 1);
   assert.equal(report.negativeControls.length, 2);
   assert.deepEqual(report.pageErrors, []);
-  for (const [file, hash] of Object.entries(report.sourceHashes))
+  for (const [file, hash] of Object.entries(report.sourceHashes)) {
     assert.equal(
       createHash('sha256')
         .update(await readFile(join(source, file)))
@@ -718,6 +752,7 @@ try {
       hash,
       'Business inputs must remain frozen throughout the check'
     );
+  }
   report.passed = true;
   console.log(
     `Article ${engine} ${report.browserVersion}: ${report.phases.length} phases, ${report.screenshots.length} exact RGBA pairs, 2 computed/geometry and 1 paint negative controls with recovery; 132 atomic / 0 preserved rules.`

@@ -31,8 +31,9 @@ export function resolveViteCssTargets(config: ResolvedConfig): Result {
   }
   if (config.css.transformer === 'lightningcss') {
     const targets = config.css.lightningcss?.targets;
-    if (!targets || Object.keys(targets).length === 0)
+    if (!targets || Object.keys(targets).length === 0) {
       return { error: 'Lightning CSS transformer has no resolved browser targets.' };
+    }
     const browsers: Record<string, string> = {};
     for (const [name, encoded] of Object.entries(targets)) {
       if (!browserNames[name] || !Number.isInteger(encoded) || encoded < 0 || encoded > 0xffffff) {
@@ -44,18 +45,26 @@ export function resolveViteCssTargets(config: ResolvedConfig): Result {
   }
   if (config.command === 'build' && config.build.cssMinify !== false) {
     const target = config.build.cssTarget;
-    if (target === false) return { error: 'Vite CSS minifier target is disabled.' };
+    if (target === false) {
+      return { error: 'Vite CSS minifier target is disabled.' };
+    }
     const values = typeof target === 'string' ? [target] : target;
-    if (!values?.length) return { error: 'Vite CSS minifier has no resolved target.' };
+    if (!values?.length) {
+      return { error: 'Vite CSS minifier has no resolved target.' };
+    }
     // Vite's CSS target conversion skips esnext and non-browser runtimes.
     const concrete = values.filter(
       (value) => value !== 'esnext' && !/^(?:node|hermes|rhino)\d+(?:\.\d+){0,2}$/.test(value)
     );
-    if (concrete.length === 0) return stages.length ? { stages } : {};
+    if (concrete.length === 0) {
+      return stages.length ? { stages } : {};
+    }
     const browsers: Record<string, string> = {};
     for (const value of concrete) {
       const match = /^(chrome|edge|firefox|safari|ios)(\d+(?:\.\d+){0,2})$/.exec(value);
-      if (!match) return { error: `Cannot map Vite CSS target ${value} to a browser version.` };
+      if (!match) {
+        return { error: `Cannot map Vite CSS target ${value} to a browser version.` };
+      }
       const name = browserNames[match[1]!]!;
       // Vite's Lightning CSS target converter discards patch versions; esbuild receives the authored target.
       const version =
@@ -68,7 +77,9 @@ export function resolveViteCssTargets(config: ResolvedConfig): Result {
         return major * 65536 + minor * 256 + patch;
       };
       // Vite's target conversion keeps the oldest requested version per browser.
-      if (!previous || encoded(version) < encoded(previous)) browsers[name] = version;
+      if (!previous || encoded(version) < encoded(previous)) {
+        browsers[name] = version;
+      }
     }
     stages.push(browsers);
   }

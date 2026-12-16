@@ -26,8 +26,9 @@ export function equivalentWriteWinners<I extends Writer>(group: readonly I[]) {
             instance.specificity - other.instance.specificity ||
             instance.rule.sourceOrdinal - other.instance.rule.sourceOrdinal ||
             index - other.index) > 0
-        )
+        ) {
           effects.set(key, write);
+        }
       }
     }
     return new Set(effects.values());
@@ -42,9 +43,12 @@ export function equivalentWriteWinners<I extends Writer>(group: readonly I[]) {
   );
   for (const write of writes) {
     const selected = result.get(write.instance)!;
-    if (all.has(write)) selected.admitted.push(write.index);
-    if (perList.has(write) || mixed.has(propertyNameKey(write.declaration.property)))
+    if (all.has(write)) {
+      selected.admitted.push(write.index);
+    }
+    if (perList.has(write) || mixed.has(propertyNameKey(write.declaration.property))) {
       selected.emitted.push(write.index);
+    }
   }
   return result;
 }

@@ -9,7 +9,7 @@ export function comparePng(actualBytes, expectedBytes) {
   const diff = new PNG({ width, height });
   let differentPixels = 0,
     maxChannelDelta = 0;
-  for (let y = 0; y < height; y++)
+  for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const output = (y * width + x) * 4;
       const missing =
@@ -23,12 +23,15 @@ export function comparePng(actualBytes, expectedBytes) {
         maxChannelDelta = Math.max(maxChannelDelta, delta);
         changed ||= delta !== 0;
       }
-      if (changed) differentPixels++;
+      if (changed) {
+        differentPixels++;
+      }
       diff.data[output] = changed ? 255 : 0;
       diff.data[output + 1] = 0;
       diff.data[output + 2] = changed ? 255 : 0;
       diff.data[output + 3] = 255;
     }
+  }
   const dimensionsMatch = actual.width === expected.width && actual.height === expected.height;
   return {
     passed: dimensionsMatch && differentPixels === 0,

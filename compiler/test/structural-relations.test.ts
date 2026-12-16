@@ -36,7 +36,9 @@ describe('Compiler structural relation implication', () => {
             ? [b, a]
             : [a, b];
       const session = createGssCompilerSession({ projectRoot: '/project' });
-      for (const module of modules) expect(session.replaceStylesheet(module).committed).toBe(true);
+      for (const module of modules) {
+        expect(session.replaceStylesheet(module).committed).toBe(true);
+      }
       const clean = session.finalize();
       const schemas = modules.map((module) => session.getScopeSchema(module.id));
       const effects: string[] = [];
@@ -66,8 +68,9 @@ describe('Compiler structural relation implication', () => {
         expect(modules.map((entry) => session.getScopeSchema(entry.id))).toEqual(schemas);
       }
       const reversed = createGssCompilerSession({ projectRoot: '/project' });
-      for (const module of [...modules].reverse())
+      for (const module of [...modules].reverse()) {
         expect(reversed.replaceStylesheet(module).committed).toBe(true);
+      }
       expect(reversed.finalize().css).toBe(clean.css);
     }
   );
@@ -274,8 +277,9 @@ describe('Compiler structural relation implication', () => {
           { id, source },
           { id: '/project/Other.gss', source: '.other { width: 4px; }' }
         ];
-        for (const module of reverse ? [...modules].reverse() : modules)
+        for (const module of reverse ? [...modules].reverse() : modules) {
           expect(session.replaceStylesheet(module).committed).toBe(true);
+        }
         const clean = session.finalize().css;
         const schema = session.getScopeSchema(id);
         expect(colorRules(clean).map(({ value }) => value)).toEqual([general, adjacent]);

@@ -71,8 +71,12 @@ function distributeLeadingLocalIs(branch: selectorParser.Selector) {
     const maxWeight = selectorSpecificity(first).b;
     return first.nodes.map((inner) => {
       const clone = selectorParser.selector({ value: '' });
-      for (const n of inner.nodes) clone.append(n.clone());
-      for (const n of rest) clone.append(n.clone());
+      for (const n of inner.nodes) {
+        clone.append(n.clone());
+      }
+      for (const n of rest) {
+        clone.append(n.clone());
+      }
       return { branch: clone, extraClassWeight: maxWeight - selectorSpecificity(inner).b };
     });
   }
@@ -98,7 +102,9 @@ export function collectExternalClassesAndCheckLocal(
       }
       if (node.type === 'pseudo') {
         const isGlobal = node.value === ':global';
-        if (isGlobal) hasExplicitGlobal = true;
+        if (isGlobal) {
+          hasExplicitGlobal = true;
+        }
         if (node.nodes) {
           for (const sub of node.nodes) {
             visit(sub.nodes, insideGlobal || isGlobal);
@@ -214,7 +220,9 @@ export function parseRuleBranches(
 
 function nativeListGuard(root: selectorParser.Root): string | undefined {
   const trailingComma = 'trailingComma' in root && root.trailingComma === true;
-  if (!trailingComma && root.nodes.length < 2) return undefined;
+  if (!trailingComma && root.nodes.length < 2) {
+    return undefined;
+  }
   const guards = new Set<string>();
   const plainClass = (node: Node) =>
     node.type === 'class' && /^[ \t\n\r\f]*\.[A-Za-z_][\w-]*[ \t\n\r\f]*$/.test(node.toString());
@@ -223,7 +231,9 @@ function nativeListGuard(root: selectorParser.Root): string | undefined {
     const native = branch.clone();
     const globals: Pseudo[] = [];
     native.walkPseudos((node) => {
-      if (node.value === ':global' && node.nodes.length === 1) globals.push(node);
+      if (node.value === ':global' && node.nodes.length === 1) {
+        globals.push(node);
+      }
     });
     for (const node of globals.reverse()) {
       node.replaceWith(...[...node.nodes[0]!.nodes]);
@@ -232,7 +242,9 @@ function nativeListGuard(root: selectorParser.Root): string | undefined {
       continue;
     }
     native.walkClasses((node) => {
-      if (plainClass(node)) node.value = 'g';
+      if (plainClass(node)) {
+        node.value = 'g';
+      }
     });
     if (native.first) {
       native.first.spaces.before = '';
@@ -266,9 +278,13 @@ function splitTopLevelCompounds(nodes: readonly Node[]): RawCompound[] | undefin
 
   for (const node of nodes) {
     if (node.type === 'combinator') {
-      if (current.length === 0) return undefined;
+      if (current.length === 0) {
+        return undefined;
+      }
       const raw = trimCssWhitespace((node as Combinator).value);
-      if (!['', '>', '+', '~'].includes(raw)) return undefined;
+      if (!['', '>', '+', '~'].includes(raw)) {
+        return undefined;
+      }
       const relation: SelectorRelation =
         raw === '>'
           ? 'child'
@@ -284,7 +300,9 @@ function splitTopLevelCompounds(nodes: readonly Node[]): RawCompound[] | undefin
     }
   }
 
-  if (current.length === 0) return undefined;
+  if (current.length === 0) {
+    return undefined;
+  }
   compounds.push({ nodes: current, combinatorAfter: null });
   return compounds;
 }
@@ -297,7 +315,9 @@ function serializeUnwrappedTail(compounds: readonly RawCompound[]): string {
   const container = selectorParser.selector({ value: '' });
   for (const [idx, comp] of compounds.entries()) {
     for (const n of comp.nodes) {
-      if (n.type !== 'selector') container.append(n.clone());
+      if (n.type !== 'selector') {
+        container.append(n.clone());
+      }
     }
     if (idx < compounds.length - 1 && comp.combinatorAfter) {
       const symbol =
@@ -316,7 +336,9 @@ function serializeUnwrappedTail(compounds: readonly RawCompound[]): string {
 
 function parseScopedClassPath(nodes: readonly Node[]): ParsedSelectorPath | undefined {
   const compounds = splitTopLevelCompounds(nodes);
-  if (!compounds || compounds.length === 0) return undefined;
+  if (!compounds || compounds.length === 0) {
+    return undefined;
+  }
 
   // Locate the last compound segment that owns a top-level local `.class`.
   let lastLocalIdx = -1;
@@ -326,7 +348,9 @@ function parseScopedClassPath(nodes: readonly Node[]): ParsedSelectorPath | unde
       break;
     }
   }
-  if (lastLocalIdx < 0) return undefined;
+  if (lastLocalIdx < 0) {
+    return undefined;
+  }
 
   // All segments from 0..lastLocalIdx must own a local `.class`; if an intermediate
   // pure-tag segment exists (e.g. `.card > div > .title`), return undefined so the
@@ -346,7 +370,9 @@ function parseScopedClassPath(nodes: readonly Node[]): ParsedSelectorPath | unde
     for (const tail of tailCompounds) {
       const tempSel = selectorParser.selector({ value: '' });
       for (const n of tail.nodes) {
-        if (n.type !== 'selector') tempSel.append(n.clone());
+        if (n.type !== 'selector') {
+          tempSel.append(n.clone());
+        }
       }
       if (collectExternalClassesAndCheckLocal(tempSel, new Set()).hasLocalClass) {
         return undefined;
@@ -375,7 +401,9 @@ function parseScopedClassPath(nodes: readonly Node[]): ParsedSelectorPath | unde
     let pseudoElement: string | null = null;
 
     for (const part of comp.nodes) {
-      if (part.type === 'universal' && trimCssWhitespace(part.toString()) === '*') continue;
+      if (part.type === 'universal' && trimCssWhitespace(part.toString()) === '*') {
+        continue;
+      }
       if (part.type === 'tag' || part.type === 'id' || part.type === 'universal') {
         tagPrefix += part.toString();
         continue;
@@ -393,43 +421,49 @@ function parseScopedClassPath(nodes: readonly Node[]): ParsedSelectorPath | unde
         attributes.push(parseAttributeCondition(part as Attribute));
         continue;
       }
+      if (part.type === 'pseudo' && part.value.startsWith('::')) {
+        if (pseudoElement !== null) {
+          return undefined;
+        }
+        pseudoElement = part.toString().slice(2);
+        continue;
+      }
+      if (part.type === 'pseudo' && part.value === ':global') {
+        if (part.nodes.length !== 1 || part.nodes[0]!.nodes.length === 0) {
+          return undefined;
+        }
+        const inner = part.nodes[0]!;
+        const innerStr = inner.toString();
+        const allClasses = inner.nodes.every((n) => n.type === 'class');
+        if (isTerminalOwned && allClasses && comp.nodes.at(-1) === part && !tagPrefix) {
+          terminalExternalClassOnlyCondition =
+            (terminalExternalClassOnlyCondition ?? '') + innerStr;
+          terminalExternalClassCount += inner.nodes.length;
+        } else {
+          externalQualifiers.push(innerStr);
+        }
+        continue;
+      }
+      if (part.type === 'pseudo' && part.value === ':has') {
+        const parsedObs = parseHasConditions(part as Pseudo);
+        if (!parsedObs) {
+          return undefined;
+        }
+        hasConditions.push({ alternatives: parsedObs });
+        continue;
+      }
       if (part.type === 'pseudo') {
-        if (part.value.startsWith('::')) {
-          if (pseudoElement !== null) return undefined;
-          pseudoElement = part.toString().slice(2);
-          continue;
-        }
-        if (part.value === ':global') {
-          if (part.nodes.length !== 1 || part.nodes[0]!.nodes.length === 0) return undefined;
-          const inner = part.nodes[0]!;
-          const innerStr = inner.toString();
-          const allClasses = inner.nodes.every((n) => n.type === 'class');
-          if (isTerminalOwned && allClasses && comp.nodes.at(-1) === part && !tagPrefix) {
-            terminalExternalClassOnlyCondition =
-              (terminalExternalClassOnlyCondition ?? '') + innerStr;
-            terminalExternalClassCount += inner.nodes.length;
-          } else {
-            externalQualifiers.push(innerStr);
-          }
-          continue;
-        }
-        if (part.value === ':has') {
-          const parsedObs = parseHasConditions(part as Pseudo);
-          if (!parsedObs) return undefined;
-          hasConditions.push({ alternatives: parsedObs });
-          continue;
-        }
-        if (part.nodes.length === 0) {
-          states.push(part.value.slice(1));
-          continue;
-        }
-        states.push(parseFunctionalState(part as Pseudo));
+        states.push(
+          part.nodes.length === 0 ? part.value.slice(1) : parseFunctionalState(part as Pseudo)
+        );
         continue;
       }
       return undefined;
     }
 
-    if (primaryName === undefined) return undefined;
+    if (primaryName === undefined) {
+      return undefined;
+    }
 
     const shouldSortStates =
       !externalTarget &&
@@ -478,7 +512,9 @@ function parseHasConditions(pseudo: Pseudo): readonly ParsedHasCondition[] | und
   const conditions: ParsedHasCondition[] = [];
   for (const selector of pseudo.nodes) {
     const condition = parseHasSelector(selector.nodes);
-    if (!condition) return undefined;
+    if (!condition) {
+      return undefined;
+    }
     conditions.push(condition);
   }
   return conditions.length > 0 ? conditions : undefined;
@@ -489,16 +525,23 @@ function parseHasSelector(nodes: readonly Node[]): ParsedHasCondition | undefine
   let relation: ParsedHasCondition['relation'] = 'descendant';
   if (nodes[index]?.type === 'combinator') {
     const raw = trimCssWhitespace((nodes[index] as Combinator).value);
-    if (raw === '>') relation = 'child';
-    else if (raw === '+') relation = 'adjacent';
-    else if (raw === '~') relation = 'general-sibling';
-    else if (raw !== '') return undefined;
+    if (raw === '>') {
+      relation = 'child';
+    } else if (raw === '+') {
+      relation = 'adjacent';
+    } else if (raw === '~') {
+      relation = 'general-sibling';
+    } else if (raw !== '') {
+      return undefined;
+    }
     index += 1;
   }
 
   const observedNodes = nodes.slice(index);
   const observed = observedNodes[0];
-  if (!observed) return undefined;
+  if (!observed) {
+    return undefined;
+  }
 
   // Simple single local class with optional parameterless state: `.child` or `.child:checked`
   if (
@@ -576,10 +619,16 @@ function parseFunctionalState(pseudo: Pseudo): string {
   const branches: string[] = [];
   for (const selector of pseudo.nodes) {
     const clone = selector.clone();
-    if (clone.nodes[0]) clone.nodes[0].spaces.before = '';
-    if (clone.nodes.at(-1)) clone.nodes.at(-1)!.spaces.after = '';
+    if (clone.nodes[0]) {
+      clone.nodes[0].spaces.before = '';
+    }
+    if (clone.nodes.at(-1)) {
+      clone.nodes.at(-1)!.spaces.after = '';
+    }
     const text = clone.toString();
-    if (text) branches.push(text);
+    if (text) {
+      branches.push(text);
+    }
   }
   const canonical = [...new Set(branches)].sort();
   return canonical.length > 0 ? `${name}(${canonical.join(',')})` : pseudo.toString().slice(1);

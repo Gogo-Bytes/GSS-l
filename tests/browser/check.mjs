@@ -78,9 +78,12 @@ try {
   // A successful HTTP probe alone could have reached another service on this port.
   const deadline = Date.now() + 30_000;
   while (!stripVTControlCharacters(serverOutput).includes(url.href)) {
-    if (server.exitCode !== null || server.signalCode !== null)
+    if (server.exitCode !== null || server.signalCode !== null) {
       throw new Error(`Browser host exited early: ${serverOutput}`);
-    if (Date.now() > deadline) throw new Error(`Browser host did not start: ${serverOutput}`);
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`Browser host did not start: ${serverOutput}`);
+    }
     await delay(100);
   }
   browser = await chromium.launch({ headless: true });
@@ -88,7 +91,9 @@ try {
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
   });
   await page.goto(url.href, { waitUntil: 'load', timeout: 30_000 });
   await page.waitForFunction(
@@ -182,10 +187,11 @@ try {
     multipageLazy.hydrationControlDetected !== true ||
     multipageLazy.stateControlDetected !== true ||
     declarationFallback.detected !== true;
-  if (failed)
+  if (failed) {
     throw new Error(
       `Browser oracle gate failed: status=${result.status}, fixtures=${result.results?.length}, comparisons=${comparisons}, attributionErrors=${attributionErrors}, errors=${errors.length}, host=${hostCompatibility.error ?? hostCompatibility.detected}, ssg=${ssgHydration.error ?? ssgHydration.detected}, multipage=${multipageLazy.error ?? multipageLazy.detected}, declarationFallback=${declarationFallback.error ?? declarationFallback.detected}. See ${artifact}`
     );
+  }
   console.log(
     `Browser oracle passed: ${result.results.length} fixtures, ${comparisons} comparisons, ${controls.length} controls; Vite host artifact/three controls, SSG hydration/controls and multipage lazy/hydration/state controls passed; declaration fallback native/pixel comparisons and two controls passed. ${artifact}`
   );

@@ -49,13 +49,17 @@ async function bundle(root: string, config: InlineConfig = {}): Promise<Rollup.R
     ...config,
     build: { write: false, minify: false, ...config.build }
   });
-  if (Array.isArray(result) || !('output' in result)) throw new Error('Expected one bundle.');
+  if (Array.isArray(result) || !('output' in result)) {
+    throw new Error('Expected one bundle.');
+  }
   return result;
 }
 
 function asset(output: Rollup.RollupOutput, name: string): string {
   const entry = output.output.find((item) => item.fileName === name);
-  if (entry?.type !== 'asset') throw new Error(`Missing asset ${name}.`);
+  if (entry?.type !== 'asset') {
+    throw new Error(`Missing asset ${name}.`);
+  }
   return typeof entry.source === 'string' ? entry.source : new TextDecoder().decode(entry.source);
 }
 
@@ -199,7 +203,9 @@ it('links a Vite-managed SSG React render to the same production CSS and class n
   await symlink(join(process.cwd(), 'node_modules'), join(root, 'node_modules'), 'dir');
   const ssr = await bundle(root, { build: { ssr: 'entry-server.tsx' } });
   const serverChunk = ssr.output.find((entry) => entry.type === 'chunk');
-  if (serverChunk?.type !== 'chunk') throw new Error('Missing SSR entry.');
+  if (serverChunk?.type !== 'chunk') {
+    throw new Error('Missing SSR entry.');
+  }
   const serverFile = join(root, 'server.mjs');
   await writeFile(serverFile, serverChunk.code);
   const { App } = await import(serverFile);
@@ -577,7 +583,9 @@ it('excludes speculative Rollup loads that have no path from an entry', async ()
         name: 'speculative-loader',
         async buildStart() {
           const resolved = await this.resolve('./Ghost.gss', `${root}/main.ts`);
-          if (!resolved) throw new Error('Expected speculative dependency resolution.');
+          if (!resolved) {
+            throw new Error('Expected speculative dependency resolution.');
+          }
           await this.load({ id: resolved.id });
         }
       }
@@ -759,7 +767,9 @@ it('rebuilds target-derived compatibility CSS from the current watch census', as
     logLevel: 'silent',
     build: { minify: true, cssTarget: 'safari6', watch: watchOptions }
   });
-  if (!('on' in watcher)) throw new Error('Expected Rollup watcher.');
+  if (!('on' in watcher)) {
+    throw new Error('Expected Rollup watcher.');
+  }
   watchers.push(watcher);
   await nextWatchBuild(watcher);
   const readCss = async () => {
@@ -793,7 +803,9 @@ it('rebuilds compatibility fallback and bound Assets from the current watch cens
     logLevel: 'silent',
     build: { minify: true, cssTarget: 'safari6', watch: watchOptions }
   });
-  if (!('on' in watcher)) throw new Error('Expected Rollup watcher.');
+  if (!('on' in watcher)) {
+    throw new Error('Expected Rollup watcher.');
+  }
   watchers.push(watcher);
   await nextWatchBuild(watcher);
   const readSnapshot = async () => {
@@ -885,7 +897,9 @@ it('converges a shared lazy Module across direct and React HTML entries during w
     logLevel: 'silent',
     build: { minify: false, rollupOptions: { input }, watch: watchOptions }
   });
-  if (!('on' in watcher)) throw new Error('Expected Rollup watcher.');
+  if (!('on' in watcher)) {
+    throw new Error('Expected Rollup watcher.');
+  }
   watchers.push(watcher);
   const readSnapshot = async () => {
     const manifest = JSON.parse(await readFile(join(root, 'dist/gss-manifest.json'), 'utf8'));
@@ -964,7 +978,9 @@ it('rebuilds from the current census without retaining removed contributions', a
     logLevel: 'silent',
     build: { minify: false, watch: watchOptions }
   });
-  if (!('on' in watcher)) throw new Error('Expected Rollup watcher.');
+  if (!('on' in watcher)) {
+    throw new Error('Expected Rollup watcher.');
+  }
   watchers.push(watcher);
   await nextWatchBuild(watcher);
   expect(
@@ -1004,7 +1020,9 @@ it('revalidates cached JSX against a changed stylesheet schema in watch builds',
     logLevel: 'silent',
     build: { minify: false, watch: watchOptions }
   });
-  if (!('on' in watcher)) throw new Error('Expected Rollup watcher.');
+  if (!('on' in watcher)) {
+    throw new Error('Expected Rollup watcher.');
+  }
   watchers.push(watcher);
   await nextWatchBuild(watcher);
   const next = nextWatchBuild(watcher);

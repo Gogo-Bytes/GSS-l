@@ -22,7 +22,9 @@ export function finalizeSnapshot(
 ): FinalizedGssSnapshot {
   const urls = new Map<string, string>();
   const resolve: AssetUrlResolver = (identity) => {
-    if (urls.has(identity)) return urls.get(identity)!;
+    if (urls.has(identity)) {
+      return urls.get(identity)!;
+    }
     const url = options?.resolveAssetUrl?.(identity);
     if (typeof url !== 'string' || url.length === 0) {
       throw new Error(`Missing output URL for GSS Asset ${identity}.`);
@@ -182,13 +184,17 @@ export function finalizeSnapshot(
   const registered = new Set<string>();
   for (const block of globals) {
     const names = block.global.layersBeforeImport;
-    if (!names) continue;
+    if (!names) {
+      continue;
+    }
     const order = [...new Set([...(config.layers ?? []), ...names])].filter(
       (name) => !registered.has(name)
     );
     if (order.length) {
       header.push({ css: `@layer ${order.join(', ')};` });
-      for (const name of order) registered.add(name);
+      for (const name of order) {
+        registered.add(name);
+      }
     }
     header.push(block);
   }
@@ -309,7 +315,9 @@ function renderRule(rule: PlannedDeclaration, resolve: AssetUrlResolver): string
 function canonicalRuleDedupKey(rule: PlannedDeclaration): string {
   const id = rule.identity;
   // Use the same identity fields for class allocation and cross-file sharing.
-  if ('state' in id) return createReadableAtomicName(id);
+  if ('state' in id) {
+    return createReadableAtomicName(id);
+  }
 
   const fallbacks =
     id.fallbackValues

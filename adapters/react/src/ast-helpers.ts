@@ -38,9 +38,21 @@ export function isRuntimeGssImport(node: t.Node): node is t.ImportDeclaration {
   );
 }
 
+export function readNodeRange(node: t.Node): { start: number; end: number } | undefined {
+  if (
+    node.start === null ||
+    node.start === undefined ||
+    node.end === null ||
+    node.end === undefined
+  ) {
+    return undefined;
+  }
+  return { start: node.start, end: node.end };
+}
+
 export function diagnosticRange(node: t.Node): Pick<ReactGssDiagnostic, 'range'> {
-  if (node.start == null || node.end == null) return {};
-  return { range: { start: node.start, end: node.end } };
+  const range = readNodeRange(node);
+  return range ? { range } : {};
 }
 
 export function unwrapTsExpression(expr: t.Expression | t.Super): t.Expression | t.Super {
@@ -179,7 +191,9 @@ export function resolveScopePath(
   let nodes = schema.exports;
   let scope: ReactScopeNodeSchema | undefined;
   for (const name of names) {
-    if (!Object.hasOwn(nodes, name)) return undefined;
+    if (!Object.hasOwn(nodes, name)) {
+      return undefined;
+    }
     scope = nodes[name]!;
     nodes = scope.targets;
   }

@@ -14,7 +14,9 @@ export function emitProductionSnapshot(
   const metadata: Record<string, string> = {};
   const mapAsset = 'gss.css.map';
   const linkedCss = (css: string, cssFileName: string) => {
-    if (!css) return css;
+    if (!css) {
+      return css;
+    }
     const relative = posix.relative(posix.dirname(cssFileName || 'gss.css'), mapAsset);
     const url = relative.split('/').map(encodeURIComponent).join('/');
     return `${css}\n/*# sourceMappingURL=${url.startsWith('../') ? url : `./${url}`} */`;
@@ -43,7 +45,9 @@ export function emitProductionSnapshot(
     cssPath = candidate;
     snapshot = next;
   }
-  if (cssAsset === undefined) context.error('Cannot stabilize GSS CSS asset URL paths.');
+  if (cssAsset === undefined) {
+    context.error('Cannot stabilize GSS CSS asset URL paths.');
+  }
   if (snapshot.css) {
     metadata[mapAsset] = JSON.stringify({ ...snapshot.sourceMap, file: cssAsset }) + '\n';
   }
@@ -58,7 +62,9 @@ export function emitProductionSnapshot(
         2
       ) + '\n';
   }
-  if (!deferMetadata) emitProductionMetadata(context, bundle, metadata);
+  if (!deferMetadata) {
+    emitProductionMetadata(context, bundle, metadata);
+  }
   linkProductionStylesheet(bundle, cssAsset, base);
   return { cssAsset, discarded, metadata };
 }
@@ -69,7 +75,9 @@ export function emitProductionMetadata(
   metadata: Record<string, string>
 ): void {
   for (const [fileName, source] of Object.entries(metadata)) {
-    if (bundle[fileName]) context.error(`GSS output ${fileName} already exists.`);
+    if (bundle[fileName]) {
+      context.error(`GSS output ${fileName} already exists.`);
+    }
     context.emitFile({ type: 'asset', fileName, source });
   }
 }
@@ -80,7 +88,9 @@ export function linkProductionStylesheet(
   base: string
 ): void {
   for (const entry of Object.values(bundle)) {
-    if (entry.type !== 'asset' || !entry.fileName.endsWith('.html')) continue;
+    if (entry.type !== 'asset' || !entry.fileName.endsWith('.html')) {
+      continue;
+    }
     const html =
       typeof entry.source === 'string' ? entry.source : new TextDecoder().decode(entry.source);
     const relativeBase = base === '' || base === './';

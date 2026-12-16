@@ -9,7 +9,9 @@ export function formatDiagnosticMessages(
     .map((d) => {
       const base = `[${d.code}] ${d.id}: ${d.message}`;
       const range = d.range;
-      if (!input || input.id !== d.id || !range) return base;
+      if (!input || input.id !== d.id || !range) {
+        return base;
+      }
       const { source } = input;
       const boundary = (n: number) =>
         Number.isInteger(n) &&
@@ -20,7 +22,9 @@ export function formatDiagnosticMessages(
           /[\uD800-\uDBFF]/.test(source[n - 1]!) &&
           /[\uDC00-\uDFFF]/.test(source[n] ?? '')
         );
-      if (!boundary(range.start) || !boundary(range.end) || range.end < range.start) return base;
+      if (!boundary(range.start) || !boundary(range.end) || range.end < range.start) {
+        return base;
+      }
       const lineStart = range.start === 0 ? 0 : source.lastIndexOf('\n', range.start - 1) + 1;
       const lineEnd = source.indexOf('\n', range.start);
       const line = source

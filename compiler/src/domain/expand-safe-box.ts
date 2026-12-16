@@ -40,7 +40,9 @@ export function discardInvalidBoxWrites(
   return rules.map((rule) => {
     const declarations = rule.declarations.flatMap((declaration) => {
       const cached = filtered.get(declaration);
-      if (cached) return cached;
+      if (cached) {
+        return cached;
+      }
       const sequence = declarationSequence(declaration);
       const kept = !filterNegativePadding
         ? sequence
@@ -55,9 +57,13 @@ export function discardInvalidBoxWrites(
                       )
                     ? 1
                     : 0;
-            if (!max) return true;
+            if (!max) {
+              return true;
+            }
             const values = valueComponents(value);
-            if (values.length > max || !values.every(isPixelLengthOrZero)) return true;
+            if (values.length > max || !values.every(isPixelLengthOrZero)) {
+              return true;
+            }
             return !values.some((entry) => /px$/i.test(entry) && Number.parseFloat(entry) < 0);
           });
       const last = kept.at(-1);
@@ -98,7 +104,9 @@ function expandBox(
   policy: (typeof boxExpansions)[number]
 ): readonly ParsedStyleRule[] {
   const { shorthand, allowCrossScope, isolateAliases, syntax } = policy;
-  if (!syntax) return rules;
+  if (!syntax) {
+    return rules;
+  }
   const declarations = [...new Set(rules.flatMap((rule) => rule.declarations))];
   const isSide = (property: string) => syntax.properties.includes(property);
   if (
@@ -107,8 +115,9 @@ function expandBox(
         declaration.fallbacks?.length &&
         propertiesMayOverlapForModuleOrder(declaration.property, shorthand)
     )
-  )
+  ) {
     return rules;
+  }
   // Scroll boxes, logical axes and border widths require alias isolation even
   // within one rule. Logical expansion writes start/end, never mapped physical
   // sides. See PROPERTY-ORDER-DESIGN.md for the fallback and direction contract.
@@ -120,15 +129,20 @@ function expandBox(
         !isSide(property) &&
         propertiesMayOverlapForModuleOrder(property, shorthand)
     )
-  )
+  ) {
     return rules;
+  }
   // Selector-list branches share declaration identity, including after expansion.
   const expanded = new Map<ParsedDeclaration, readonly ParsedDeclaration[]>();
   const replacementFor = (declaration: ParsedDeclaration) => {
     const cached = expanded.get(declaration);
-    if (cached) return cached;
+    if (cached) {
+      return cached;
+    }
     const writes = syntax.distribute(valueComponents(declaration.value));
-    if (!writes) return undefined;
+    if (!writes) {
+      return undefined;
+    }
     const replacement = writes.map((write) => ({ ...declaration, ...write }));
     expanded.set(declaration, replacement);
     return replacement;
@@ -142,8 +156,12 @@ function expandBox(
     ) &&
     declarations.some(({ property }) => isSide(property)) &&
     declarations.every((declaration) => {
-      if (declaration.property === shorthand) return replacementFor(declaration) !== undefined;
-      if (isSide(declaration.property)) return syntax.acceptsComponent(declaration.value);
+      if (declaration.property === shorthand) {
+        return replacementFor(declaration) !== undefined;
+      }
+      if (isSide(declaration.property)) {
+        return syntax.acceptsComponent(declaration.value);
+      }
       return !propertiesMayOverlapForModuleOrder(declaration.property, shorthand);
     });
   // Same-rule-only expansion must not change competition with another authored
@@ -154,18 +172,23 @@ function expandBox(
         propertiesMayOverlapForModuleOrder(property, shorthand)
       );
   return rules.map((rule) => {
-    if (competingDeclarations.some((entry) => !rule.declarations.includes(entry))) return rule;
+    if (competingDeclarations.some((entry) => !rule.declarations.includes(entry))) {
+      return rule;
+    }
     const shorthands = rule.declarations.filter(({ property }) => property === shorthand);
     const longhands = rule.declarations.filter(({ property }) => isSide(property));
     if (
       shorthands.length !== 1 ||
       (!crossScopeSafe && longhands.length === 0) ||
       longhands.some(({ value }) => !syntax.acceptsComponent(value))
-    )
+    ) {
       return rule;
+    }
     const declaration = shorthands[0]!;
     const replacement = replacementFor(declaration);
-    if (!replacement) return rule;
+    if (!replacement) {
+      return rule;
+    }
     return {
       ...rule,
       declarations: rule.declarations.flatMap((entry) =>

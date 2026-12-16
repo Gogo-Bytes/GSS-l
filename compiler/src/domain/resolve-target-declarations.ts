@@ -33,7 +33,9 @@ export function resolveTargetDeclarations<R extends RuleCandidate>(
   )
 ): readonly ResolvedTarget<R>[] {
   const targetPaths = new Map<string, readonly string[]>();
-  for (const path of declaredTargetPaths) targetPaths.set(serializePath(path), path);
+  for (const path of declaredTargetPaths) {
+    targetPaths.set(serializePath(path), path);
+  }
 
   return [...targetPaths.values()].map((targetPath) => {
     const occurrences = resolveOneTarget(rules, targetPath);
@@ -84,13 +86,19 @@ function comparePrecedence(
   right: RankedDeclaration<RuleCandidate>
 ): number {
   const important = Number(left.declaration.important) - Number(right.declaration.important);
-  if (important !== 0) return important;
+  if (important !== 0) {
+    return important;
+  }
 
   const specificity = left.specificity - right.specificity;
-  if (specificity !== 0) return specificity;
+  if (specificity !== 0) {
+    return specificity;
+  }
 
   const source = left.sourceOrdinal - right.sourceOrdinal;
-  if (source !== 0) return source;
+  if (source !== 0) {
+    return source;
+  }
 
   return left.declarationOrdinal - right.declarationOrdinal;
 }

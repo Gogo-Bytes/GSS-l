@@ -21,7 +21,9 @@ const sockets: WebSocket[] = [];
 const watchers: Rollup.RollupWatcher[] = [];
 
 afterEach(async () => {
-  for (const socket of sockets.splice(0)) socket.terminate();
+  for (const socket of sockets.splice(0)) {
+    socket.terminate();
+  }
   await Promise.all(watchers.splice(0).map((watcher) => watcher.close()));
   await Promise.all(servers.splice(0).map((server) => server.close()));
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
@@ -51,7 +53,9 @@ async function fixture(source: string, plugins: Plugin[] = [], listen = false) {
     optimizeDeps: { noDiscovery: true, include: [] }
   });
   servers.push(server);
-  if (listen) await server.listen();
+  if (listen) {
+    await server.listen();
+  }
   return { root, id, server, container: server.environments.client.pluginContainer };
 }
 
@@ -61,7 +65,9 @@ it('locates a cold JSX precompilation syntax error in physical CSS, not the acti
       name: 'upstream-jsx-map',
       enforce: 'pre',
       transform(source, modId) {
-        if (!modId.endsWith('.tsx')) return;
+        if (!modId.endsWith('.tsx')) {
+          return;
+        }
         return {
           code: source,
           map: {
@@ -180,7 +186,9 @@ it('formats the failed read snapshot even if the file has already changed', asyn
       hotUpdate: {
         order: 'pre',
         async handler(context) {
-          if (this.environment.name !== 'client' || replaced) return;
+          if (this.environment.name !== 'client' || replaced) {
+            return;
+          }
           replaced = true;
           const source = await context.read();
           await writeFile(context.file, '.card { color: green; }');
@@ -247,7 +255,9 @@ it.each(['.card { color:green; }', '.panel { color:blue; }'])(
     await vi.waitFor(() =>
       expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'full-reload' }))
     );
-    if (next.includes('.panel')) expect(await server.transformRequest('/Card.tsx')).toBeDefined();
+    if (next.includes('.panel')) {
+      expect(await server.transformRequest('/Card.tsx')).toBeDefined();
+    }
   }
 );
 
@@ -309,15 +319,22 @@ it('locates a failed cached production refresh and recovers on a later watch bui
       rollupOptions: { input: `${root}/Card.tsx` }
     }
   });
-  if (!('on' in watcher)) throw new Error('Expected watcher.');
+  if (!('on' in watcher)) {
+    throw new Error('Expected watcher.');
+  }
   watchers.push(watcher);
   const nextBuild = () =>
     new Promise<void>((resolve, reject) => {
       const receive = (event: Rollup.RollupWatcherEvent) => {
-        if (event.code !== 'BUNDLE_END' && event.code !== 'ERROR') return;
+        if (event.code !== 'BUNDLE_END' && event.code !== 'ERROR') {
+          return;
+        }
         watcher.off('event', receive);
-        if (event.code === 'ERROR') reject(event.error);
-        else resolve();
+        if (event.code === 'ERROR') {
+          reject(event.error);
+        } else {
+          resolve();
+        }
       };
       watcher.on('event', receive);
     });
@@ -340,7 +357,9 @@ it('locates a dynamic style access error in the JSX snapshot received from the p
       name: 'insert-line-before-adapter',
       enforce: 'pre',
       transform(code, modId) {
-        if (modId.endsWith('Card.tsx')) return '// generated preamble\n' + code;
+        if (modId.endsWith('Card.tsx')) {
+          return '// generated preamble\n' + code;
+        }
       }
     }
   ]);
@@ -408,7 +427,9 @@ export const Card = () => <div className={[styles.card, other.other].join(' ')} 
     throw new Error('Expected one build output.');
   }
   const chunk = output.output.find((item) => item.type === 'chunk')!;
-  if (chunk.type !== 'chunk') throw new Error('Expected JS output.');
+  if (chunk.type !== 'chunk') {
+    throw new Error('Expected JS output.');
+  }
   expect(chunk.code).not.toContain('$class');
   const built = await import(
     `data:text/javascript;base64,${Buffer.from(chunk.code).toString('base64')}`

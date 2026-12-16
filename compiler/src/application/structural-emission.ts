@@ -100,7 +100,9 @@ export function emitStructuralRules(
 
     for (const declaration of declarations) {
       const write = declarationFor(declaration);
-      if (!write) continue;
+      if (!write) {
+        continue;
+      }
       const identity: ContextualDeclarationIdentity = {
         ...relationIdentity,
         ...moduleOrder.get(declaration, instance),

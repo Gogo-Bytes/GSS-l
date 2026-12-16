@@ -110,7 +110,9 @@ export function emitObservedRules(
       const selector = `${ancestorPrefixSelector}${subjectPrefix}${`.${subjectMarker}`.repeat(subjectClassRepeat)}${nonPseudoSubjectSuffix}${conditions.join('')}${pseudoSuffix}`;
       for (const declaration of rule.declarations) {
         const write = declarationFor(declaration);
-        if (!write) continue;
+        if (!write) {
+          continue;
+        }
         rules.push({
           kind: 'contextual-atom',
           className: subjectMarker,
@@ -155,7 +157,9 @@ export function emitObservedRules(
 
       for (const declaration of rule.declarations) {
         const write = declarationFor(declaration);
-        if (!write) continue;
+        if (!write) {
+          continue;
+        }
         const identity: ObservedDeclarationIdentity = {
           ...relationIdentity,
           ...moduleOrder.get(declaration, { rule, targetPath, observation }),

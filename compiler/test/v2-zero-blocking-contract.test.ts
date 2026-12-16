@@ -13,7 +13,9 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
       source:
         '@import url(b.css) screen; @import "c.css"; @custom-media --big (width > 10em); @layer { .b { color: red } }'
     };
-    for (const sheet of [b, a]) expect(session.replaceStylesheet(sheet).diagnostics).toEqual([]);
+    for (const sheet of [b, a]) {
+      expect(session.replaceStylesheet(sheet).diagnostics).toEqual([]);
+    }
     const { css, manifest } = session.finalize();
     expect(css).toMatch(/^@import "a.css";\s+@import url\(b.css\) screen;\s+@import "c.css";/);
     expect(css).toContain('@custom-media --big (width > 10em);');
@@ -390,7 +392,9 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
       };
       const compile = (modules: (typeof card)[]) => {
         const session = createGssCompilerSession({ projectRoot: '/project' });
-        for (const mod of modules) expect(session.replaceStylesheet(mod).committed).toBe(true);
+        for (const mod of modules) {
+          expect(session.replaceStylesheet(mod).committed).toBe(true);
+        }
         return session.finalize();
       };
       const forward = compile([card, other]);
@@ -467,7 +471,9 @@ describe('module-local media order', () => {
       id: `/project/${i}.gss`,
       source
     }));
-    for (const input of inputs) expect(session.replaceStylesheet(input).committed).toBe(true);
+    for (const input of inputs) {
+      expect(session.replaceStylesheet(input).committed).toBe(true);
+    }
     expect(colors(session)).toEqual(['red', 'blue', 'red']);
     expect(session.finalize().manifest.rules.map((r) => r.origins.length)).toEqual([3, 5, 3]);
     const full = session.finalize().css;
@@ -481,8 +487,9 @@ describe('module-local media order', () => {
     expect(edited.early!.selfClassName).toBe(edited.late!.selfClassName);
     expect(session.replaceStylesheet({ id, source: a + b + c }).committed).toBe(true);
     const fresh = compile(a + b + c);
-    for (const input of inputs.reverse())
+    for (const input of inputs.reverse()) {
       expect(fresh.replaceStylesheet(input).committed).toBe(true);
+    }
     expect(session.finalize().css).toBe(full);
     expect(session.finalize().manifest).toEqual(fresh.finalize().manifest);
     expect(session.getScopeSchema(id)).toEqual(fresh.getScopeSchema(id));

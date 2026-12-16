@@ -1,5 +1,6 @@
 import eslint from '@eslint/js';
 import eslintConfigPrettier from 'eslint-config-prettier';
+import unicorn from 'eslint-plugin-unicorn';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
@@ -9,8 +10,8 @@ export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['compiler/src/**/*.ts'],
-    ignores: ['compiler/src/domain/css-syntax.ts', '**/*.d.ts'],
+    files: ['compiler/src/application/**/*.ts', 'compiler/src/infrastructure/**/*.ts'],
+    ignores: ['**/*.d.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -80,6 +81,36 @@ export default tseslint.config(
     }
   },
   {
+    files: ['**/*.ts', '**/*.tsx', '**/*.js', '**/*.mjs'],
+    plugins: { unicorn },
+    rules: {
+      eqeqeq: ['error', 'always'],
+      'no-else-return': 'error',
+      'no-var': 'error',
+      'prefer-const': 'error',
+      'object-shorthand': 'error',
+      'unicorn/filename-case': ['error', { case: 'kebabCase' }],
+      'unicorn/prefer-node-protocol': 'error'
+    }
+  },
+  {
+    files: [
+      'compiler/src/**/*.ts',
+      'adapters/*/src/**/*.ts',
+      'integrations/*/src/**/*.ts',
+      'types/src/**/*.ts'
+    ],
+    rules: {
+      'max-depth': ['error', 4]
+    }
+  },
+  {
+    files: ['**/*.tsx'],
+    rules: {
+      'unicorn/filename-case': 'off'
+    }
+  },
+  {
     files: ['**/*.ts', '**/*.tsx'],
     rules: {
       '@typescript-eslint/consistent-type-imports': 'error',
@@ -93,5 +124,11 @@ export default tseslint.config(
       ]
     }
   },
-  eslintConfigPrettier
+  eslintConfigPrettier,
+  {
+    files: ['**/*.ts', '**/*.tsx', '**/*.js', '**/*.mjs'],
+    rules: {
+      curly: ['error', 'all']
+    }
+  }
 );

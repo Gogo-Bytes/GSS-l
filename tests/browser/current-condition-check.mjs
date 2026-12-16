@@ -403,7 +403,9 @@ async function checkModuleOrderIndependence(browser) {
       const other = { id: '/p/Other.gss', source: unrelated };
       for (const modules of [[main], [main, other], [other, main]]) {
         const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
-        for (const mod of modules) assert.deepEqual(session.replaceStylesheet(mod).diagnostics, []);
+        for (const mod of modules) {
+          assert.deepEqual(session.replaceStylesheet(mod).diagnostics, []);
+        }
         const classes = session.getScopeSchema(main.id).exports[target].selfClassName;
         const native = modules.map((mod) => mod.source).join('\n');
         await page.setContent(`<style>${native}\n${session.finalize().css}</style>
@@ -479,8 +481,9 @@ export async function checkExternalEscapedOpacity(browser) {
         for (const where of ['parent', 'card', 'none']) {
           const readings = await page.locator('section').evaluate((parent, where) => {
             parent.classList.toggle('active', where === 'parent');
-            for (const card of parent.querySelectorAll('b'))
+            for (const card of parent.querySelectorAll('b')) {
               card.classList.toggle('active', where === 'card');
+            }
             return [...parent.children].map(
               (el) => el.ownerDocument.defaultView.getComputedStyle(el).opacity
             );
@@ -712,7 +715,9 @@ async function checkSvgGeometry(browser) {
       for (const active of [true, false]) {
         const actual = await page.locator('svg').evaluate((svg, active) => {
           const [circle, rect, path] = svg.children;
-          for (const shape of svg.children) shape.classList.toggle('active', active);
+          for (const shape of svg.children) {
+            shape.classList.toggle('active', active);
+          }
           const { x, y, width, height } = circle.getBBox(),
             bounds = rect.getBBox();
           const point = svg.createSVGPoint();
@@ -1090,7 +1095,7 @@ async function checkExclusiveWitnesses(browser) {
         '.a[data-mode=off] .b',
         '<div class=a data-mode=on><div class=a data-mode=off><i class=b></i></div></div>'
       ]
-    ])
+    ]) {
       for (const reverse of [false, true]) {
         const rules = [`${left}{color:red}`, `${right}{color:blue}`];
         const source = (reverse ? rules.reverse() : rules).join('');
@@ -1124,6 +1129,7 @@ async function checkExclusiveWitnesses(browser) {
           reverse ? red : blue
         );
       }
+    }
     // A weaker rule refining only one side of the tie must not lift its equal-strength competitor.
     for (const reverse of [false, true]) {
       const on = '.a[data-mode=on][x] .b{color:red}',
@@ -1302,7 +1308,7 @@ async function checkChildConditions(browser) {
 async function checkStructuralShorthandTie(browser) {
   const page = await browser.newPage();
   try {
-    for (const withFunction of [false, true])
+    for (const withFunction of [false, true]) {
       for (const redLast of [false, true]) {
         const red = `.p${withFunction ? ':is([x],[y][z])' : '[x]'} > .b{background-color:red}`;
         const blue = `.q[v][w]${withFunction ? '[u]' : ''}{background:var(--paint)}`;
@@ -1344,6 +1350,7 @@ async function checkStructuralShorthandTie(browser) {
           ]);
         }
       }
+    }
   } finally {
     await page.close();
   }
@@ -1398,7 +1405,7 @@ async function checkWrapAlias(browser) {
 async function checkStructuralFunctionComposition(browser) {
   const page = await browser.newPage();
   try {
-    for (const fn of ['is', 'not', 'where'])
+    for (const fn of ['is', 'not', 'where']) {
       for (const redLast of [false, true]) {
         const args = fn === 'not' ? '[q],[y][z]' : '[x],[y][z]';
         const red = `.p:${fn}(${args}) > .b{color:red}`;
@@ -1443,6 +1450,7 @@ async function checkStructuralFunctionComposition(browser) {
           );
         }
       }
+    }
   } finally {
     await page.close();
   }
@@ -1497,7 +1505,7 @@ async function checkEquivalentStructuralFunctions(browser) {
 async function checkFunctionalCompositionOrder(browser) {
   const page = await browser.newPage();
   try {
-    for (const fn of ['is', 'where', 'not'])
+    for (const fn of ['is', 'where', 'not']) {
       for (const redLast of [true, false]) {
         // Only [x] matches :is, but the unmatched [z][w] branch supplies its specificity.
         const argument = fn === 'not' ? '[z],[z][w]' : '[x],[z][w]';
@@ -1526,6 +1534,7 @@ async function checkFunctionalCompositionOrder(browser) {
           );
         }
       }
+    }
   } finally {
     await page.close();
   }
@@ -1615,7 +1624,7 @@ async function checkFunctionalAttributes(browser) {
 }
 
 async function checkOwnedCurrentConditions(browser) {
-  for (const property of ['color', 'background-color'])
+  for (const property of ['color', 'background-color']) {
     for (const deepLast of [true, false]) {
       const pressed = `.button[aria-pressed=true]{${property}:blue}`;
       const deep = `.panel .button{${property}:green}`;
@@ -1664,6 +1673,7 @@ async function checkOwnedCurrentConditions(browser) {
         await page.close();
       }
     }
+  }
 }
 
 async function checkObservedAnchors(browser) {

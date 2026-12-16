@@ -51,7 +51,9 @@ export function planFixedModuleOrder(
   const orders = new Map<string, DeclarationOrder>();
 
   for (const first of occurrences) {
-    if (!pending.delete(first)) continue;
+    if (!pending.delete(first)) {
+      continue;
+    }
     const family = [first];
     for (let i = 0; i < family.length; i += 1) {
       for (const other of pending) {
@@ -83,7 +85,9 @@ export function planFixedModuleOrder(
       (!mixedCustom || family.every((o) => Boolean(orderedRules?.has(o.instance.rule))));
 
     if (new Set(family.map(({ declaration }) => declaration)).size < 2) {
-      for (const o of family) orders.set(o.key, { atomRank: 1, orderSlot: 1 });
+      for (const o of family) {
+        orders.set(o.key, { atomRank: 1, orderSlot: 1 });
+      }
       continue;
     }
 
@@ -141,8 +145,11 @@ export function planFixedModuleOrder(
     const buckets: Occurrence[][] = [];
     for (const o of family) {
       const previous = buckets.at(-1);
-      if (previous && compare(previous[0]!, o) === 0) previous.push(o);
-      else buckets.push([o]);
+      if (previous && compare(previous[0]!, o) === 0) {
+        previous.push(o);
+      } else {
+        buckets.push([o]);
+      }
     }
     const groups = orderedSequence || mixedCustom ? buckets : mergePureRuns(buckets, heights);
     assignOrders(groups, orderedSequence, config, orders);
@@ -151,7 +158,9 @@ export function planFixedModuleOrder(
   return {
     get(declaration: ParsedDeclaration, binding: OrderBinding): DeclarationOrder {
       const order = orders.get(key(declaration, binding));
-      if (!order) throw new Error('Missing module order for bound declaration');
+      if (!order) {
+        throw new Error('Missing module order for bound declaration');
+      }
       return order;
     }
   };
@@ -173,7 +182,9 @@ function assignOrders(
     const ancestors = new Map<string, Version>();
     for (const previous of placed) {
       const sameSequence = orderedSequence && previous.write.instance.rule === write.instance.rule;
-      if (!sameSequence && !overlap(previous.write, write)) continue;
+      if (!sameSequence && !overlap(previous.write, write)) {
+        continue;
+      }
       const gap = conditionGap(previous.write.instance.rule.conditions, conditions, config);
       orderSlot = Math.max(orderSlot, previous.orderSlot + gap);
       // Project paths through other properties onto each property's versions.
@@ -196,7 +207,9 @@ function assignOrders(
       : 1;
     ancestors.set(write.propertyKey, { rank: atomRank, conditions });
     placed.push({ write, orderSlot, ancestors });
-    for (const o of group) orders.set(o.key, { atomRank, orderSlot });
+    for (const o of group) {
+      orders.set(o.key, { atomRank, orderSlot });
+    }
   }
 }
 
@@ -256,7 +269,9 @@ function mergePureRuns(
     // only across writes with no incident edge, stopping at the first barrier.
     let i = groups.length - 1;
     if (eligible) {
-      while (i >= 0 && !overlap(groups[i]![0]!, bucket[0]!)) i--;
+      while (i >= 0 && !overlap(groups[i]![0]!, bucket[0]!)) {
+        i--;
+      }
     }
     if (eligible && i >= 0 && signatures[i] === value) {
       groups[i]!.push(...bucket);

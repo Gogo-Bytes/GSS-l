@@ -36,8 +36,9 @@ export function renderCssWithSourceMap(
     parts.push(block.css);
     if (block.origin) {
       const source = sourceTexts.get(block.origin.moduleId);
-      if (source === undefined)
+      if (source === undefined) {
         throw new Error(`Missing committed GSS source for ${block.origin.moduleId}.`);
+      }
       const addOrigin = (generatedLine: number, generatedColumn: number, offset: number) => {
         const before = source.slice(0, offset).split(/\r\n|\r|\n/);
         addSegment(
@@ -59,15 +60,18 @@ export function renderCssWithSourceMap(
       ) => {
         // This is only the first value boundary, not a claim about tokens within the value.
         // Comments or escaped property syntax make that boundary ambiguous here.
-        if (declaration.raws.between !== ': ') return;
+        if (declaration.raws.between !== ': ') {
+          return;
+        }
         const authored = source.slice(offset);
         const prefix = /^[-_a-zA-Z0-9]+[\t\n\f\r ]*:[\t\n\f\r ]*/.exec(authored)?.[0];
         if (
           !prefix ||
           authored[prefix.length] === ';' ||
           authored.slice(prefix.length).startsWith('/*')
-        )
+        ) {
           return;
+        }
         addOrigin(
           generatedLine,
           generatedColumn + declaration.prop.length + 2,
@@ -79,7 +83,9 @@ export function renderCssWithSourceMap(
         parseCss(block.css).walkRules((rule) => {
           const frame = block.origin!.frameOffsets!.get(rule.selector);
           const start = rule.source?.start;
-          if (!frame || !start) return;
+          if (!frame || !start) {
+            return;
+          }
           addOrigin(line + start.line - 1, start.column - 1, frame.offset);
           rule.walkDecls((declaration) => {
             const position = declaration.source?.start;
@@ -129,7 +135,9 @@ export function renderCssWithSourceMap(
       version: 3,
       names: [...encoded.names],
       sources: encoded.sources.map((source) => {
-        if (source === null) throw new Error('GSS source map contains an unmapped source entry.');
+        if (source === null) {
+          throw new Error('GSS source map contains an unmapped source entry.');
+        }
         return source;
       }),
       mappings: encoded.mappings,

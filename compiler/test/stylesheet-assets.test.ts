@@ -306,7 +306,9 @@ describe('stylesheet Asset references', () => {
     expect(session.invalidate('/project/b.gss')).toMatchObject({ changed: true });
     snapshot = session.finalize({
       resolveAssetUrl: (identity) => {
-        if (identity === 'icons/one.svg') throw new Error('stale Asset requested');
+        if (identity === 'icons/one.svg') {
+          throw new Error('stale Asset requested');
+        }
         return `/out/${identity}`;
       }
     });

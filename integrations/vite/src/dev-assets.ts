@@ -17,7 +17,9 @@ export function createDevAssetOwner(server: ViteDevServer) {
       server.middlewares.use((request, response, next) => {
         const pathname = new URL(request.originalUrl ?? request.url ?? '/', 'http://gss.invalid')
           .pathname;
-        if (!pathname.startsWith(prefix)) return next();
+        if (!pathname.startsWith(prefix)) {
+          return next();
+        }
         const token = pathname.slice(prefix.length).split('/')[0]!;
         const asset = disposed ? undefined : (current.get(token) ?? previous.get(token));
         if (!asset) {
@@ -51,7 +53,7 @@ export function createDevAssetOwner(server: ViteDevServer) {
     resolve(assets: Iterable<StylesheetAsset[]>) {
       const next = new Map<string, StylesheetAsset>();
       const urls = new Map<string, string>();
-      for (const contribution of assets)
+      for (const contribution of assets) {
         for (const asset of contribution) {
           const token = createHash('sha256')
             .update(JSON.stringify([asset.identity, asset.path, asset.contents]))
@@ -65,6 +67,7 @@ export function createDevAssetOwner(server: ViteDevServer) {
             `${prefix}${token}/${encodeURIComponent(asset.name)}${query}${query ? '&' : '?'}gss-v=${token}${fragment}`
           );
         }
+      }
       if (next.size !== current.size || [...next.keys()].some((key) => !current.has(key))) {
         previous = current;
         current = next;
@@ -75,7 +78,9 @@ export function createDevAssetOwner(server: ViteDevServer) {
       }
       return (identity: string) => {
         const url = urls.get(identity);
-        if (!url) throw new Error(`Missing dev GSS Asset ${identity}.`);
+        if (!url) {
+          throw new Error(`Missing dev GSS Asset ${identity}.`);
+        }
         return url;
       };
     },

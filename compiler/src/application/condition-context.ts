@@ -28,7 +28,9 @@ export function selectorListBranch(
 }
 
 export function canonicalCondition(conditions: readonly ParsedCondition[]): string {
-  if (conditions.length === 0) return 'base';
+  if (conditions.length === 0) {
+    return 'base';
+  }
   return conditions
     .map(({ kind, query, scopeModule }) =>
       scopeModule === undefined

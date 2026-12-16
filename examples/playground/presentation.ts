@@ -93,7 +93,9 @@ export function fixtureTitle(fixture: { name: string; family: string }) {
     'external-attribute-css-escape-value': '外部属性值中的 CSS 转义'
   };
   const name = fixture.name;
-  if (exact[name]) return exact[name];
+  if (exact[name]) {
+    return exact[name];
+  }
   const order = /(?:reverse|reversed)(?:$|-)/.test(name) ? '逆序' : '正序';
   if (
     /^(registered-(media|supports|container)|native-layers|nested-layers|cross-layer-specificity)-/.test(
@@ -109,29 +111,45 @@ export function fixtureTitle(fixture: { name: string; family: string }) {
           : '跨层选择器优先级';
     return `${category} · 源码${/(?:reverse|reversed)-source/.test(name) ? '逆序' : '正序'} / 配置${/(?:reverse|reversed)-config/.test(name) ? '逆序' : '正序'}`;
   }
-  if (name.startsWith('layer-registered-media-')) return `层叠层中的已注册 media 条件 · ${order}`;
-  if (name.startsWith('keyframes-distinct-names-'))
+  if (name.startsWith('layer-registered-media-')) {
+    return `层叠层中的已注册 media 条件 · ${order}`;
+  }
+  if (name.startsWith('keyframes-distinct-names-')) {
     return `不同动画名分别引用各自的关键帧 · ${order}`;
-  if (name.startsWith('pseudo-authored-priority-'))
+  }
+  if (name.startsWith('pseudo-authored-priority-')) {
     return `伪元素声明优先级 · ${order} / ${name.endsWith('important') ? 'important' : '普通声明'}`;
-  if (name.startsWith('descendant-cascade-')) return `后代样式的层叠 · ${order}`;
-  if (name.startsWith('observed-boundary-'))
+  }
+  if (name.startsWith('descendant-cascade-')) {
+    return `后代样式的层叠 · ${order}`;
+  }
+  if (name.startsWith('observed-boundary-')) {
     return `${name.includes('-checked-') ? ':has(:checked)' : ':has() 类名观察'} 边界 · ${name.includes('-without-') ? '无附加条件' : '带无关条件'}`;
-  if (name.startsWith('child-boundary-'))
+  }
+  if (name.startsWith('child-boundary-')) {
     return `子元素关系边界 · ${name.includes('-without-') ? '无附加条件' : name.includes('-with-') ? '带无关条件' : `${order} / ${name.endsWith('importance') ? 'important' : '选择器优先级'}`}`;
-  if (name.startsWith('structural-sibling-'))
+  }
+  if (name.startsWith('structural-sibling-')) {
     return `兄弟关系${name.includes('-state-') ? '与状态' : name.includes('-attribute-') ? '与属性' : '基础匹配'} · ${order}`;
-  if (name.startsWith('structural-unrelated-shared-effect-'))
+  }
+  if (name.startsWith('structural-unrelated-shared-effect-')) {
     return `无关结构共享属性效果 · ${name.endsWith('single-Module') ? '单一 Module' : order}`;
-  if (name.startsWith('structural-equal-specificity-intersection-'))
+  }
+  if (name.startsWith('structural-equal-specificity-intersection-')) {
     return `等优先级结构条件的交集 · ${order}`;
-  if (name.startsWith('has-selector-list-shared-branch-'))
+  }
+  if (name.startsWith('has-selector-list-shared-branch-')) {
     return `:has() 列表共享分支 · ${name.includes('-reversed-list-') ? '规则逆序' : '规则正序'} / ${name.includes('-weaker-') ? '弱项在前' : '强项在前'}`;
-  if (name.startsWith('has-selector-list-specificity-'))
+  }
+  if (name.startsWith('has-selector-list-specificity-')) {
     return `:has() 列表的选择器优先级 · ${order}`;
-  if (name === 'has-conjunction-membership-and-repeated-specificity')
+  }
+  if (name === 'has-conjunction-membership-and-repeated-specificity') {
     return '连续 :has() 的匹配与重复权重';
-  if (name.startsWith('has-type-only-list-')) return `:has() 的纯类型列表 · ${order}`;
+  }
+  if (name.startsWith('has-type-only-list-')) {
+    return `:has() 的纯类型列表 · ${order}`;
+  }
   if (name.startsWith('interleaved-owned-descendant-')) {
     const shape = name.includes('-general-root-')
       ? '一般兄弟起点'
@@ -180,15 +198,26 @@ const compilerNames: Record<string, string> = {
   'syntax-error-rollback': '语法错误拒绝并保留上一份有效快照'
 };
 export function compilerTitle(entry: { id: string; title: string }) {
-  if (entry.id.startsWith('effect-')) return `属性效果分类 · ${entry.id.slice(7)}`;
-  if (entry.id.startsWith('state-')) return `当前节点 · :${entry.id.slice(6)}`;
-  if (entry.id.startsWith('ancestor-')) return `祖先节点 · :${entry.id.slice(9)}`;
-  if (entry.id.startsWith('pseudo-')) return `伪元素 · ::${entry.id.slice(7)}`;
-  if (entry.id.startsWith('functional-')) return `函数条件 · :${entry.id.slice(11)}()`;
-  if (entry.id.startsWith('relation-'))
+  if (entry.id.startsWith('effect-')) {
+    return `属性效果分类 · ${entry.id.slice(7)}`;
+  }
+  if (entry.id.startsWith('state-')) {
+    return `当前节点 · :${entry.id.slice(6)}`;
+  }
+  if (entry.id.startsWith('ancestor-')) {
+    return `祖先节点 · :${entry.id.slice(9)}`;
+  }
+  if (entry.id.startsWith('pseudo-')) {
+    return `伪元素 · ::${entry.id.slice(7)}`;
+  }
+  if (entry.id.startsWith('functional-')) {
+    return `函数条件 · :${entry.id.slice(11)}()`;
+  }
+  if (entry.id.startsWith('relation-')) {
     return (
       ['子元素关系 · >', '相邻兄弟 · +', '后续兄弟 · ~'][Number(entry.id.slice(9))] ?? entry.title
     );
+  }
   return compilerNames[entry.id] ?? entry.title;
 }
 export const adapterTitles: Record<string, string> = {

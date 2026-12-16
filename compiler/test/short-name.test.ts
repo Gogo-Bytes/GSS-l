@@ -52,7 +52,9 @@ it.each([false, true])(
       { id: '/project/a.gss', source: '.a { color: red; }' },
       { id: '/project/b.gss', source: '.b :global(.gZaFa4tBh) { display: block; }' }
     ];
-    if (reverse) inputs.reverse();
+    if (reverse) {
+      inputs.reverse();
+    }
     expect(session.replaceStylesheet(inputs[0]!).committed).toBe(true);
     const previous = session.finalize();
     expect(session.replaceStylesheet(inputs[1]!)).toMatchObject({
@@ -127,8 +129,9 @@ it('keeps dependent identities, rule order and names deterministic across modes,
   ] as const;
   const compile = (root: string, mode: 'development' | 'production', reverse: boolean) => {
     const session = createGssCompilerSession({ projectRoot: root, namingMode: mode });
-    for (const [id, source] of reverse ? [...sources].reverse() : sources)
+    for (const [id, source] of reverse ? [...sources].reverse() : sources) {
       expect(session.replaceStylesheet({ id: `${root}/${id}`, source }).committed).toBe(true);
+    }
     return session.finalize();
   };
   const prod = compile('/project', 'production', false);

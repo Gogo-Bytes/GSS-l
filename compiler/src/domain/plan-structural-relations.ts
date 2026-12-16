@@ -30,10 +30,16 @@ export function sameStringArray(
   a: readonly string[] | undefined,
   b: readonly string[] | undefined
 ): boolean {
-  if (a === b) return true;
-  if (!a || !b || a.length !== b.length) return false;
+  if (a === b) {
+    return true;
+  }
+  if (!a || !b || a.length !== b.length) {
+    return false;
+  }
   for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) return false;
+    if (a[i] !== b[i]) {
+      return false;
+    }
   }
   return true;
 }
@@ -42,9 +48,13 @@ function samePathMatrix(
   a: readonly (readonly string[])[],
   b: readonly (readonly string[])[]
 ): boolean {
-  if (a.length !== b.length) return false;
+  if (a.length !== b.length) {
+    return false;
+  }
   for (let i = 0; i < a.length; i += 1) {
-    if (!sameStringArray(a[i], b[i])) return false;
+    if (!sameStringArray(a[i], b[i])) {
+      return false;
+    }
   }
   return true;
 }
@@ -53,29 +63,45 @@ export function sameConditions(
   a: readonly ParsedCondition[],
   b: readonly ParsedCondition[]
 ): boolean {
-  if (a.length !== b.length) return false;
+  if (a.length !== b.length) {
+    return false;
+  }
   for (let i = 0; i < a.length; i += 1) {
-    if (a[i]!.kind !== b[i]!.kind || a[i]!.query !== b[i]!.query) return false;
+    if (a[i]!.kind !== b[i]!.kind || a[i]!.query !== b[i]!.query) {
+      return false;
+    }
   }
   return true;
 }
 
 function implies(a: Constraint, b: Constraint): boolean {
-  if (!sameStringArray(a.targetPath, b.targetPath)) return false;
-  if (b.observation && a.observation !== b.observation) return false;
+  if (!sameStringArray(a.targetPath, b.targetPath)) {
+    return false;
+  }
+  if (b.observation && a.observation !== b.observation) {
+    return false;
+  }
   if (b.runtime) {
-    if (!a.runtime || a.runtime.edges.length < b.runtime.edges.length) return false;
+    if (!a.runtime || a.runtime.edges.length < b.runtime.edges.length) {
+      return false;
+    }
     const suffixPaths = a.runtime.paths.slice(-b.runtime.paths.length);
-    if (!samePathMatrix(suffixPaths, b.runtime.paths)) return false;
+    if (!samePathMatrix(suffixPaths, b.runtime.paths)) {
+      return false;
+    }
     const aligned = a.runtime.edges.slice(a.runtime.edges.length - b.runtime.edges.length);
     const edgesImplied = aligned.every(
       (edge, index) =>
         edge === b.runtime!.edges[index] ||
         (edge === 'adjacent' && b.runtime!.edges[index] === 'general-sibling')
     );
-    if (!edgesImplied) return false;
+    if (!edgesImplied) {
+      return false;
+    }
   }
-  if (b.predicates.length === 0) return true;
+  if (b.predicates.length === 0) {
+    return true;
+  }
   if (
     !sameStringArray(a.sourcePath, b.sourcePath) ||
     !b.predicates.every((part) => a.predicates.includes(part))
@@ -102,7 +128,9 @@ function constraintForInstance(instance: ComparisonInstance): Constraint {
 }
 
 export function strictlyRefines(a: ComparisonInstance, b: ComparisonInstance): boolean {
-  if (!a.witnesses || !b.witnesses || !sameContext(a, b)) return false;
+  if (!a.witnesses || !b.witnesses || !sameContext(a, b)) {
+    return false;
+  }
   const left = constraintForInstance(a);
   const right = constraintForInstance(b);
   return implies(left, right) && !implies(right, left);
@@ -130,7 +158,9 @@ function resolveEquivalentGroups(candidates: readonly Candidate[]) {
   );
   const pending = new Set(candidates);
   for (const first of candidates) {
-    if (!pending.has(first)) continue;
+    if (!pending.has(first)) {
+      continue;
+    }
     const group = [...pending].filter(
       (candidate) =>
         functionSignature.get(first) === functionSignature.get(candidate) &&
@@ -138,7 +168,9 @@ function resolveEquivalentGroups(candidates: readonly Candidate[]) {
         implies(first.constraint, candidate.constraint) &&
         implies(candidate.constraint, first.constraint)
     );
-    for (const candidate of group) pending.delete(candidate);
+    for (const candidate of group) {
+      pending.delete(candidate);
+    }
     for (const [instance, selected] of equivalentWriteWinners(group.map((c) => c.instance))) {
       const declarations = instance.declarations;
       emission.set(
@@ -184,7 +216,9 @@ export function planStructuralRelations(
   );
   function rank(candidate: Candidate): number {
     const previous = ranks.get(candidate);
-    if (previous !== undefined) return previous;
+    if (previous !== undefined) {
+      return previous;
+    }
     const broader = candidates.filter(
       (other) =>
         sameContext(candidate.instance, other.instance) &&

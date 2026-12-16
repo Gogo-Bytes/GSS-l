@@ -24,18 +24,23 @@ export async function readStylesheetAssets(
 ): Promise<StylesheetAsset[]> {
   const discovery = discoverStylesheetAssets({ id, source });
   // Let replaceStylesheet report the original structured parse diagnostics.
-  if (discovery.diagnostics.some(({ severity }) => severity === 'error')) return [];
+  if (discovery.diagnostics.some(({ severity }) => severity === 'error')) {
+    return [];
+  }
   const assets: StylesheetAsset[] = [];
   for (const url of discovery.urls) {
-    if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(url)) continue;
+    if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(url)) {
+      continue;
+    }
     const split = url.search(/[?#]/);
     const pathname = split < 0 ? url : url.slice(0, split);
     const suffix = split < 0 ? '' : url.slice(split);
     const publicPath = pathname.startsWith('/')
       ? posix.normalize(decodeURIComponent(pathname))
       : null;
-    if (publicPath !== null && !publicDir)
+    if (publicPath !== null && !publicDir) {
       throw new Error(`Cannot read GSS asset ${url}: publicDir is disabled.`);
+    }
     const requested = normalizePath(
       publicPath === null
         ? resolve(dirname(id), decodeURIComponent(pathname))
@@ -55,8 +60,9 @@ export async function readStylesheetAssets(
       authorize?.(path);
       watch(path);
       const logicalPath = normalizePath(relative(projectRoot, path));
-      if (publicPath === null && isAbsolute(logicalPath))
+      if (publicPath === null && isAbsolute(logicalPath)) {
         throw new Error('Cannot derive a project-relative Asset identity.');
+      }
       const identity =
         publicPath === null ? ['file', logicalPath, suffix] : ['public', publicPath, suffix];
       assets.push({

@@ -13,7 +13,9 @@ it.each([
   (logical, physical) => {
     for (const reverse of [false, true]) {
       const declarations = [`${logical}:1px`, `${physical}:2px`];
-      if (reverse) declarations.reverse();
+      if (reverse) {
+        declarations.reverse();
+      }
       const session = createGssCompilerSession({ projectRoot: '/project' });
       const result = session.replaceStylesheet({
         id: '/project/Order.gss',
@@ -184,14 +186,16 @@ const directionalPairs = families.flatMap((family) => {
 it.each(directionalPairs)(
   'orders %s with potentially overlapping %s without depending on family population',
   (property, competitor) => {
-    for (const count of [2, 3, 4])
+    for (const count of [2, 3, 4]) {
       for (const reverse of [false, true]) {
         const declarations = Array.from({ length: count }, (_, index) => ({
           name: `scope${index}`,
           property: index % 2 === 0 ? property : competitor,
           value: `${index + 1}px`
         }));
-        if (reverse) declarations.reverse();
+        if (reverse) {
+          declarations.reverse();
+        }
         const session = createGssCompilerSession({ projectRoot: '/project' });
         const source = declarations
           .map(({ name, property, value }) => `.${name}{${property}:${value}}`)
@@ -214,6 +218,7 @@ it.each(directionalPairs)(
           expect(schema.exports[name]!.selfClassName).toBe(rules[index]!.className)
         );
       }
+    }
   }
 );
 
@@ -231,7 +236,9 @@ function compile(source: string) {
 }
 function targetRules(session: ReturnType<typeof compile>, path = ['root', 'item']) {
   let node = { selfClassName: '', targets: session.getScopeSchema('/project/Order.gss')!.exports };
-  for (const part of path) node = node.targets[part]!;
+  for (const part of path) {
+    node = node.targets[part]!;
+  }
   return session
     .finalize()
     .manifest.rules.filter((rule) => node.selfClassName.split(' ').includes(rule.className));
@@ -253,17 +260,19 @@ it.each([
 
 it.each(families)('extends only proved ownership/structural order in %s', (family) => {
   const physical = family === 'inset' ? 'top' : `${family}-top`;
-  for (const relation of [' ', ' > '])
+  for (const relation of [' ', ' > ']) {
     for (const logical of [`${family}-inline-start`, `${family}-inline`]) {
       const strong = `.root${relation}.item{${physical}:2px}`;
       const weak = `.item{${logical}:1px}`;
       for (const reverse of [false, true]) {
         const session = compile(reverse ? weak + strong : strong + weak);
         expect(targetRules(session).map((rule) => rule.value)).toEqual(['1px', '2px']);
-        if (relation === ' ')
+        if (relation === ' ') {
           expect(targetRules(session, ['item']).map((rule) => rule.value)).toEqual(['1px']);
+        }
       }
     }
+  }
 });
 
 it('keeps disjoint physical sides, logical axes and different families unranked', () => {
@@ -387,14 +396,16 @@ it.each(['error', 'preserve-module'] as const)(
       };
     };
     const assertClean = () => {
-      for (const root of ['/project', '/relocated'])
+      for (const root of ['/project', '/relocated']) {
         for (const reverse of [false, true]) {
           const clean = createGssCompilerSession({ projectRoot: root, atomizationFallback });
           const entries = [...live];
-          for (const [id, source] of reverse ? entries.reverse() : entries)
+          for (const [id, source] of reverse ? entries.reverse() : entries) {
             expect(clean.replaceStylesheet({ id: `${root}/${id}`, source }).committed).toBe(true);
+          }
           expect(view(session, '/project')).toEqual(view(clean, root));
         }
+      }
     };
     const sources = [
       '.b{margin-left:2px}.c{margin-inline-start:1px}',
@@ -471,13 +482,15 @@ const fixedPairs = [
 it.each(fixedPairs)(
   'fixed policy emits physical %s after logical %s in admitted contexts',
   (physical, logical, pv, lv) => {
-    for (const reverse of [false, true])
+    for (const reverse of [false, true]) {
       for (const sameBlock of [false, true]) {
         const declarations = [
           [physical!, pv!],
           [logical!, lv!]
         ];
-        if (reverse) declarations.reverse();
+        if (reverse) {
+          declarations.reverse();
+        }
         const source = sameBlock
           ? `.item{${declarations.map(([p, v]) => `${p}:${v}`).join(';')}}`
           : declarations.map(([p, v], i) => `.scope${i}{${p}:${v}}`).join('');
@@ -488,6 +501,7 @@ it.each(fixedPairs)(
         ]);
         expect(session.finalize().manifest.rules).toHaveLength(2);
       }
+    }
   }
 );
 
@@ -566,14 +580,17 @@ it.each([false, true])(
     ] as const) {
       const rules = compile(reverse ? weak + strong : strong + weak).finalize().manifest.rules;
       expect(rules).toHaveLength(2);
-      if (!strong.includes(':hover'))
+      if (!strong.includes(':hover')) {
         expect(rules.every((rule) => !rule.className.includes('--rank_'))).toBe(true);
-      if (strong.includes('!important'))
+      }
+      if (strong.includes('!important')) {
         expect(rules.some((rule) => rule.property === 'inline-size' && rule.important)).toBe(true);
-      if (strong.includes(':hover'))
+      }
+      if (strong.includes(':hover')) {
         expect(
           rules.some((rule) => rule.property === 'inline-size' && rule.selector.endsWith(':hover'))
         ).toBe(true);
+      }
     }
     const rules = compile(
       '.item{border:2px solid red;border-left-color:green;border-inline-color:blue}'

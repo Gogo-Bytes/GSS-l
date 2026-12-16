@@ -27,7 +27,9 @@ describe('compileGssReference Asset bindings', () => {
       { resolveAssetUrl: (id) => `/two/${id}.svg` }
     );
     expect(first.success && second.success).toBe(true);
-    if (!first.success || !second.success) throw new Error('Expected bound images');
+    if (!first.success || !second.success) {
+      throw new Error('Expected bound images');
+    }
     expect(first.css).toContain('url("/one/a/icon.svg")');
     expect(first.css).toContain('url("/one/b/icon.svg")');
     expect(second.css).toContain('url("/two/a/icon.svg")');
@@ -73,7 +75,9 @@ describe('compileGssReference Asset bindings', () => {
       }
     );
     expect(result.success).toBe(true);
-    if (!result.success) throw new Error(JSON.stringify(result.diagnostics));
+    if (!result.success) {
+      throw new Error(JSON.stringify(result.diagnostics));
+    }
     expect(requested).toEqual(['opaque']);
     expect(result.css).toContain('background-image: url("/out.svg?q=%20#part");');
   });
@@ -180,7 +184,9 @@ describe('compileGssReference Asset bindings', () => {
     const source = `.card { background-image:${whitespace}${value}${whitespace}; }`;
     const unbound = compileGssReference({ config, modules: [{ id: 'A.gss', source }] });
     expect(unbound.success).toBe(true);
-    if (!unbound.success) throw new Error('Expected authored whitespace');
+    if (!unbound.success) {
+      throw new Error('Expected authored whitespace');
+    }
     expect(unbound.css).toBe(
       source.replace('.card', `.${unbound.scopeSchemas['A.gss']!.exports.card!.selfClassName}`)
     );
@@ -204,7 +210,9 @@ describe('compileGssReference Asset bindings', () => {
       }
     );
     expect(bound.success).toBe(true);
-    if (!bound.success) throw new Error('Expected whitespace around bound URL');
+    if (!bound.success) {
+      throw new Error('Expected whitespace around bound URL');
+    }
     expect(requested).toEqual(value === 'none' ? [] : ['image']);
     const values: string[] = [];
     postcss.parse(bound.css).walkDecls((declaration) => {
@@ -235,7 +243,9 @@ describe('compileGssReference Asset bindings', () => {
     );
     expect(result.success).toBe(true);
     expect(requested).toEqual(['image']);
-    if (!result.success) throw new Error('Expected unmodified quoted key');
+    if (!result.success) {
+      throw new Error('Expected unmodified quoted key');
+    }
     expect(result.css).toContain('url("/resolved.svg")');
   });
 
@@ -244,7 +254,9 @@ describe('compileGssReference Asset bindings', () => {
       '/* url(fake) */ .card { /* outside declaration */ background-image: url("a/*literal*/b"); /* after declaration */ }';
     const unbound = compileGssReference({ config, modules: [{ id: 'A.gss', source }] });
     expect(unbound.success).toBe(true);
-    if (!unbound.success) throw new Error('Expected literal comment text');
+    if (!unbound.success) {
+      throw new Error('Expected literal comment text');
+    }
     expect(unbound.css).toBe(
       source.replace('.card', `.${unbound.scopeSchemas['A.gss']!.exports.card!.selfClassName}`)
     );
@@ -264,7 +276,9 @@ describe('compileGssReference Asset bindings', () => {
       }
     );
     expect(bound.success).toBe(true);
-    if (!bound.success) throw new Error('Expected quoted URL binding');
+    if (!bound.success) {
+      throw new Error('Expected quoted URL binding');
+    }
     expect(requested).toEqual(['image']);
     expect(bound.css).toContain(
       '/* outside declaration */ background-image: url("/resolved.svg"); /* after declaration */'
@@ -284,7 +298,9 @@ describe('compileGssReference Asset bindings', () => {
     ]) {
       const result = compileGssReference({ config, modules: [{ id: 'A.gss', source }] }, ports);
       expect(result.success).toBe(true);
-      if (!result.success) throw new Error('Expected unbound reference');
+      if (!result.success) {
+        throw new Error('Expected unbound reference');
+      }
       const scopes = result.scopeSchemas['A.gss']!.exports;
       expect(result.css).toBe(
         source
@@ -321,7 +337,9 @@ describe('compileGssReference Asset bindings', () => {
     for (let index = 0; index < 2; index++) {
       const result = compileGssReference({ config, modules }, ports);
       expect(result.success).toBe(true);
-      if (!result.success) throw new Error('Expected aliases');
+      if (!result.success) {
+        throw new Error('Expected aliases');
+      }
       expect(result.css.match(/url\("\/shared.svg"\)/g)).toHaveLength(3);
     }
     expect(requests).toEqual(['Shared', 'Shared']);
@@ -346,7 +364,9 @@ describe('compileGssReference Asset bindings', () => {
     );
     expect(result.success).toBe(true);
     expect(requests).toEqual(identities);
-    if (!result.success) throw new Error('Expected opaque identities');
+    if (!result.success) {
+      throw new Error('Expected opaque identities');
+    }
     expect(result.css).toContain('url("/out/6.svg")');
   });
 
@@ -453,7 +473,9 @@ describe('compileGssReference Asset bindings', () => {
           ? {}
           : {
               resolveAssetUrl() {
-                if (mode === 'throw') throw new Error('host failure');
+                if (mode === 'throw') {
+                  throw new Error('host failure');
+                }
                 return '';
               }
             };
@@ -489,7 +511,9 @@ describe('compileGssReference Asset bindings', () => {
     const result = compileGssReference(input, {
       resolveAssetUrl(id) {
         calls.push(id);
-        if (id === 'two') throw new Error('bad');
+        if (id === 'two') {
+          throw new Error('bad');
+        }
         return '/one.svg';
       }
     });
@@ -524,7 +548,9 @@ describe('compileGssReference Asset bindings', () => {
     const output = '/a"); color: red; } /*\\\n\r\f\t.svg';
     const result = compileGssReference(input, { resolveAssetUrl: () => output });
     expect(result.success).toBe(true);
-    if (!result.success) throw new Error('Expected safe rendering');
+    if (!result.success) {
+      throw new Error('Expected safe rendering');
+    }
     const declarations: { prop: string; value: string }[] = [];
     postcss.parse(result.css).walkDecls((decl) => {
       declarations.push({ prop: decl.prop, value: decl.value });
@@ -556,7 +582,9 @@ describe('compileGssReference Asset bindings', () => {
       { resolveAssetUrl: () => '/out.svg' }
     );
     expect(result.success).toBe(true);
-    if (!result.success) throw new Error('Expected composition');
+    if (!result.success) {
+      throw new Error('Expected composition');
+    }
     expect(result.css).toContain('background-image: url("/out.svg") !important;');
     expect(result.css).toContain('background-image: none;');
     expect(result.css).toContain(':disabled::before');

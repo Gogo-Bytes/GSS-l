@@ -122,13 +122,19 @@ export async function checkViteHostCompatibility(browser) {
       preview: { host: '127.0.0.1', port: 0, strictPort: false }
     });
     const address = server.httpServer.address();
-    if (!address || typeof address === 'string') throw new Error('No Vite preview address.');
+    if (!address || typeof address === 'string') {
+      throw new Error('No Vite preview address.');
+    }
     const url = `http://127.0.0.1:${address.port}/`;
     const mapReference = /sourceMappingURL=([^\s*]+)/.exec(css)?.[1];
-    if (!mapReference) throw new Error('Host CSS did not link a source map.');
+    if (!mapReference) {
+      throw new Error('Host CSS did not link a source map.');
+    }
     const mapUrl = new URL(mapReference, new URL(manifest.cssAsset, url));
     const mapResponse = await fetch(mapUrl);
-    if (!mapResponse.ok) throw new Error(`Linked host source map returned ${mapResponse.status}.`);
+    if (!mapResponse.ok) {
+      throw new Error(`Linked host source map returned ${mapResponse.status}.`);
+    }
     const sourceMap = await mapResponse.json();
     const authoredSources = new Map(
       sourceMap.sources?.map((id, index) => [id, sourceMap.sourcesContent?.[index]])
@@ -158,7 +164,9 @@ export async function checkViteHostCompatibility(browser) {
         async function sample(id) {
           const style = getComputedStyle(document.getElementById(id));
           const imageUrl = /^url\("([^"]+)"\)$/.exec(style.backgroundImage)?.[1];
-          if (!imageUrl) throw new Error(`Missing ${id} image URL`);
+          if (!imageUrl) {
+            throw new Error(`Missing ${id} image URL`);
+          }
           const image = new Image();
           image.src = imageUrl;
           await image.decode();
@@ -233,7 +241,9 @@ export async function checkViteHostCompatibility(browser) {
       throw new Error(`Vite/browser compatibility baseline differs: ${JSON.stringify(baseline)}`);
     }
     const weakened = css.replace(/@property --tone \{[^}]*\}/, '');
-    if (weakened === css) throw new Error('Resource corruption did not remove the registration.');
+    if (weakened === css) {
+      throw new Error('Resource corruption did not remove the registration.');
+    }
     await writeFile(cssFile, weakened);
     const control = await readPage();
     const resourceDetected =
@@ -271,12 +281,15 @@ export async function checkViteHostCompatibility(browser) {
     const changed = postcss.parse(css);
     let removed = 0;
     changed.walkAtRules(/^(?:-webkit-)?keyframes$/, (rule) => {
-      if (rule.params !== keyframesName) return;
+      if (rule.params !== keyframesName) {
+        return;
+      }
       rule.remove();
       removed++;
     });
-    if (removed !== 2)
+    if (removed !== 2) {
       throw new Error(`Keyframe control expected one prefixed resource pair, found ${removed}.`);
+    }
     await writeFile(cssFile, changed.toString());
     const keyframeControl = await readPage();
     const keyframesDetected =
@@ -377,7 +390,9 @@ export async function checkViteSsgHydration(browser) {
     const css = await readFile(join(root, 'dist', manifest.cssAsset), 'utf8');
     const htmlFile = join(root, 'dist/index.html');
     const builtHtml = await readFile(htmlFile, 'utf8');
-    if (!builtHtml.includes('<!--ssg-->')) throw new Error('Vite removed the SSG insertion point.');
+    if (!builtHtml.includes('<!--ssg-->')) {
+      throw new Error('Vite removed the SSG insertion point.');
+    }
     const html = builtHtml
       .replace('<!--ssg-->', rendered)
       .replace(
@@ -400,7 +415,9 @@ export async function checkViteSsgHydration(browser) {
       preview: { host: '127.0.0.1', port: 0, strictPort: false }
     });
     const address = previewServer.httpServer.address();
-    if (!address || typeof address === 'string') throw new Error('No SSG preview address.');
+    if (!address || typeof address === 'string') {
+      throw new Error('No SSG preview address.');
+    }
     const url = `http://127.0.0.1:${address.port}/`;
     async function readPage() {
       const context = await browser.newContext();
@@ -409,7 +426,9 @@ export async function checkViteSsgHydration(browser) {
       const pageErrors = [];
       page.on('pageerror', (error) => pageErrors.push(String(error)));
       page.on('console', (message) => {
-        if (message.type() === 'error') pageErrors.push(message.text());
+        if (message.type() === 'error') {
+          pageErrors.push(message.text());
+        }
       });
       await page.goto(url, { waitUntil: 'load' });
       await page.waitForFunction(() => window.__GSS_HYDRATED__ === true);
@@ -463,7 +482,9 @@ export async function checkViteSsgHydration(browser) {
       throw new Error(`SSG/hydration baseline differs: ${JSON.stringify(baseline)}`);
     }
     const corrupt = html.replace('>Hello</div>', '>Corrupt</div>');
-    if (corrupt === html) throw new Error('Hydration control did not alter server markup.');
+    if (corrupt === html) {
+      throw new Error('Hydration control did not alter server markup.');
+    }
     await writeFile(htmlFile, corrupt);
     const control = await readPage();
     const badClass = 'gss-deliberately-wrong';
@@ -471,7 +492,9 @@ export async function checkViteSsgHydration(browser) {
       `class="${ownedClass} external"`,
       `class="${badClass} external"`
     );
-    if (classCorrupt === html) throw new Error('Class control did not alter server markup.');
+    if (classCorrupt === html) {
+      throw new Error('Class control did not alter server markup.');
+    }
     await writeFile(htmlFile, classCorrupt);
     const classControl = await readPage();
     const textDetected =

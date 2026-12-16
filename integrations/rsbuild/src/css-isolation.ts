@@ -10,7 +10,9 @@ export const cssIsolation: RsbuildPlugin = {
       handler(chain, { CHAIN_ID, rspack }) {
         const id = CHAIN_ID.MINIMIZER.CSS;
         // Development / disabled CSS minification still uses the scoped loader in the core plugin.
-        if (!chain.optimization.minimizers.has(id)) return;
+        if (!chain.optimization.minimizers.has(id)) {
+          return;
+        }
         const entries = chain.optimization.minimizers.entries();
         if (
           Object.keys(entries).some((key) => key.startsWith(`${id}-`)) ||

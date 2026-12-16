@@ -69,29 +69,38 @@ export function installMainCompilation(
   });
   compiler.hooks.finishMake.tapPromise(name, async (compilation) => {
     const round = rounds.get(compilation);
-    if (!round) return;
+    if (!round) {
+      return;
+    }
     try {
       const queue: Module[] = [];
       for (const entry of compilation.entries.values()) {
         for (const dependency of entry.dependencies) {
           const module = compilation.moduleGraph.getModule(dependency);
-          if (module) queue.push(module);
+          if (module) {
+            queue.push(module);
+          }
         }
       }
       const seen = new Set<string>();
       const ids = new Set<string>();
       while (queue.length) {
         const module = queue.pop()!;
-        if (seen.has(module.identifier())) continue;
+        if (seen.has(module.identifier())) {
+          continue;
+        }
         seen.add(module.identifier());
         if (
           'resource' in module &&
           typeof module.resource === 'string' &&
           module.resource.endsWith('.gss')
-        )
+        ) {
           ids.add(module.resource);
+        }
         for (const connection of compilation.moduleGraph.getOutgoingConnections(module)) {
-          if (connection.module) queue.push(connection.module);
+          if (connection.module) {
+            queue.push(connection.module);
+          }
         }
       }
       const candidate = await prepareCandidateSnapshot(
@@ -131,9 +140,13 @@ export function installMainCompilation(
   });
   compiler.hooks.afterCompile.tap(name, (compilation) => {
     const request = rounds.get(compilation)?.request;
-    if (!request) return;
+    if (!request) {
+      return;
+    }
     for (const module of compilation.modules) {
-      if (!('resource' in module) || module.resource !== request) continue;
+      if (!('resource' in module) || module.resource !== request) {
+        continue;
+      }
       publication.registerDependencies(compilation, {
         fileDependencies: module.buildInfo?.fileDependencies ?? [],
         contextDependencies: module.buildInfo?.contextDependencies ?? [],

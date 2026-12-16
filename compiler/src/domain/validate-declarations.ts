@@ -114,11 +114,15 @@ export function planDeclarationSequences(rules: readonly ParsedStyleRule[]) {
 
   const pending = new Set(external);
   for (const first of external) {
-    if (!pending.delete(first)) continue;
+    if (!pending.delete(first)) {
+      continue;
+    }
     const component = [first];
     for (const rule of component) {
       for (const other of pending) {
-        if (!overlaps(rule, other) && !overlaps(other, rule)) continue;
+        if (!overlaps(rule, other) && !overlaps(other, rule)) {
+          continue;
+        }
         pending.delete(other);
         component.push(other);
       }
@@ -129,7 +133,9 @@ export function planDeclarationSequences(rules: readonly ParsedStyleRule[]) {
           .slice(i + 1)
           .some((b) => admittedPropertiesMayOverlap(a.property, b.property))
       );
-      if (!hasSelfOverlap) continue;
+      if (!hasSelfOverlap) {
+        continue;
+      }
     }
     for (const rule of component) {
       orderedRules.add(rule);

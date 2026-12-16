@@ -19,7 +19,9 @@ export function createCompilerSession(
     for (const name of modules.get(id)?.names.keys() ?? []) {
       const entry = names.get(name)!;
       entry.owners.delete(id);
-      if (!entry.owners.size) names.delete(name);
+      if (!entry.owners.size) {
+        names.delete(name);
+      }
     }
   };
 
@@ -30,9 +32,11 @@ export function createCompilerSession(
       let collision = nameAllocator.collision;
       for (const [name, identity] of nameAllocator.identities) {
         const previous = names.get(name);
-        if (previous !== undefined && previous.identity !== identity) collision = name;
+        if (previous !== undefined && previous.identity !== identity) {
+          collision = name;
+        }
       }
-      if (collision !== undefined)
+      if (collision !== undefined) {
         return {
           id: input.id,
           committed: false,
@@ -48,6 +52,7 @@ export function createCompilerSession(
             }
           ]
         };
+      }
       if (!('artifact' in prepared)) {
         return {
           id: input.id,
@@ -104,7 +109,9 @@ export function createCompilerSession(
     invalidate(moduleId) {
       releaseNames(moduleId);
       const changed = modules.delete(moduleId);
-      if (changed) generation += 1;
+      if (changed) {
+        generation += 1;
+      }
       return { id: moduleId, changed, generation };
     },
 

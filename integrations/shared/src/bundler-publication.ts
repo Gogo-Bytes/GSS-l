@@ -48,11 +48,15 @@ export function installBundlerPublication<C extends BundlerCompilationLike>(
   });
   compiler.hooks.afterEmit.tap(name, (compilation) => {
     const round = rounds.get(compilation);
-    if (round) round.emitted = true;
+    if (round) {
+      round.emitted = true;
+    }
   });
   compiler.hooks.done.tap(name, ({ compilation }) => {
     const round = rounds.get(compilation);
-    if (!round) return;
+    if (!round) {
+      return;
+    }
     if (round.emitted && !compilation.errors.length && round.candidate) {
       published = round.candidate;
       retained = round.dependencies;
@@ -60,8 +64,12 @@ export function installBundlerPublication<C extends BundlerCompilationLike>(
       // A processor may throw before returning its dependency messages. Keep recovery inputs,
       // including newly discovered failed inputs, until a complete successful build replaces them.
       for (const key of dependencyKeys) {
-        for (const id of round.dependencies[key]) retained[key].add(id);
-        for (const id of retained[key]) compilation[key].add(id);
+        for (const id of round.dependencies[key]) {
+          retained[key].add(id);
+        }
+        for (const id of retained[key]) {
+          compilation[key].add(id);
+        }
       }
     }
     rounds.delete(compilation);
@@ -73,12 +81,16 @@ export function installBundlerPublication<C extends BundlerCompilationLike>(
     },
     stage(compilation: C, candidate: CandidateSnapshot) {
       const round = rounds.get(compilation);
-      if (!round) throw new Error('GSS candidate belongs to an inactive compilation.');
+      if (!round) {
+        throw new Error('GSS candidate belongs to an inactive compilation.');
+      }
       round.candidate = candidate;
     },
     registerDependencies(compilation: C, dependencies: ProcessingDependencies) {
       const round = rounds.get(compilation);
-      if (!round) throw new Error('GSS dependencies belong to an inactive compilation.');
+      if (!round) {
+        throw new Error('GSS dependencies belong to an inactive compilation.');
+      }
       for (const key of dependencyKeys) {
         for (const id of dependencies[key]) {
           round.dependencies[key].add(id);

@@ -35,11 +35,15 @@ function compare({ property, observed }, { kind, effects }) {
   const unobserved = effects.filter((name) => !observed.includes(name)).sort();
   const prefixed = missing.filter((name) => name.startsWith('-'));
   let status = 'same-names';
-  if (!observed.length) status = 'not-observed';
-  else if (kind === 'unknown') status = 'unregistered';
-  else if (missing.length)
+  if (!observed.length) {
+    status = 'not-observed';
+  } else if (kind === 'unknown') {
+    status = 'unregistered';
+  } else if (missing.length) {
     status = missing.length === prefixed.length ? 'engine-prefixed-names' : 'review-missing';
-  else if (unobserved.length) status = 'registry-only-names';
+  } else if (unobserved.length) {
+    status = 'registry-only-names';
+  }
   return {
     property,
     status,
@@ -103,5 +107,6 @@ const candidates = expanded.filter((row) => row.missing.length);
 console.log(
   `${report.catalog}; Chromium ${engine}; ${rows.length} properties, ${expanded.length} enumerate multiple names, ${candidates.length} with missing names. Both fault controls detected. See artifacts/property-effects-audit/report.json`
 );
-for (const row of candidates)
+for (const row of candidates) {
   console.log(`${row.property} (${row.kind}, ${row.status}): ${row.missing.join(', ')}`);
+}

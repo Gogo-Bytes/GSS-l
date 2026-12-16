@@ -19,7 +19,9 @@ const servers: ViteDevServer[] = [];
 const roots: string[] = [];
 const sockets: WebSocket[] = [];
 afterEach(async () => {
-  for (const socket of sockets.splice(0)) socket.terminate();
+  for (const socket of sockets.splice(0)) {
+    socket.terminate();
+  }
   await Promise.all(servers.splice(0).map((server) => server.close()));
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
@@ -59,7 +61,9 @@ async function fixture(
     ...(css ? { css } : {})
   });
   servers.push(server);
-  if (listen) await server.listen();
+  if (listen) {
+    await server.listen();
+  }
   const container = server.environments.client.pluginContainer;
   return { root, server, container };
 }
@@ -343,7 +347,9 @@ it.each(['replace', 'delete'])(
         hotUpdate: {
           order: 'pre',
           async handler(context) {
-            if (this.environment.name !== 'client' || intercepted) return;
+            if (this.environment.name !== 'client' || intercepted) {
+              return;
+            }
             intercepted = true;
             const source = await context.read();
             context.read = () =>
@@ -358,7 +364,9 @@ it.each(['replace', 'delete'])(
         hotUpdate: {
           order: 'post',
           handler() {
-            if (this.environment.name === 'client') completed += 1;
+            if (this.environment.name === 'client') {
+              completed += 1;
+            }
           }
         }
       }
@@ -377,8 +385,11 @@ it.each(['replace', 'delete'])(
     }
     await vi.waitFor(() => expect(completed).toBe(1));
     const current = (await server.transformRequest('/@gss-l/central.css?direct'))?.code;
-    if (action === 'delete') expect(current).toBe('');
-    else expect(current).toContain('color: green;');
+    if (action === 'delete') {
+      expect(current).toBe('');
+    } else {
+      expect(current).toContain('color: green;');
+    }
     release!();
     await vi.waitFor(() => expect(completed).toBe(2));
     const css = (await server.transformRequest('/@gss-l/central.css?direct'))?.code;
@@ -525,9 +536,13 @@ it('never injects the dev stylesheet URL into production HTML', async () => {
     logLevel: 'silent',
     build: { write: false }
   });
-  if (Array.isArray(result) || !('output' in result)) throw new Error('Expected one bundle.');
+  if (Array.isArray(result) || !('output' in result)) {
+    throw new Error('Expected one bundle.');
+  }
   const html = result.output.find((entry) => entry.fileName === 'index.html');
-  if (html?.type !== 'asset') throw new Error('Expected HTML asset.');
+  if (html?.type !== 'asset') {
+    throw new Error('Expected HTML asset.');
+  }
   expect(String(html.source)).not.toMatch(/@gss-l\/central.css|data-gss-dev|atom-handoff\.js/);
 });
 
@@ -584,7 +599,9 @@ it('rebinds class versions when a media tie reverses and restores the original s
   expect(reversed.css.match(/color: (?:red|blue);/g)).toEqual(['color: blue;', 'color: red;']);
   const classList = (code: string) => /className: "([^"]+)"/.exec(code)![1]!.split(' ').sort();
   expect(classList(reversed.code)).not.toEqual(classList(initial.code));
-  for (const name of classList(reversed.code)) expect(reversed.css).toContain('.' + name + ' {');
+  for (const name of classList(reversed.code)) {
+    expect(reversed.css).toContain('.' + name + ' {');
+  }
   const restored = await edit(small + large);
   expect(restored.css).toBe(initial.css);
   expect(classList(restored.code)).toEqual(classList(initial.code));

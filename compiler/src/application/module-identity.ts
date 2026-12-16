@@ -5,9 +5,13 @@ export function toLogicalModuleId(projectRoot: string, id: string): string | und
   const normalizedId = id.replaceAll('\\', '/');
   const source = absolutePath(normalizedId);
   // Logical ids are already relative; retain the existing direct Compiler contract.
-  if (!source) return normalizedId;
+  if (!source) {
+    return normalizedId;
+  }
   const root = absolutePath(projectRoot.replaceAll('\\', '/'));
-  if (!root || root.anchor !== source.anchor) return undefined;
+  if (!root || root.anchor !== source.anchor) {
+    return undefined;
+  }
   let common = 0;
   while (common < root.segments.length && root.segments[common] === source.segments[common]) {
     common += 1;
@@ -20,13 +24,20 @@ export function toLogicalModuleId(projectRoot: string, id: string): string | und
 
 function absolutePath(path: string): AbsolutePath | undefined {
   const match = /^(?:([A-Za-z]:)\/|(\/\/[^/]+\/[^/]+)(?:\/|$)|(\/))/.exec(path);
-  if (!match) return undefined;
+  if (!match) {
+    return undefined;
+  }
   const anchor = (match[1] ?? match[2] ?? '/').toLowerCase();
   const segments: string[] = [];
   for (const segment of path.slice(match[0].length).split('/')) {
-    if (!segment || segment === '.') continue;
-    if (segment === '..') segments.pop();
-    else segments.push(segment);
+    if (!segment || segment === '.') {
+      continue;
+    }
+    if (segment === '..') {
+      segments.pop();
+    } else {
+      segments.push(segment);
+    }
   }
   return { anchor, segments };
 }

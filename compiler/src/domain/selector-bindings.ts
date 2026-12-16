@@ -188,7 +188,9 @@ function descendantWitnesses(
   ancestors: readonly number[],
   weight: number
 ): DomWitness[][] {
-  if (!matchesOwnedTarget(path, target)) return [];
+  if (!matchesOwnedTarget(path, target)) {
+    return [];
+  }
   const result: DomWitness[][] = [];
   const prefix: DomWitness[] = [];
 

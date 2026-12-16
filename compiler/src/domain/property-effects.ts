@@ -164,7 +164,9 @@ function createPropertyEffects(): Readonly<Record<string, readonly string[]>> {
   const registry: Record<string, readonly string[]> = Object.create(null);
   for (const [shorthand, longhands] of families) {
     registry[shorthand] = longhands;
-    for (const longhand of longhands) registry[longhand] ??= [longhand];
+    for (const longhand of longhands) {
+      registry[longhand] ??= [longhand];
+    }
   }
   return Object.freeze(registry);
 }
@@ -305,7 +307,9 @@ const independentProperties = new Set<string>(PROPERTY_EFFECT_INDEPENDENT_PROPER
 
 /** Ordered writes for a normalized declaration name, including resets. Unknown is not an empty or singleton write set. */
 export function knownPropertyWrites(property: string): readonly string[] | undefined {
-  if (property.startsWith('--')) return [property];
+  if (property.startsWith('--')) {
+    return [property];
+  }
   return (
     propertyEffects[property] ?? (independentProperties.has(property) ? [property] : undefined)
   );
@@ -319,8 +323,12 @@ export type PropertyEffectClassification =
 
 export function classifyPropertyEffect(property: string): PropertyEffectClassification {
   const effects = knownPropertyWrites(property);
-  if (!effects) return { kind: 'unknown', effects: [] };
-  if (property.startsWith('--')) return { kind: 'custom-property', effects };
+  if (!effects) {
+    return { kind: 'unknown', effects: [] };
+  }
+  if (property.startsWith('--')) {
+    return { kind: 'custom-property', effects };
+  }
   return { kind: effects.length > 1 ? 'shorthand' : 'longhand', effects };
 }
 

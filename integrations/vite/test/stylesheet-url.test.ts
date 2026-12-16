@@ -23,14 +23,17 @@ async function fixture() {
     'image.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>',
     'index.html':
       '<html><head></head><body><script type="module" src="/main.ts"></script></body></html>'
-  }))
+  })) {
     await writeFile(join(root, name), source);
+  }
   return root;
 }
 function snapshot(output: Rollup.RollupOutput) {
   const text = (name: string) => {
     const item = output.output.find((item) => item.fileName === name);
-    if (item?.type !== 'asset') throw Error(`Missing asset ${name}`);
+    if (item?.type !== 'asset') {
+      throw Error(`Missing asset ${name}`);
+    }
     return typeof item.source === 'string' ? item.source : new TextDecoder().decode(item.source);
   };
   const manifest = JSON.parse(text('gss-manifest.json'));
@@ -62,7 +65,9 @@ it.each([false, true])(
           : { rollupOptions: { input: join(root, 'main.ts'), preserveEntrySignatures: 'strict' } })
       }
     });
-    if (Array.isArray(result) || !('output' in result)) throw Error('Expected bundle');
+    if (Array.isArray(result) || !('output' in result)) {
+      throw Error('Expected bundle');
+    }
     const { manifest, css, js } = snapshot(result);
     expect(manifest.compiler.modules).toEqual(['Lazy.gss', 'Main.gss']);
     expect(css).toContain('color: red');
@@ -85,7 +90,9 @@ it('keeps automatic SPA HTML injection and explicit href on the same asset', asy
     plugins: [gss({ adapter: react() })],
     build: { write: false }
   });
-  if (Array.isArray(result) || !('output' in result)) throw Error('Expected bundle');
+  if (Array.isArray(result) || !('output' in result)) {
+    throw Error('Expected bundle');
+  }
   const { manifest, text, js } = snapshot(result);
   expect(text('index.html').match(/rel="stylesheet"/g)).toHaveLength(1);
   expect(text('index.html')).toContain(`href="/${manifest.cssAsset}"`);
@@ -138,13 +145,19 @@ it('refreshes explicit href CSS across watch removal/restoration and agrees with
     build: { minify: false as const, rollupOptions: { input: join(root, 'main.ts') } }
   };
   const watcher = await build({ ...options, build: { ...options.build, watch: {} } });
-  if (!('on' in watcher)) throw Error('Expected watcher');
+  if (!('on' in watcher)) {
+    throw Error('Expected watcher');
+  }
   watchers.push(watcher);
   let builds = 0;
   const failures: unknown[] = [];
   watcher.on('event', (event) => {
-    if (event.code === 'END') builds++;
-    if (event.code === 'ERROR') failures.push(event.error);
+    if (event.code === 'END') {
+      builds++;
+    }
+    if (event.code === 'ERROR') {
+      failures.push(event.error);
+    }
   });
   await vi.waitFor(() => expect(builds).toBe(1));
   const manifest = async () =>
@@ -165,7 +178,9 @@ it('refreshes explicit href CSS across watch removal/restoration and agrees with
   await vi.waitFor(() => expect(builds).toBe(3));
   expect((await manifest()).cssAsset).toBe(initial.cssAsset);
   const clean = await build({ ...options, build: { ...options.build, write: false } });
-  if (Array.isArray(clean) || !('output' in clean)) throw Error('Expected bundle');
+  if (Array.isArray(clean) || !('output' in clean)) {
+    throw Error('Expected bundle');
+  }
   expect(snapshot(clean).manifest).toEqual(await manifest());
   expect(failures).toEqual([]);
 }, 15000);
@@ -243,7 +258,9 @@ it('keeps framework-owned hrefs stable at initial/reconnected sockets, then publ
     );
     expect(await css()).toContain('color: blue;');
   } finally {
-    for (const socket of sockets) socket.terminate();
+    for (const socket of sockets) {
+      socket.terminate();
+    }
     await server.close();
   }
 });
@@ -261,7 +278,9 @@ it('preserves conditional wrappers and native manifest references for explicit o
     plugins: [gss({ adapter: react() })],
     build: { write: false, manifest: true }
   });
-  if (Array.isArray(result) || !('output' in result)) throw Error('Expected bundle');
+  if (Array.isArray(result) || !('output' in result)) {
+    throw Error('Expected bundle');
+  }
   const state = snapshot(result);
   expect(state.css).toContain('@media (min-width: 1px)');
   const native = JSON.parse(state.text('.vite/manifest.json'));
@@ -270,8 +289,9 @@ it('preserves conditional wrappers and native manifest references for explicit o
       (item: unknown) => (item as { file: string }).file === state.manifest.cssAsset
     )
   ).toBe(true);
-  for (const item of Object.values(native) as { file: string }[])
+  for (const item of Object.values(native) as { file: string }[]) {
     expect(result.output.some((output) => output.fileName === item.file)).toBe(true);
+  }
   expect(result.output.some((output) => output.fileName.includes('placeholder'))).toBe(false);
 });
 it.each(['gss.css.map', 'gss-manifest.json'])(
@@ -316,7 +336,9 @@ it('retains another plugin’s deduplicated empty asset and both chunk reference
           return id === 'shared-url' ? '\0shared-url' : null;
         },
         load(id) {
-          if (id !== '\0shared-url') return;
+          if (id !== '\0shared-url') {
+            return;
+          }
           const ref = this.emitFile({ type: 'asset', name: 'shared-empty.txt', source: '' });
           return `export default import.meta.ROLLUP_FILE_URL_${ref};`;
         }
@@ -324,14 +346,18 @@ it('retains another plugin’s deduplicated empty asset and both chunk reference
     ],
     build: { write: false, minify: false, manifest: true }
   });
-  if (Array.isArray(result) || !('output' in result)) throw Error('Expected bundle');
+  if (Array.isArray(result) || !('output' in result)) {
+    throw Error('Expected bundle');
+  }
   const { manifest } = snapshot(result);
   const shared = result.output.find(
     (entry) => entry.type === 'asset' && entry.names.includes('shared-empty.txt')
   );
   expect(shared).toBeDefined();
   const chunk = result.output.find((entry) => entry.type === 'chunk' && entry.isEntry);
-  if (chunk?.type !== 'chunk') throw Error('Expected entry chunk');
+  if (chunk?.type !== 'chunk') {
+    throw Error('Expected entry chunk');
+  }
   expect(chunk.referencedFiles).toContain(shared!.fileName);
   expect(chunk.referencedFiles).toContain(manifest.cssAsset);
   expect(chunk.code).toContain(

@@ -54,7 +54,9 @@ async function run(command, args, cwd = repo) {
   return stdout;
 }
 async function stop() {
-  if (!server) return;
+  if (!server) {
+    return;
+  }
   const child = server;
   server = undefined;
   const closed = new Promise((resolve) => child.once('close', resolve));
@@ -76,10 +78,11 @@ async function serve(mode) {
     { cwd: app, stdio: ['ignore', 'pipe', 'pipe'] }
   );
   let output = '';
-  for (const stream of [server.stdout, server.stderr])
+  for (const stream of [server.stdout, server.stderr]) {
     stream.on('data', (data) => {
       output += data;
     });
+  }
   server.on('close', () => {
     void writeFile(join(evidence, `${mode}-server.log`), output);
   });
@@ -87,7 +90,9 @@ async function serve(mode) {
   while (true) {
     assert.equal(server.exitCode, null, output);
     try {
-      if ((await fetch('http://127.0.0.1:5196/')).ok) break;
+      if ((await fetch('http://127.0.0.1:5196/')).ok) {
+        break;
+      }
     } catch {
       /* Wait for the external CLI host. */
     }
@@ -161,7 +166,9 @@ async function route(mode, phase, path, marker, count, cssLinks) {
   if (mode === 'production') {
     const links = await centralCss();
     assert.equal(links.length, 1);
-    if (cssLinks) assert.deepEqual(links, cssLinks);
+    if (cssLinks) {
+      assert.deepEqual(links, cssLinks);
+    }
   }
   report.routing.push({
     mode,
@@ -365,8 +372,9 @@ try {
     'tsconfig.node.json',
     'tsconfig.json',
     '.npmrc'
-  ])
+  ]) {
     await cp(join(app, file), join(evidence, file));
+  }
   await cp(join(app, 'src'), join(evidence, 'consumer-src'), { recursive: true });
   await run('corepack', ['pnpm', 'exec', 'tsc', '-b'], app);
   // Prove package resolution cannot escape to workspace sources or node_modules.
@@ -385,7 +393,9 @@ try {
   report.browserVersion = browser.version();
   page = await browser.newPage();
   page.on('pageerror', (error) => {
-    if (!expectedError) report.pageErrors.push(String(error));
+    if (!expectedError) {
+      report.pageErrors.push(String(error));
+    }
   });
   await serve('dev');
   await page.goto('http://127.0.0.1:5196/');
@@ -437,8 +447,9 @@ try {
     const { createHotContext } = await import('/@vite/client');
     window.__gssAppUpdates = 0;
     createHotContext('/gss-test-observer').on('vite:afterUpdate', (payload) => {
-      if (payload.updates.some((update) => update.path === '/src/App.tsx'))
+      if (payload.updates.some((update) => update.path === '/src/App.tsx')) {
         window.__gssAppUpdates += 1;
+      }
     });
   });
   const reshaped = original + '\n.extra { color: rgb(12, 34, 56); }\n';

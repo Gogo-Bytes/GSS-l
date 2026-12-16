@@ -15,7 +15,9 @@ it('routes generated names through the injected allocator without changing the s
     source: '.button { color: red; }'
   });
 
-  if (!result.module) throw new Error('Expected a committed Module artifact.');
+  if (!result.module) {
+    throw new Error('Expected a committed Module artifact.');
+  }
   expect(result.module.scopeSchema.exports.button?.selfClassName).toBe('test-atomic-name');
   expect(compiler.finalize().css).toBe('.test-atomic-name {\n  color: red;\n}');
 });

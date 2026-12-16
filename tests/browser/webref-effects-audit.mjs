@@ -107,7 +107,9 @@ if (mode === '--compare') {
 } else {
   const candidates = rows.flatMap(({ property, observed, missing, unobserved, kind }) => {
     const r = base.relationships.get(property);
-    if (!r) return [];
+    if (!r) {
+      return [];
+    }
     const writes = [...r.writes].sort();
     const registered = new Set([...observed.filter((n) => !missing.includes(n)), ...unobserved]);
     return [
@@ -151,8 +153,11 @@ if (mode === '--compare') {
     entries.join(',\n') +
     '\n] as const;\n';
   const target = new URL('../../compiler/src/domain/webref-effects.generated.ts', import.meta.url);
-  if (mode === '--write') await writeFile(target, output);
-  else assert.equal(await readFile(target, 'utf8'), output, 'Generated Webref data is stale');
+  if (mode === '--write') {
+    await writeFile(target, output);
+  } else {
+    assert.equal(await readFile(target, 'utf8'), output, 'Generated Webref data is stale');
+  }
   console.log(
     `${entries.length} reviewed families; ${mode === '--write' ? 'generated' : 'checked'} static production data.`
   );

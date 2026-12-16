@@ -87,21 +87,28 @@ export async function readDocument(
   doc.head.append(setup);
   const style = doc.createElement('style');
   style.textContent = fixture[side].css;
-  if (corrupt === 'element') style.textContent += '\n#forward { margin-left: 123px !important; }';
-  if (corrupt === 'font-reset')
+  if (corrupt === 'element') {
+    style.textContent += '\n#forward { margin-left: 123px !important; }';
+  }
+  if (corrupt === 'font-reset') {
     style.textContent += '\n#font-reset { font-variant: small-caps !important; }';
-  if (corrupt === 'asset')
+  }
+  if (corrupt === 'asset') {
     style.textContent +=
       '\n#asset-a { background-image: url("/__reference_assets__/wrong.svg") !important; }';
-  if (corrupt === 'pseudo')
+  }
+  if (corrupt === 'pseudo') {
     style.textContent += '\n#pseudo-a::before { color: rgb(1, 2, 3) !important; }';
-  if (corrupt === 'condition')
+  }
+  if (corrupt === 'condition') {
     style.textContent +=
       '\n@media (min-width: 400px) { #target { padding-left: 123px !important; } }';
+  }
   if (corrupt === 'layer') {
     const changed = style.textContent.replace(/@layer early,\s*late;/, '@layer late, early;');
-    if (changed === style.textContent)
+    if (changed === style.textContent) {
       throw new Error('Layer corruption did not change the prelude');
+    }
     style.textContent = changed;
   }
   if (corrupt === 'nested-layer') {
@@ -109,14 +116,16 @@ export async function readDocument(
       '@layer framework.base, framework.utilities;',
       '@layer framework.utilities, framework.base;'
     );
-    if (changed === style.textContent)
+    if (changed === style.textContent) {
       throw new Error('Nested-layer control did not change the configured prelude');
+    }
     style.textContent = changed;
   }
   if (corrupt === 'cross-layer-specificity') {
     const changed = style.textContent.replace('@layer base, override;', '@layer override, base;');
-    if (changed === style.textContent)
+    if (changed === style.textContent) {
       throw new Error('Cross-layer specificity control did not change the configured prelude');
+    }
     style.textContent = changed;
   }
   if (corrupt === 'external-anchor') {
@@ -124,14 +133,16 @@ export async function readDocument(
       /\.[^\s{]+ \.ProseMirror-focused(?=\s*\{)/,
       '.ProseMirror-focused'
     );
-    if (changed === style.textContent)
+    if (changed === style.textContent) {
       throw new Error('External control did not remove the owned anchor');
+    }
     style.textContent = changed;
   }
   if (corrupt === 'external-ancestor') {
     const changed = style.textContent.replace(/^\.[^\s{]+ /, '');
-    if (changed === style.textContent)
+    if (changed === style.textContent) {
       throw new Error('External ancestor control did not remove the owned prefix');
+    }
     style.textContent = changed;
   }
   if (corrupt === 'external-compound') {
@@ -139,20 +150,23 @@ export async function readDocument(
       '.ProseMirror.ProseMirror-focused {',
       '.ProseMirror {'
     );
-    if (changed === style.textContent)
+    if (changed === style.textContent) {
       throw new Error('External compound control did not remove the focus qualifier');
+    }
     style.textContent = changed;
   }
   if (corrupt === 'owned-external-condition') {
     const changed = style.textContent.replace(/\.ProseMirror-focused(?=\s*\{)/, '');
-    if (changed === style.textContent)
+    if (changed === style.textContent) {
       throw new Error('Owned external condition control did not remove the qualifier');
+    }
     style.textContent = changed;
   }
   if (corrupt === 'external-observation') {
     const changed = style.textContent.replace(/:has\(\.ProseMirror-focused\)(?=\s*\{)/, '');
-    if (changed === style.textContent)
+    if (changed === style.textContent) {
       throw new Error('External observation control did not remove the :has condition');
+    }
     style.textContent = changed;
   }
   if (corrupt === 'functional-external') {
@@ -174,14 +188,16 @@ export async function readDocument(
       'url("/__reference_assets__/one-a.svg")',
       'url("/__reference_assets__/wrong.svg")'
     );
-    if (changed === style.textContent)
+    if (changed === style.textContent) {
       throw new Error('Compatibility Asset control did not substitute the URL');
+    }
     style.textContent = changed;
   }
   if (corrupt === 'compatibility-property') {
     const changed = style.textContent.replace(/@property --tone \{[^}]*\}/, '');
-    if (changed === style.textContent)
+    if (changed === style.textContent) {
       throw new Error('Compatibility resource control did not remove the property registration');
+    }
     style.textContent = changed;
   }
   if (corrupt === 'external-attribute-escape') {
@@ -270,7 +286,9 @@ export async function readDocument(
         (item as CSSStyleRule).selectorText.includes(':has(button)')
     );
     const rule = sheet.cssRules[index] as CSSStyleRule | undefined;
-    if (index < 0 || !rule) throw new Error('Type-only control requires one emitted button branch');
+    if (index < 0 || !rule) {
+      throw new Error('Type-only control requires one emitted button branch');
+    }
     const weakened = rule.selectorText.replace(
       /:has\((button,\s*span|span,\s*button)\)/,
       ':where(:has($1))'
@@ -288,8 +306,9 @@ export async function readDocument(
         /:where\(:has\(\.g-observed-[^:)]+\)\)$/.test((rule as CSSStyleRule).selectorText)
     );
     const rule = sheet.cssRules[index] as CSSStyleRule | undefined;
-    if (index < 0 || !rule)
+    if (index < 0 || !rule) {
       throw new Error('Specificity control requires the lower :has() list branch');
+    }
     // Remove the unmatched stronger alternative; the .error witness still matches.
     const weakenedSelector = rule.selectorText.replace(
       /:has\([^)]*\):where\((:has\([^)]*\))\)$/,
@@ -308,8 +327,9 @@ export async function readDocument(
         (rule as CSSStyleRule).selectorText.includes(' ~ ') &&
         (rule as CSSStyleRule).style.color === 'blue'
     );
-    if (index < 0 || index === sheet.cssRules.length - 1)
+    if (index < 0 || index === sheet.cssRules.length - 1) {
       throw new Error('Relation control must actually change rule order');
+    }
     const text = sheet.cssRules[index]!.cssText;
     sheet.deleteRule(index);
     sheet.insertRule(text, sheet.cssRules.length);
@@ -337,14 +357,17 @@ export async function readDocument(
         (rule as CSSStyleRule).style.color === 'red'
     );
     const rule = sheet.cssRules[index] as CSSStyleRule | undefined;
-    if (index < 0 || !rule) throw new Error('Interleaved control requires the intended red rule');
+    if (index < 0 || !rule) {
+      throw new Error('Interleaved control requires the intended red rule');
+    }
     const selector = rule.selectorText;
     const weakened = selector.replace(
       relation,
       corrupt === 'interleaved-child-root' || corrupt === 'interleaved-child-prefix' ? ' + ' : ' '
     );
-    if (weakened === selector)
+    if (weakened === selector) {
       throw new Error('Interleaved control did not alter the intended runtime edge');
+    }
     const declarations = rule.style.cssText;
     sheet.deleteRule(index);
     sheet.insertRule(`${weakened} { ${declarations} }`, index);
@@ -359,12 +382,14 @@ export async function readDocument(
         (rule as CSSStyleRule).style.color === 'red'
     );
     const rule = sheet.cssRules[index] as CSSStyleRule | undefined;
-    if (index < 0 || !rule)
+    if (index < 0 || !rule) {
       throw new Error('Deep ownership control requires the red position-2 rule');
+    }
     const selector = rule.selectorText;
     const separator = selector.lastIndexOf(' .');
-    if (separator < 0)
+    if (separator < 0) {
       throw new Error('Deep ownership control requires a trailing descendant edge');
+    }
     const weakened = selector.slice(0, separator) + selector.slice(separator + 1);
     const declarations = rule.style.cssText;
     sheet.deleteRule(index);
@@ -389,28 +414,41 @@ export async function readDocument(
         let targets = fixture[side].scopeSchemas[node.moduleId]!.exports;
         for (const segment of path) {
           current = targets[segment];
-          if (!current)
+          if (!current) {
             throw new Error(`Missing ${side} mapping: ${node.moduleId}:${path.join('.')}`);
+          }
           targets = current.targets;
         }
-        if (current) scopes.push(current);
-        if (!scope) scope = current;
+        if (current) {
+          scopes.push(current);
+        }
+        if (!scope) {
+          scope = current;
+        }
       }
     } else if (node.path.length > 0 || (node.additionalPaths?.length ?? 0) > 0) {
       throw new Error('An external fixture node must not claim an owned scope path');
     }
     const element = doc.createElement(node.tag ?? 'div');
-    if (element.tagName === 'INPUT') (element as HTMLInputElement).type = 'checkbox';
+    if (element.tagName === 'INPUT') {
+      (element as HTMLInputElement).type = 'checkbox';
+    }
     element.id = node.id;
     const classes = [
       ...new Set(scopes.flatMap((entry) => entry.selfClassName.split(/\s+/).filter(Boolean)))
     ];
-    if (scope) ownedClasses.set(node.id, classes.join(' '));
+    if (scope) {
+      ownedClasses.set(node.id, classes.join(' '));
+    }
     element.className =
       node.externalClassName ?? [...classes, node.extraClassName ?? ''].filter(Boolean).join(' ');
-    if (element.tagName !== 'INPUT') element.textContent = node.id;
+    if (element.tagName !== 'INPUT') {
+      element.textContent = node.id;
+    }
     const parent = node.parent ? doc.getElementById(node.parent) : doc.body;
-    if (!parent) throw new Error(`Missing fixture parent: ${node.parent}`);
+    if (!parent) {
+      throw new Error(`Missing fixture parent: ${node.parent}`);
+    }
     parent.append(element);
   }
   if (corrupt === 'scope-source-alias') {
@@ -442,10 +480,14 @@ export async function readDocument(
     ...(fixture.phases ?? [])
   ];
   for (const phase of phases.slice(0, options.phaseLimit ?? phases.length)) {
-    if (phase.viewportWidth !== undefined) frame.width = String(phase.viewportWidth);
+    if (phase.viewportWidth !== undefined) {
+      frame.width = String(phase.viewportWidth);
+    }
     if (phase.containerWidth !== undefined) {
       const provider = doc.getElementById(fixture.conditionProbes?.container ?? '');
-      if (!provider) throw new Error('Missing size query provider');
+      if (!provider) {
+        throw new Error('Missing size query provider');
+      }
       provider.style.width = `${phase.containerWidth}px`;
     }
     // Viewport/container query changes settle in the native frame before sampling.
@@ -457,14 +499,19 @@ export async function readDocument(
 
     for (const change of phase.changes) {
       const element = doc.getElementById(change.node);
-      if (!element) throw new Error(`Missing phase node: ${change.node}`);
+      if (!element) {
+        throw new Error(`Missing phase node: ${change.node}`);
+      }
       if (change.checked !== undefined) {
-        if (element.tagName !== 'INPUT') throw new Error('Checked requires a native input');
+        if (element.tagName !== 'INPUT') {
+          throw new Error('Checked requires a native input');
+        }
         (element as HTMLInputElement).checked = change.checked;
       }
       if (change.disabled !== undefined) {
-        if (!['INPUT', 'FIELDSET', 'BUTTON'].includes(element.tagName))
+        if (!['INPUT', 'FIELDSET', 'BUTTON'].includes(element.tagName)) {
           throw new Error('Disabled requires a native input, fieldset or button');
+        }
         (element as HTMLInputElement | HTMLFieldSetElement | HTMLButtonElement).disabled =
           change.disabled;
       }
@@ -491,9 +538,14 @@ export async function readDocument(
         element.className = [ownedClass, change.extraClassName].filter(Boolean).join(' ');
       }
       for (const [name, value] of Object.entries(change.attributes ?? {})) {
-        if (!/^(data|aria)-/.test(name)) throw new Error(`Not a fixture state attribute: ${name}`);
-        if (value === null) element.removeAttribute(name);
-        else element.setAttribute(name, value);
+        if (!/^(data|aria)-/.test(name)) {
+          throw new Error(`Not a fixture state attribute: ${name}`);
+        }
+        if (value === null) {
+          element.removeAttribute(name);
+        } else {
+          element.setAttribute(name, value);
+        }
       }
     }
     // Include ancestor conditions and actual native pseudo matches in every difference report.
@@ -594,8 +646,9 @@ export async function readDocument(
           if (expectedUrl && fixture.assetDimensions) {
             const expectedSize = fixture.assetDimensions[expectedUrl];
             const actualUrl = /^url\("([^"]+)"\)$/.exec(actual)?.[1];
-            if (!expectedSize || !actualUrl)
+            if (!expectedSize || !actualUrl) {
               throw new Error('Missing literal Asset dimensions or computed URL');
+            }
             const size = await decodedImageSize(win, actualUrl);
             readings.push({
               phase: phase.name,
@@ -636,7 +689,9 @@ async function decodedImageSize(win: Window & typeof globalThis, url: string): P
         timer = window.setTimeout(() => reject(new Error(`Asset decode timed out: ${url}`)), 5000);
       })
     ]);
-    if (!image.naturalWidth || !image.naturalHeight) throw new Error(`Empty decoded Asset: ${url}`);
+    if (!image.naturalWidth || !image.naturalHeight) {
+      throw new Error(`Empty decoded Asset: ${url}`);
+    }
     return `${image.naturalWidth}x${image.naturalHeight}`;
   } finally {
     window.clearTimeout(timer);

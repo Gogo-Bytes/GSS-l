@@ -38,7 +38,9 @@ export function emitPseudoRules(
 
   for (const instance of instances) {
     const { rule, targetPath, declarations, relationRank, witnesses } = instance;
-    if (declarations.length === 0) continue;
+    if (declarations.length === 0) {
+      continue;
+    }
 
     const wrappers = rule.conditions;
     const condition = ruleCondition(rule);
@@ -79,7 +81,9 @@ export function emitPseudoRules(
       });
       for (const declaration of declarations) {
         const write = declarationFor(declaration);
-        if (!write) continue;
+        if (!write) {
+          continue;
+        }
         rules.push({
           kind: 'contextual-atom',
           className: targetMarker,
@@ -118,7 +122,9 @@ export function emitPseudoRules(
 
     for (const declaration of declarations) {
       const write = declarationFor(declaration);
-      if (!write) continue;
+      if (!write) {
+        continue;
+      }
       const identity: PureDeclarationIdentity = {
         layer,
         condition,

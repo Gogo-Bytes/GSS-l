@@ -16,9 +16,15 @@ import { ensureScopePath, type MutableScopeNode } from './scope-exports.js';
 export function renderObservedCombinator(
   relation: ObservedRelationIdentity['relation']
 ): '' | '> ' | '+ ' | '~ ' {
-  if (relation === 'child') return '> ';
-  if (relation === 'adjacent') return '+ ';
-  if (relation === 'general-sibling') return '~ ';
+  if (relation === 'child') {
+    return '> ';
+  }
+  if (relation === 'adjacent') {
+    return '+ ';
+  }
+  if (relation === 'general-sibling') {
+    return '~ ';
+  }
   return '';
 }
 
@@ -31,8 +37,12 @@ export function canonicalAttributeCondition(condition: ParsedAttributeCondition)
 }
 
 export function renderAttributeCondition(condition: ParsedAttributeCondition): string {
-  if (condition.operator === 'native') return condition.selector;
-  if (condition.operator === null) return `[${serializeIdentifier(condition.attribute)}]`;
+  if (condition.operator === 'native') {
+    return condition.selector;
+  }
+  if (condition.operator === null) {
+    return `[${serializeIdentifier(condition.attribute)}]`;
+  }
   const attribute = selectorParser.attribute({
     attribute: condition.attribute,
     operator: condition.operator,
@@ -101,9 +111,13 @@ export function bindScopeConditions(
 ) {
   const bound = new Map<ParsedCondition, ParsedCondition>();
   function bind(condition: ParsedCondition): ParsedCondition {
-    if (condition.kind !== 'scope') return condition;
+    if (condition.kind !== 'scope') {
+      return condition;
+    }
     const previous = bound.get(condition);
-    if (previous) return previous;
+    if (previous) {
+      return previous;
+    }
     const markers = new Set<string>();
     const renderedQuery = mapScopeSelectors(condition.query, (selector) =>
       renderNativeSelector(selector, moduleId, nameAllocator, roots, markers)
@@ -139,7 +153,9 @@ export function renderNativeSelector(
         node.value = marker;
         continue;
       }
-      if (node.type !== 'pseudo' || !node.nodes) continue;
+      if (node.type !== 'pseudo' || !node.nodes) {
+        continue;
+      }
       if (node.value === ':global' && node.nodes.length === 1) {
         const selector = node.nodes[0]!;
         rewrite(selector.nodes, true);
@@ -177,8 +193,14 @@ export function renderWitnessSelector(
 export function renderRelationCombinator(
   relation: ContextualRelationIdentity['relations'][number]
 ): '>' | '+' | '~' | '' {
-  if (relation === 'child') return '>';
-  if (relation === 'adjacent') return '+';
-  if (relation === 'general-sibling') return '~';
+  if (relation === 'child') {
+    return '>';
+  }
+  if (relation === 'adjacent') {
+    return '+';
+  }
+  if (relation === 'general-sibling') {
+    return '~';
+  }
   return '';
 }

@@ -47,7 +47,9 @@ describe('contained intrinsic physical size effects', () => {
           expect(manifest.rules.map((rule) => rule.property)).toEqual(
             longhandWins ? ['contain-intrinsic-size', property] : ['contain-intrinsic-size']
           );
-          if (longhandWins) expect(css).toContain(lh);
+          if (longhandWins) {
+            expect(css).toContain(lh);
+          }
           expect(manifest.preservedRules).toEqual([]);
         }
       );

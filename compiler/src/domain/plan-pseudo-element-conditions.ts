@@ -15,7 +15,9 @@ export function planPseudoElementConditions<R extends PseudoRule>(
   const groups = new Map<string, R[]>();
   for (const rule of semanticRules) {
     // Structural and observed rules already emit their own pseudo-element.
-    if (!isPseudoElementRule(rule)) continue;
+    if (!isPseudoElementRule(rule)) {
+      continue;
+    }
     const subject = rule.nodes.at(-1)!.pseudoElement!;
     const condKey = rule.conditions.map((c) => `${c.kind}:${c.query}`).join('&&');
     const key = `${rule.layer ?? ''}\x1f${condKey}\x1f${subject}`;

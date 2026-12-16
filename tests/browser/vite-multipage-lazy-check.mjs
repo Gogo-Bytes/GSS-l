@@ -103,8 +103,11 @@ export async function checkViteMultipageLazy(browser) {
         }
       }
     });
-    for (const chunk of ssr.output)
-      if (chunk.type === 'chunk') await writeFile(join(root, chunk.fileName), chunk.code);
+    for (const chunk of ssr.output) {
+      if (chunk.type === 'chunk') {
+        await writeFile(join(root, chunk.fileName), chunk.code);
+      }
+    }
     const serverFile = join(root, 'server.mjs');
     const { App } = await import(pathToFileURL(serverFile).href);
     const rendered = renderToString(createElement(App));
@@ -169,7 +172,9 @@ export async function checkViteMultipageLazy(browser) {
       preview: { host: '127.0.0.1', port: 0, strictPort: false }
     });
     const address = server.httpServer.address();
-    if (!address || typeof address === 'string') throw new Error('No Vite preview address.');
+    if (!address || typeof address === 'string') {
+      throw new Error('No Vite preview address.');
+    }
     const origin = `http://127.0.0.1:${address.port}`;
     const mapReference = /sourceMappingURL=([^\s*]+)/.exec(css)?.[1];
     const mapUrl = new URL(mapReference, `${origin}/${manifest.cssAsset}`);
@@ -288,8 +293,9 @@ export async function checkViteMultipageLazy(browser) {
       '>React main</div>',
       '>Wrong main</div>'
     );
-    if (corruptedSecondHtml === hydratedSecondHtml)
+    if (corruptedSecondHtml === hydratedSecondHtml) {
       throw new Error('SSG text corruption did not change server markup.');
+    }
     await writeFile(secondHtmlFile, corruptedSecondHtml);
     const hydrationControl = await readRoute('/second.html');
     await writeFile(secondHtmlFile, hydratedSecondHtml);
@@ -310,12 +316,15 @@ export async function checkViteMultipageLazy(browser) {
       (rule) =>
         rule.property === 'color' && rule.value === 'purple' && rule.sources?.includes('Second.gss')
     );
-    if (activeRules.length !== 1)
+    if (activeRules.length !== 1) {
       throw new Error('Multipage state control requires one React route active rule.');
+    }
     const stateParsed = postcss.parse(css);
     const stateMatches = [];
     stateParsed.walkRules((rule) => {
-      if (rule.selector === activeRules[0].selector) stateMatches.push(rule);
+      if (rule.selector === activeRules[0].selector) {
+        stateMatches.push(rule);
+      }
     });
     if (
       stateMatches.length !== 1 ||
@@ -344,7 +353,9 @@ export async function checkViteMultipageLazy(browser) {
     const parsed = postcss.parse(css);
     const matches = [];
     parsed.walkRules((rule) => {
-      if (rule.selector === lazyRules[0].selector) matches.push(rule);
+      if (rule.selector === lazyRules[0].selector) {
+        matches.push(rule);
+      }
     });
     if (
       matches.length !== 1 ||

@@ -82,7 +82,9 @@ it.each([true, false])(
         const links = [...html.matchAll(/href="([^"]+\.css)"/g)].map((match) => match[1]!);
         const gss = links.at(-1)!;
         expect(gss).toContain('/gss-l.');
-        if (shared) expect(gss).toBe(shared);
+        if (shared) {
+          expect(gss).toBe(shared);
+        }
         shared = gss;
         const css = await readFile(path.join(root, 'dist', gss), 'utf8');
         expect(css).toMatch(/margin-inline-start:\s*1px/);
@@ -92,7 +94,9 @@ it.each([true, false])(
         expect(css).not.toContain(root);
         const asset = /url\(["']?([^"')]+)#shape/.exec(css)![1]!;
         expect(await readFile(path.join(root, 'dist', asset), 'utf8')).toContain('id="shape"');
-        if (!minify) expect(css).toContain('\n');
+        if (!minify) {
+          expect(css).toContain('\n');
+        }
         const ordinary = await readFile(path.join(root, 'dist', links[0]!), 'utf8');
         expect(ordinary).toBe(baselineCss);
         if (minify) {

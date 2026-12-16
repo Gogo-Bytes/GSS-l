@@ -56,7 +56,9 @@ it.each(['.a,.b:hover', '.b:hover,.a', '.a,.b[aria-pressed="true"]', '.b[aria-pr
 
 it('shares whole pure comma buckets while aggregating all origins', () => {
   const session = compile('.a,.b{color:red}.c,.d{color:red}.e{color:blue}');
-  for (const name of ['b', 'c', 'd']) expect(classes(session, name)).toBe(classes(session, 'a'));
+  for (const name of ['b', 'c', 'd']) {
+    expect(classes(session, name)).toBe(classes(session, 'a'));
+  }
   expect(classes(session, 'e')).toContain('--rank_2');
   expect(session.finalize().manifest.rules).toHaveLength(2);
   expect(session.finalize().manifest.rules[0]!.origins).toHaveLength(2);
@@ -216,7 +218,7 @@ it.each([
               [2, 1, 0]
             ]
           : [entries.map((_, i) => i)];
-      for (const root of ['/project', '/relocated'])
+      for (const root of ['/project', '/relocated']) {
         for (const order of permutations) {
           const clean = createGssCompilerSession({
             projectRoot: root,
@@ -228,6 +230,7 @@ it.each([
           }
           expect(view(session, '/project')).toEqual(view(clean, root));
         }
+      }
     };
     for (const [id, source] of [
       ['A.gss', sources[0]!],
@@ -310,10 +313,11 @@ it('keeps equal property ranks at different output slots distinct across modules
   replace(1, sources[0]!);
   replace(1, sources[1]!);
   const clean = createGssCompilerSession({ projectRoot: '/project' });
-  for (const index of [1, 0])
+  for (const index of [1, 0]) {
     expect(
       clean.replaceStylesheet({ id: `/project/${index}.gss`, source: sources[index]! }).committed
     ).toBe(true);
+  }
   const { generation: _liveGeneration, ...live } = session.finalize();
   void _liveGeneration;
   const { generation: _cleanGeneration, ...fresh } = clean.finalize();
@@ -516,8 +520,9 @@ it('converges conditional reuse after condition edits, failure and recovery acro
     for (const [id, text] of [
       ['Other.gss', source],
       ['Reuse.gss', input]
-    ])
+    ]) {
       expect(clean.replaceStylesheet({ id: `/project/${id}`, source: text! }).committed).toBe(true);
+    }
     expect(session.finalize()).toEqual({
       ...clean.finalize(),
       generation: session.finalize().generation
@@ -580,7 +585,9 @@ it('shares two versions across standalone, pair and repeated writes in either re
   ].map((source, i) => ({ id: `/project/${i}.gss`, source }));
   const replay = (inputs: typeof modules) => {
     const session = createPublicSession({ projectRoot: '/project' });
-    for (const input of inputs) expect(session.replaceStylesheet(input).committed).toBe(true);
+    for (const input of inputs) {
+      expect(session.replaceStylesheet(input).committed).toBe(true);
+    }
     return session;
   };
   const session = replay(modules);
@@ -598,6 +605,7 @@ it('shares two versions across standalone, pair and repeated writes in either re
   expect(session.finalize().css).toBe(before.css);
   expect(session.replaceStylesheet(last).committed).toBe(true);
   expect(session.finalize().css).toBe(before.css);
-  for (const { id } of modules)
+  for (const { id } of modules) {
     expect(session.getScopeSchema(id)).toEqual(reversed.getScopeSchema(id));
+  }
 });

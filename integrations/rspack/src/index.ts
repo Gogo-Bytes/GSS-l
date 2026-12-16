@@ -22,7 +22,9 @@ export type GssOptions = { adapter: GssSourceAdapter };
 
 /** Use with the host's CSS rules and gssCssMinimizers when CSS minification is enabled. */
 export function gss({ adapter }: GssOptions): RspackPluginInstance {
-  if (!adapter) throw new Error('gss({ adapter }) requires an explicit framework Adapter.');
+  if (!adapter) {
+    throw new Error('gss({ adapter }) requires an explicit framework Adapter.');
+  }
   return {
     apply(compiler) {
       installCssIsolation(compiler, path.join(compiler.context, '.gss-internal/aggregate.css'));

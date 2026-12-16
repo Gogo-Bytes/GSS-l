@@ -162,12 +162,16 @@ it('builds static GSS JavaScript without adding a GSS runtime or per-file declar
     logLevel: 'silent',
     build: { write: false, minify: false, rollupOptions: { input: `${root}/entry.ts` } }
   });
-  if (Array.isArray(result) || !('output' in result)) throw new Error('Expected one bundle.');
+  if (Array.isArray(result) || !('output' in result)) {
+    throw new Error('Expected one bundle.');
+  }
   const chunks = result.output.filter((entry) => entry.type === 'chunk');
   expect(chunks).toHaveLength(1);
   expect(result.output.some((entry) => entry.fileName.endsWith('.d.ts'))).toBe(false);
   const chunk = chunks[0];
-  if (chunk?.type !== 'chunk') throw new Error('Expected a JavaScript chunk.');
+  if (chunk?.type !== 'chunk') {
+    throw new Error('Expected a JavaScript chunk.');
+  }
   expect(chunk.code).toContain('gZaFa4tBh');
   expect(chunk.code).not.toMatch(/gss-l:|\.gss|Proxy|import /);
 });

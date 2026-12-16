@@ -33,8 +33,12 @@ export function toScopeSchema(
       .sort((a, b) => {
         const left = identities?.get(a) ?? a;
         const right = identities?.get(b) ?? b;
-        if (left < right) return -1;
-        if (left > right) return 1;
+        if (left < right) {
+          return -1;
+        }
+        if (left > right) {
+          return 1;
+        }
         return 0;
       })
       .join(' '),

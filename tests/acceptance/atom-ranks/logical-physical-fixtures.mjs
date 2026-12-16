@@ -34,10 +34,10 @@ const sides = ['top', 'right', 'bottom', 'left'];
 const physical = (family, side) => (family === 'inset' ? side : `${family}-${side}`);
 export const simpleFixtures = [];
 const fixtures = simpleFixtures;
-for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-padding'])
+for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-padding']) {
   for (const mode of modes) {
-    for (const shape of ['long-long', 'short-long', 'long-short', 'block-short'])
-      for (const reverseSource of [false, true])
+    for (const shape of ['long-long', 'short-long', 'long-short', 'block-short']) {
+      for (const reverseSource of [false, true]) {
         for (const count of [4, 2]) {
           const axis = shape === 'block-short' ? 'block' : 'inline';
           const logicalShort = shape === 'short-long' || shape === 'block-short';
@@ -56,10 +56,12 @@ for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-pad
                   ['b', phys, '2px'],
                   ['c', logical, '1px']
                 ];
-          if (reverseSource) declarations.reverse();
+          if (reverseSource) {
+            declarations.reverse();
+          }
           // Independent literal side assignment in AUTHORED source order, not compiler families/order.
           const expected = Object.fromEntries(sides.map((side) => [physical(family, side), '0px']));
-          for (const [name, property, value] of declarations)
+          for (const [name, property, value] of declarations) {
             if (name === 'b' || name === 'c') {
               const affected =
                 property === logical
@@ -69,8 +71,11 @@ for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-pad
                   : physicalShort
                     ? sides
                     : [mode[axis][0]];
-              for (const side of affected) expected[physical(family, side)] = value;
+              for (const side of affected) {
+                expected[physical(family, side)] = value;
+              }
             }
+          }
           const source = declarations
             .map(([name, property, value]) => `.${name}{${property}:${value}}`)
             .join('');
@@ -79,10 +84,12 @@ for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-pad
           const gssExpected = Object.fromEntries(
             sides.map((side) => [physical(family, side), '0px'])
           );
-          for (const side of logicalShort ? mode[axis] : [mode[axis][0]])
+          for (const side of logicalShort ? mode[axis] : [mode[axis][0]]) {
             gssExpected[physical(family, side)] = '1px';
-          for (const side of physicalShort ? sides : [mode[axis][0]])
+          }
+          for (const side of physicalShort ? sides : [mode[axis][0]]) {
             gssExpected[physical(family, side)] = '2px';
+          }
           fixtures.push({
             name: `${family}/${mode.writingMode}/${mode.direction}/${shape}/${reverseSource}/${count}`,
             family,
@@ -97,7 +104,10 @@ for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-pad
             scopes: ['b', 'c']
           });
         }
+      }
+    }
   }
+}
 // Keep the original non-directional alias/reset controls too.
 const extras = [
   {
@@ -164,7 +174,7 @@ const extras = [
     properties: ['background-color', 'background-position-x']
   }
 ];
-for (const extra of extras)
+for (const extra of extras) {
   for (const reverseSource of [false, true]) {
     const rules = [`.a{${extra.a}}`, `.b{${extra.b}}`, `.c{${extra.a}}`, `.d{${extra.d}}`];
     fixtures.push({
@@ -176,11 +186,12 @@ for (const extra of extras)
       mode: modes[0]
     });
   }
+}
 
 // Explicit GSS oracles: ownership and strict-child priority, NOT the raw
 // authored child CSS (whose equal-specificity source tie would yield 1px).
 export const semanticFixtures = [];
-for (const reverse of [false, true])
+for (const reverse of [false, true]) {
   for (const logicalStrong of [false, true]) {
     const logical = '.item{margin-inline-start:1px}',
       physical = '.item{margin-left:2px}';
@@ -200,9 +211,10 @@ for (const reverse of [false, true])
       logicalStrong
     });
   }
+}
 for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-padding']) {
-  for (const kind of ['owned', 'child'])
-    for (const reverse of [false, true])
+  for (const kind of ['owned', 'child']) {
+    for (const reverse of [false, true]) {
       for (const shorthand of [false, true]) {
         const side = kind === 'owned' ? 'top' : 'left';
         const property = physical(family, side),
@@ -222,6 +234,8 @@ for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-pad
           image: family === 'padding' && !reverse && !shorthand
         });
       }
+    }
+  }
 }
 for (const reverse of [false, true]) {
   const strong = '.root .item{scroll-margin-left:2px}',

@@ -16,7 +16,9 @@ export function matchingSelector({ selector }: { selector: string }): string {
   const live = selectorParser()
     .astSync(selector)
     .nodes.filter((branch) => branch.first.toString().trim() !== ':not(*)');
-  if (live.length !== 1) throw new Error(`Expected one matching branch: ${selector}`);
+  if (live.length !== 1) {
+    throw new Error(`Expected one matching branch: ${selector}`);
+  }
   return live[0]!.toString();
 }
 
@@ -58,8 +60,11 @@ export function createIdentityViewSession(config: GssCompilerConfig): GssCompile
   return {
     replaceStylesheet(input) {
       const result = session.replaceStylesheet(input);
-      for (const [name, identity] of latest.identities)
-        if (!identity.startsWith('external:')) names.set(name, identity);
+      for (const [name, identity] of latest.identities) {
+        if (!identity.startsWith('external:')) {
+          names.set(name, identity);
+        }
+      }
       return { ...result, ...(result.module ? { module: artifact(result.module) } : {}) };
     },
     invalidate: session.invalidate,

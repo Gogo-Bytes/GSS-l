@@ -100,7 +100,7 @@ describe('custom property writes in keyframes', () => {
   );
 
   it('does not split an existing registration over an optional final hex terminator', () => {
-    for (const target of [false, true])
+    for (const target of [false, true]) {
       for (const bound of [false, true]) {
         const session = createGssCompilerSession({
           ...config,
@@ -119,6 +119,7 @@ describe('custom property writes in keyframes', () => {
         expect(manifest.resources).toHaveLength(1);
         expect(manifest.resources[0]?.origins).toHaveLength(2);
       }
+    }
   });
 
   it('does not move a corrected registration ahead of unrelated keyframes', () => {
@@ -135,7 +136,7 @@ describe('custom property writes in keyframes', () => {
     expect(compile(upper)).toEqual(compile(lower));
   });
 
-  for (const target of [false, true])
+  for (const target of [false, true]) {
     for (const bound of [false, true]) {
       it(`checks both names before sharing registrations (host=${target}, asset=${bound})`, () => {
         const session = createGssCompilerSession({
@@ -165,7 +166,9 @@ describe('custom property writes in keyframes', () => {
           ]);
           expect(snapshot.css.match(/@keyframes /g)).toHaveLength(1);
           expect(snapshot.css).toContain(`${target ? '--Tone' : first}: .4;`);
-          if (bound) expect(snapshot.css).toContain('/assets/dot.svg');
+          if (bound) {
+            expect(snapshot.css).toContain('/assets/dot.svg');
+          }
         }
         const before = finish(),
           schema = session.getScopeSchema(id);
@@ -187,6 +190,7 @@ describe('custom property writes in keyframes', () => {
         expect(update(String.raw`\2d -Tone`, upper).committed).toBe(target && bound);
       });
     }
+  }
 });
 
 describe('conditional keyframe definitions within one Module', () => {

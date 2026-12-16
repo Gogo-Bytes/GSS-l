@@ -107,24 +107,19 @@ export function emitOwnershipRules(
             suffix: renderedWitnesses[i]!.suffix
           };
         });
-        for (const declaration of instance.declarations) {
-          const write = declarationFor(declaration);
-          if (!write) continue;
-          rules.push({
-            kind: 'contextual-atom',
-            className: targetMarker,
-            selector: selectorListBranch(rule, selector),
-            wrappers,
-            layer,
-            relationRank,
-            source: declaration.source,
-            identity: {
-              ...relationIdentity,
-              ...moduleOrder.get(declaration, instance),
-              ...write
-            }
-          });
-        }
+        appendContextualInstanceRules({
+          rules,
+          instance,
+          rule,
+          targetMarker,
+          selector,
+          wrappers,
+          layer,
+          relationRank,
+          relationIdentity,
+          declarationFor,
+          moduleOrder
+        });
       } else {
         const stateMarkers = [...localMarkers];
         const subjectMarker =
@@ -145,7 +140,9 @@ export function emitOwnershipRules(
 
         for (const declaration of instance.declarations) {
           const write = declarationFor(declaration);
-          if (!write) continue;
+          if (!write) {
+            continue;
+          }
           const identity: PureDeclarationIdentity = {
             layer,
             condition,
@@ -185,7 +182,9 @@ export function emitOwnershipRules(
       const scope = ensureScopePath(roots, target.path);
       for (const { rule, declaration } of target.occurrences) {
         const write = declarationFor(declaration);
-        if (!write) continue;
+        if (!write) {
+          continue;
+        }
         const classWeight = selectorClassWeight(rule);
         const identity: PureDeclarationIdentity = {
           layer,
@@ -208,5 +207,53 @@ export function emitOwnershipRules(
         });
       }
     }
+  }
+}
+
+function appendContextualInstanceRules(input: {
+  rules: AtomicEmissionContext['rules'];
+  instance: DescendantInstance<ParsedStyleRule>;
+  rule: ParsedStyleRule;
+  targetMarker: string;
+  selector: string;
+  wrappers: ParsedStyleRule['conditions'];
+  layer: string | null;
+  relationRank: number;
+  relationIdentity: ContextualRelationIdentity;
+  declarationFor: AtomicEmissionContext['declarationFor'];
+  moduleOrder: AtomicEmissionContext['moduleOrder'];
+}): void {
+  const {
+    rules,
+    instance,
+    rule,
+    targetMarker,
+    selector,
+    wrappers,
+    layer,
+    relationRank,
+    relationIdentity,
+    declarationFor,
+    moduleOrder
+  } = input;
+  for (const declaration of instance.declarations) {
+    const write = declarationFor(declaration);
+    if (!write) {
+      continue;
+    }
+    rules.push({
+      kind: 'contextual-atom',
+      className: targetMarker,
+      selector: selectorListBranch(rule, selector),
+      wrappers,
+      layer,
+      relationRank,
+      source: declaration.source,
+      identity: {
+        ...relationIdentity,
+        ...moduleOrder.get(declaration, instance),
+        ...write
+      }
+    });
   }
 }

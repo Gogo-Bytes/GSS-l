@@ -7,8 +7,9 @@ export const gssCssAsset = /(?:^|\/)gss-l(?:\.[^/]*)?\.css$/;
 /** Pair with isolatedCssMinimizers in the host configuration before creating the compiler. */
 export function installCssIsolation(compiler: Compiler, aggregateId: () => string): void {
   const previous = compiler.options.optimization.splitChunks;
-  if (previous && previous.cacheGroups?.[GSS_CSS_CHUNK])
+  if (previous && previous.cacheGroups?.[GSS_CSS_CHUNK]) {
     throw new Error('GSS CSS chunk name is already configured.');
+  }
   compiler.options.optimization.splitChunks = {
     ...(previous || {}),
     cacheGroups: {
@@ -28,7 +29,9 @@ export function installCssIsolation(compiler: Compiler, aggregateId: () => strin
   compiler.hooks.thisCompilation.tap('GssCssIsolation', (compilation) => {
     compilation.hooks.afterProcessAssets.tap('GssCssIsolation', () => {
       for (const chunk of compilation.chunks) {
-        if (chunk.name !== GSS_CSS_CHUNK) continue;
+        if (chunk.name !== GSS_CSS_CHUNK) {
+          continue;
+        }
         for (const file of chunk.files) {
           if (file.endsWith('.css') && !gssCssAsset.test(file)) {
             compilation.errors.push(

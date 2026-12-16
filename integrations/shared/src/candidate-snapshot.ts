@@ -29,10 +29,13 @@ export async function prepareCandidateSnapshot(
   const session = createGssCompilerSession(config);
   const diagnostics: GssDiagnostic[] = [];
   for (const [index, prepared] of stylesheets.entries()) {
-    if (prepared.input.id !== ids[index])
+    if (prepared.input.id !== ids[index]) {
       throw new Error(`GSS prepared input ID differs from its reachable ID: ${ids[index]}.`);
+    }
     const result = session.replaceStylesheet(prepared.input);
-    if (!result.committed) throw new StylesheetPreparationError(result.diagnostics);
+    if (!result.committed) {
+      throw new StylesheetPreparationError(result.diagnostics);
+    }
     // The JS modules already built by loaders and this CSS candidate must describe the same inputs/config.
     if (JSON.stringify(result.module) !== JSON.stringify(prepared.module)) {
       throw new Error(`GSS module artifact changed during candidate replay: ${prepared.input.id}.`);

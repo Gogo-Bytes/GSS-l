@@ -49,7 +49,9 @@ export function planResource(
           bindings,
           compatibility
         );
-  if (!planned) return undefined;
+  if (!planned) {
+    return undefined;
+  }
   const descriptorOffsets =
     resource.kind === 'keyframes'
       ? undefined
@@ -117,7 +119,9 @@ function physicalResource(
 
 /** Preserve established spelling groups (including hex digit case) unless folding changed the variable itself. */
 function comparedFrameWrite(d: ParsedDeclaration): string {
-  if (d.authoredProperty === undefined) return d.property;
+  if (d.authoredProperty === undefined) {
+    return d.property;
+  }
   const key = customIdentifierKey(d.authoredProperty);
   return key === customIdentifierKey(d.property) ? d.property : key;
 }
@@ -128,10 +132,14 @@ function uniqueFrameOffsets(declarations: readonly ParsedDeclaration[], transfor
   for (const d of declarations) {
     const spelling = propertySpelling(d);
     const key = transformed ? customIdentifierKey(spelling) : spelling;
-    if (offsets.has(key)) repeated.add(key);
+    if (offsets.has(key)) {
+      repeated.add(key);
+    }
     offsets.set(key, d.source.start);
   }
-  for (const key of repeated) offsets.delete(key);
+  for (const key of repeated) {
+    offsets.delete(key);
+  }
   return offsets;
 }
 
@@ -194,8 +202,9 @@ function planKeyframes(
     !resource.frames.some((frame) =>
       frame.declarations.some((d) => d.authoredProperty !== undefined)
     )
-  )
+  ) {
     return output;
+  }
 
   // Keep the host's existing asset-loss guard and equality (including when URLs have no binding).
   const admission = physicalResource(
@@ -208,7 +217,9 @@ function planKeyframes(
     output.renderCss && compatibility
       ? output.identity
       : physicalResource(view(comparedFrameWrite), bindings)?.identity;
-  if (admission === undefined || writes === undefined) return undefined;
+  if (admission === undefined || writes === undefined) {
+    return undefined;
+  }
   // The admission key is a complete JSON document; the suffix refines equality without reordering other resources.
   return { ...output, identity: admission === writes ? admission : `${admission}\0${writes}` };
 }
@@ -259,8 +270,9 @@ function resourceAssetsPreserved(authored: string, physical: string): boolean {
   const urls = (css: string) => {
     const found = new Set<string>();
     parseCss(css).walkDecls((declaration) => {
-      for (const { url } of assetOccurrences(readDeclaration(declaration, 'physical').value))
+      for (const { url } of assetOccurrences(readDeclaration(declaration, 'physical').value)) {
         found.add(url);
+      }
     });
     return found;
   };
@@ -276,18 +288,26 @@ export function findConflictingResource(
 ): string | undefined {
   const incomingByName = new Map<string, string>();
   for (const resource of incoming) {
-    if (!resource.conflictKey) continue;
+    if (!resource.conflictKey) {
+      continue;
+    }
     const previous = incomingByName.get(resource.conflictKey);
-    if (previous && previous !== resource.identity) return resource.name;
+    if (previous && previous !== resource.identity) {
+      return resource.name;
+    }
     incomingByName.set(resource.conflictKey, resource.identity);
     for (const [moduleId, contribution] of modules) {
-      if (moduleId === replacingId) continue;
+      if (moduleId === replacingId) {
+        continue;
+      }
       const conflict = contribution.resources.find(
         (registered) =>
           registered.conflictKey === resource.conflictKey &&
           registered.identity !== resource.identity
       );
-      if (conflict) return resource.name;
+      if (conflict) {
+        return resource.name;
+      }
     }
   }
   return undefined;

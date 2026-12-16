@@ -79,7 +79,9 @@ it.each([Error, TypeError, SyntaxError, URIError])(
     let broken = false;
     const cssParser: CssParserPort = {
       parseStylesheet() {
-        if (broken) throw failure;
+        if (broken) {
+          throw failure;
+        }
         return { rules: [], resources: [], diagnostics: [] };
       }
     };

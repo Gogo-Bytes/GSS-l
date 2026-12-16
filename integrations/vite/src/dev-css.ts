@@ -12,15 +12,21 @@ export function createDevCssOwner(server: ViteDevServer, readSnapshot: () => Fin
     timestamp = Math.max(Date.now(), timestamp + 1);
     const paths = new Set<string>();
     for (const [id, module] of moduleGraph.idToModuleMap) {
-      if (!resolveCentralCssId(id)) continue;
+      if (!resolveCentralCssId(id)) {
+        continue;
+      }
       moduleGraph.invalidateModule(module, new Set(), timestamp, true);
-      if (module.type !== 'css') continue;
+      if (module.type !== 'css') {
+        continue;
+      }
       const linked = id.split('?')[0] === resolveCentralCssId(LINKED_CSS_URL);
       if (!synchronizeOnly || !linked) {
         paths.add(linked ? LINKED_CSS_URL : CENTRAL_CSS_URL);
       }
     }
-    if (paths.size === 0 || server.config.server.hmr === false) return undefined;
+    if (paths.size === 0 || server.config.server.hmr === false) {
+      return undefined;
+    }
     return {
       type: 'update',
       updates: [...paths].map((path) => ({
@@ -46,7 +52,9 @@ export function createDevCssOwner(server: ViteDevServer, readSnapshot: () => Fin
       const prior = previous;
       previous = next;
       const unchanged = prior.css === next.css;
-      if (unchanged && !recovered) return;
+      if (unchanged && !recovered) {
+        return;
+      }
       const payload = refresh();
       if (payload) {
         hot.send(payload);

@@ -11,8 +11,12 @@ export function renderWrappedCss(
   // A named layer can be re-opened per rule. An anonymous ancestor must
   // instead be emitted once for all of its descendants by assembleLayerBlocks.
   const depth = layer?.includes('#') ? layer.split('.').length : 0;
-  if (layer && !depth) wrappers.unshift(`@layer ${layer}`);
-  if (wrappers.length === 0 && !depth) return lines.join('\n');
+  if (layer && !depth) {
+    wrappers.unshift(`@layer ${layer}`);
+  }
+  if (wrappers.length === 0 && !depth) {
+    return lines.join('\n');
+  }
   const indent = '  '.repeat(depth + wrappers.length);
   return [
     ...wrappers.map((wrapper, index) => `${'  '.repeat(depth + index)}${wrapper} {`),
@@ -61,14 +65,18 @@ export function assembleLayerBlocks<T extends { css: string; layer: string | nul
     for (const [name, child] of layer.children) {
       const anonymous = name.startsWith('#');
       if (!anonymous && !child.blocks.length && !child.children.size) {
-        if (indent || !registered.has(name)) output.push({ css: `${indent}@layer ${name};` });
+        if (indent || !registered.has(name)) {
+          output.push({ css: `${indent}@layer ${name};` });
+        }
         continue;
       }
       output.push({ css: `${indent}@layer${anonymous ? '' : ' ' + name} {` });
       emit(child, indent + '  ');
       output.push({ css: indent + '}' });
     }
-    for (const block of layer.blocks) output.push(block);
+    for (const block of layer.blocks) {
+      output.push(block);
+    }
   }
   emit(root, '');
   return output;

@@ -151,7 +151,9 @@ describe.each(targetCases)('target-aware bound resource census: $name', ({ stage
       actions.add(action);
       if (action === 0) {
         const changed = live.delete(slot);
-        if (changed) generation++;
+        if (changed) {
+          generation++;
+        }
         expect(session.invalidate(id)).toEqual({ id, changed, generation });
       } else if (action === 1 || action === 2) {
         const previous = session.finalize({ resolveAssetUrl: (identity) => `/one/${identity}` });
@@ -233,7 +235,9 @@ describe.each(targetCases)('target-aware bound resource census: $name', ({ stage
     }
     expect([...actions].sort()).toEqual([0, 1, 2, 3, 4]);
     expect(visited.size).toBe(assetCensus.length * 2);
-    for (const slot of live.keys()) session.invalidate(`${root}/${slot}.gss`);
+    for (const slot of live.keys()) {
+      session.invalidate(`${root}/${slot}.gss`);
+    }
     expect(session.finalize().css).toBe('');
     expect(session.finalize().manifest.resources).toEqual([]);
   });
@@ -259,7 +263,9 @@ describe('full-census snapshot convergence through the public session', () => {
         if (action === 0) {
           const result = session.invalidate(id);
           const changed = live.delete(name);
-          if (changed) generation++;
+          if (changed) {
+            generation++;
+          }
           expect(result).toMatchObject({ changed, generation });
         } else {
           const source =

@@ -29,24 +29,36 @@ export function compareRuleOrder(
     config.layers ?? [],
     ''
   );
-  if (layerOrder !== 0) return layerOrder;
+  if (layerOrder !== 0) {
+    return layerOrder;
+  }
 
   const a = left.wrappers ?? [];
   const b = right.wrappers ?? [];
   const band = compareConditionBands(a, b, config);
-  if (band !== 0) return band;
+  if (band !== 0) {
+    return band;
+  }
 
   const orderSlot = (left.identity.orderSlot ?? 1) - (right.identity.orderSlot ?? 1);
-  if (orderSlot !== 0) return orderSlot;
+  if (orderSlot !== 0) {
+    return orderSlot;
+  }
 
   const conditions = compareConditions(a, b, config);
-  if (conditions !== 0) return conditions;
+  if (conditions !== 0) {
+    return conditions;
+  }
 
   const relation = (left.relationRank ?? 0) - (right.relationRank ?? 0);
-  if (relation !== 0) return relation;
+  if (relation !== 0) {
+    return relation;
+  }
 
   const property = comparePropertyRenderOrder(left.identity.property, right.identity.property);
-  if (property !== 0) return property;
+  if (property !== 0) {
+    return property;
+  }
 
   return compareCodeUnits(left.orderKey ?? left.className, right.orderKey ?? right.className);
 }
@@ -56,7 +68,9 @@ export function compareRuleOrder(
 // positions, with unregistered siblings sharing the trailing media position.
 export function fixedConditions(chain: readonly OrderableCondition[], config: RuleOrderConfig) {
   const registered = config.conditions?.media;
-  if (!registered?.length) return chain.filter((c) => c.kind !== 'media');
+  if (!registered?.length) {
+    return chain.filter((c) => c.kind !== 'media');
+  }
   return chain.map((c) =>
     c.kind === 'media' && !registered.includes(c.query) ? { ...c, query: '' } : c
   );
@@ -89,11 +103,17 @@ export function compareConditions(
   for (let index = 0; index < length; index += 1) {
     const leftCondition = left[index];
     const rightCondition = right[index];
-    if (!leftCondition) return -1;
-    if (!rightCondition) return 1;
+    if (!leftCondition) {
+      return -1;
+    }
+    if (!rightCondition) {
+      return 1;
+    }
 
     const kind = compareCodeUnits(leftCondition.kind, rightCondition.kind);
-    if (kind !== 0) return kind;
+    if (kind !== 0) {
+      return kind;
+    }
 
     const query = compareConditionQuery(
       leftCondition.kind,
@@ -101,7 +121,9 @@ export function compareConditions(
       rightCondition.query,
       config.conditions?.[leftCondition.kind] ?? []
     );
-    if (query !== 0) return query;
+    if (query !== 0) {
+      return query;
+    }
   }
   return 0;
 }
@@ -118,7 +140,9 @@ function parseResponsiveBreakpoint(
     /^\s*\(\s*(min|max)-(width|inline-size)\s*:\s*([0-9]+(?:\.[0-9]+)?)\s*(px|em|rem)\s*\)\s*$/i.exec(
       query
     );
-  if (!match) return undefined;
+  if (!match) {
+    return undefined;
+  }
   const kind = match[1]!.toLowerCase() as 'min' | 'max';
   const raw = Number(match[3]);
   const unit = match[4]!.toLowerCase();
@@ -134,11 +158,18 @@ export function mediaDisjoint(a: readonly OrderableCondition[], b: readonly Orde
   let min = -Infinity,
     max = Infinity;
   for (const { kind, query } of [...a, ...b]) {
-    if (kind !== 'media') continue;
+    if (kind !== 'media') {
+      continue;
+    }
     const bound = parseResponsiveBreakpoint(query);
-    if (!bound?.absoluteWidth) continue;
-    if (bound.kind === 'min') min = Math.max(min, bound.px);
-    else max = Math.min(max, bound.px);
+    if (!bound?.absoluteWidth) {
+      continue;
+    }
+    if (bound.kind === 'min') {
+      min = Math.max(min, bound.px);
+    } else {
+      max = Math.min(max, bound.px);
+    }
   }
   return min > max;
 }
@@ -149,22 +180,36 @@ function compareConditionQuery(
   right: string,
   registered: readonly string[]
 ): number {
-  if (left === right) return 0;
+  if (left === right) {
+    return 0;
+  }
   const leftRank = registered.indexOf(left);
   const rightRank = registered.indexOf(right);
-  if (leftRank >= 0 && rightRank >= 0) return leftRank - rightRank;
-  if (leftRank >= 0) return -1;
-  if (rightRank >= 0) return 1;
+  if (leftRank >= 0 && rightRank >= 0) {
+    return leftRank - rightRank;
+  }
+  if (leftRank >= 0) {
+    return -1;
+  }
+  if (rightRank >= 0) {
+    return 1;
+  }
 
   if (kind === 'media' || kind === 'container') {
     const leftBp = parseResponsiveBreakpoint(left);
     const rightBp = parseResponsiveBreakpoint(right);
     // Compare groups before values. Falling back to text for a mixed pair can
     // put a compound query between 1024px and 640px and create a comparison cycle.
-    if (leftBp && !rightBp) return -1;
-    if (rightBp && !leftBp) return 1;
+    if (leftBp && !rightBp) {
+      return -1;
+    }
+    if (rightBp && !leftBp) {
+      return 1;
+    }
     if (leftBp && rightBp) {
-      if (leftBp.kind !== rightBp.kind) return leftBp.kind === 'max' ? -1 : 1;
+      if (leftBp.kind !== rightBp.kind) {
+        return leftBp.kind === 'max' ? -1 : 1;
+      }
       if (leftBp.px !== rightBp.px) {
         return leftBp.kind === 'min' ? leftBp.px - rightBp.px : rightBp.px - leftBp.px;
       }
@@ -180,14 +225,26 @@ function compareRegisteredValue(
   registered: readonly string[],
   first?: string
 ): number {
-  if (left === right) return 0;
-  if (left === first) return -1;
-  if (right === first) return 1;
+  if (left === right) {
+    return 0;
+  }
+  if (left === first) {
+    return -1;
+  }
+  if (right === first) {
+    return 1;
+  }
 
   const leftRank = registered.indexOf(left);
   const rightRank = registered.indexOf(right);
-  if (leftRank >= 0 && rightRank >= 0) return leftRank - rightRank;
-  if (leftRank >= 0) return -1;
-  if (rightRank >= 0) return 1;
+  if (leftRank >= 0 && rightRank >= 0) {
+    return leftRank - rightRank;
+  }
+  if (leftRank >= 0) {
+    return -1;
+  }
+  if (rightRank >= 0) {
+    return 1;
+  }
   return compareCodeUnits(left, right);
 }

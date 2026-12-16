@@ -27,7 +27,9 @@ export function parseCss(source: string | postcss.Input, from?: string): postcss
     try {
       parser.parse();
     } catch (error) {
-      if (!(error instanceof postcss.CssSyntaxError) || !used.size) throw error;
+      if (!(error instanceof postcss.CssSyntaxError) || !used.size) {
+        throw error;
+      }
       failure = error;
     }
     if (used.size) {
@@ -38,7 +40,9 @@ export function parseCss(source: string | postcss.Input, from?: string): postcss
         continue;
       }
     }
-    if (failure) throw failure;
+    if (failure) {
+      throw failure;
+    }
     return parser.root;
   }
 }
@@ -48,17 +52,22 @@ function declarationUrls(root: postcss.Root, used: ReadonlyMap<number, number>) 
     pending = [...used].reverse();
   root.walkDecls((node) => {
     const stop = node.source?.end?.offset;
-    if (stop === undefined || !pending.length || pending.at(-1)![0] >= stop) return;
+    if (stop === undefined || !pending.length || pending.at(-1)![0] >= stop) {
+      return;
+    }
     let parent = node.parent;
     while (
       parent?.type === 'atrule' &&
       !['font-face', 'property'].includes(asciiLowercase(parent.name))
-    )
+    ) {
       parent = parent.parent;
+    }
     const name = parent && parent.type !== 'root' && declarationSource(node).name;
     while (pending.length && pending.at(-1)![0] < stop) {
       const [open, end] = pending.pop()!;
-      if (name && open >= name.end && end <= stop) confirmed.set(open, end);
+      if (name && open >= name.end && end <= stop) {
+        confirmed.set(open, end);
+      }
     }
   });
   return confirmed;
@@ -81,18 +90,32 @@ function withCssTokens(
       returned.push(token);
     },
     nextToken() {
-      if (returned.length) return returned.pop();
+      if (returned.length) {
+        return returned.pop();
+      }
       const token = scanner.nextToken();
-      if (!token) return;
-      if (token[2] !== undefined) token[2] += base;
-      if (token[3] !== undefined) token[3] += base;
+      if (!token) {
+        return;
+      }
+      if (token[2] !== undefined) {
+        token[2] += base;
+      }
+      if (token[3] !== undefined) {
+        token[3] += base;
+      }
       const keyword = token[0] === 'at-word';
-      if (!keyword && token[0] !== '(' && token[0] !== 'brackets') return token;
+      if (!keyword && token[0] !== '(' && token[0] !== 'brackets') {
+        return token;
+      }
       const open = token[2]!,
         end = (keyword ? atKeywords : ends).get(open);
-      if (end === undefined || position() === end) return token;
+      if (end === undefined || position() === end) {
+        return token;
+      }
       // This tokenizer has no seek. Resume on the untouched suffix and report offsets against the full Input.
-      if (!keyword) used.set(open, end);
+      if (!keyword) {
+        used.set(open, end);
+      }
       base = end;
       scanner = tokenize({
         css: input.css.slice(end),

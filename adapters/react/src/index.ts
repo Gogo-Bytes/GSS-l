@@ -10,6 +10,7 @@ import {
   isParentMemberObject,
   isRuntimeGssImport,
   parseReactSource,
+  readNodeRange,
   resolveScopePath,
   traverse,
   unwrapTsExpression,
@@ -57,7 +58,9 @@ export function react(): GssSourceAdapter {
     supports: (id) => /\.[cm]?[jt]sx?$/.test(id),
     discoverImports({ id, source }) {
       // O(1) lexical pre-filter avoids parsing ASTs for 90%+ of files without .gss references.
-      if (!source.includes('.gss')) return [];
+      if (!source.includes('.gss')) {
+        return [];
+      }
       const ast = parseReactSource(id, source);
       return [...new Set(ast.program.body.filter(isRuntimeGssImport).map((n) => n.source.value))];
     },
@@ -89,14 +92,10 @@ export function transformReactGssUsage(
     };
   }
 
-  // Pass 1: Discover `const` / `let` aliases initialized directly from an imported GSS module
-  // (e.g. `const card = styles.card;` or `const s = styles;`).
   const constScopeAliases = new Map<Binding, ConstScopeAlias>();
   const mutableScopeBindings = new Set<Binding>();
   discoverScopeAliases(ast, importedModules, constScopeAliases, mutableScopeBindings);
 
-  // Pass 2: Inline all static style path chains to string literals, report unknown paths (warning)
-  // & dynamic/bare-object accesses (error).
   const provenance = new WeakMap<t.Node, ProvenanceEntry>();
   const replacedNodes = new WeakSet<t.Node>();
   inlineStaticStyleReferences(
@@ -111,11 +110,9 @@ export function transformReactGssUsage(
     diagnostics
   );
 
-  // Pass 3: Emit non-blocking GSS2107 warning on same-element cross-module JSX className composition.
   checkCrossModuleClassComposition(ast, input.id, provenance, constScopeAliases, diagnostics);
 
-  // Strip runtime default/namespace bindings (`import styles from './Card.gss'` -> `import './Card.gss'`)
-  // so bundlers emit 0 bytes of JS runtime objects while retaining CSS dependency edges!
+  // Retain side-effect CSS imports so bundlers keep dependency edges without JS runtime bindings.
   stripRuntimeStyleImports(output, importedModules);
 
   return {
@@ -172,9 +169,13 @@ function discoverScopeAliases(
 ): void {
   traverse(ast, {
     VariableDeclarator(path) {
-      if (!t.isIdentifier(path.node.id) || !path.node.init) return;
+      if (!t.isIdentifier(path.node.id) || !path.node.init) {
+        return;
+      }
       const binding = path.scope.getBinding(path.node.id.name);
-      if (!binding) return;
+      if (!binding) {
+        return;
+      }
       const init = unwrapTsExpression(path.node.init);
 
       if (t.isIdentifier(init)) {
@@ -191,15 +192,21 @@ function discoverScopeAliases(
       }
 
       const chain = extractMemberChain(init);
-      if (!chain?.rootIdentifier || chain.dynamicNode) return;
+      if (!chain?.rootIdentifier || chain.dynamicNode) {
+        return;
+      }
       const rootBinding = path.scope.getBinding(chain.rootIdentifier.name);
       const mod = rootBinding && importedModules.get(rootBinding.path.node);
       const parentAlias = rootBinding && constScopeAliases.get(rootBinding);
       const resolvedMod = mod ?? parentAlias?.moduleInfo;
-      if (!resolvedMod) return;
+      if (!resolvedMod) {
+        return;
+      }
 
       const fullSegments = [...(parentAlias?.prefixPath ?? []), ...chain.segments];
-      if (fullSegments.at(-1) === '$class') return;
+      if (fullSegments.at(-1) === '$class') {
+        return;
+      }
 
       if (binding.kind === 'const' && binding.constant) {
         constScopeAliases.set(binding, {
@@ -226,13 +233,21 @@ function inlineStaticStyleReferences(
 ): void {
   traverse(ast, {
     'MemberExpression|OptionalMemberExpression'(path) {
-      if (isInsideTypePosition(path)) return;
-      if (isParentMemberObject(path)) return;
+      if (isInsideTypePosition(path)) {
+        return;
+      }
+      if (isParentMemberObject(path)) {
+        return;
+      }
 
       const chain = extractMemberChain(path.node);
-      if (!chain?.rootIdentifier) return;
+      if (!chain?.rootIdentifier) {
+        return;
+      }
       const rootBinding = path.scope.getBinding(chain.rootIdentifier.name);
-      if (!rootBinding) return;
+      if (!rootBinding) {
+        return;
+      }
 
       if (mutableScopeBindings.has(rootBinding)) {
         diagnostics.push({
@@ -252,7 +267,9 @@ function inlineStaticStyleReferences(
       const directMod = importedModules.get(rootBinding.path.node);
       const aliasMod = constScopeAliases.get(rootBinding);
       const mod = directMod ?? aliasMod?.moduleInfo;
-      if (!mod) return;
+      if (!mod) {
+        return;
+      }
 
       if (chain.dynamicNode) {
         mod.canStripBinding = false;
@@ -279,8 +296,9 @@ function inlineStaticStyleReferences(
       }
 
       if (!resolved) {
-        if (path.node.start != null && path.node.end != null) {
-          output.overwrite(path.node.start, path.node.end, '""');
+        const range = readNodeRange(path.node);
+        if (range) {
+          output.overwrite(range.start, range.end, '""');
         }
         replacedNodes.add(path.node);
         provenance.set(path.node, { known: false });
@@ -298,8 +316,9 @@ function inlineStaticStyleReferences(
       }
 
       const inlinedLiteral = JSON.stringify(resolved.selfClassName ?? '');
-      if (path.node.start != null && path.node.end != null) {
-        output.overwrite(path.node.start, path.node.end, inlinedLiteral);
+      const range = readNodeRange(path.node);
+      if (range) {
+        output.overwrite(range.start, range.end, inlinedLiteral);
       }
       replacedNodes.add(path.node);
       provenance.set(path.node, {
@@ -309,22 +328,25 @@ function inlineStaticStyleReferences(
     },
 
     Identifier(path) {
-      if (!path.isReferencedIdentifier()) return;
+      if (!path.isReferencedIdentifier()) {
+        return;
+      }
       const binding = path.scope.getBinding(path.node.name);
-      if (!binding) return;
+      if (!binding) {
+        return;
+      }
 
       const directMod = importedModules.get(binding.path.node);
-      if (!directMod) return;
+      if (!directMod) {
+        return;
+      }
 
       // Inside TypeScript `typeof styles.card`: replace `typeof styles...` with `string` so stripping `styles` import stays valid TS!
       const typeQuery = path.findParent((p) => p.isTSTypeQuery());
       if (typeQuery) {
-        if (
-          typeQuery.node.start != null &&
-          typeQuery.node.end != null &&
-          !replacedNodes.has(typeQuery.node)
-        ) {
-          output.overwrite(typeQuery.node.start, typeQuery.node.end, 'string');
+        const range = readNodeRange(typeQuery.node);
+        if (range && !replacedNodes.has(typeQuery.node)) {
+          output.overwrite(range.start, range.end, 'string');
           replacedNodes.add(typeQuery.node);
         }
         return;
@@ -333,8 +355,9 @@ function inlineStaticStyleReferences(
         directMod.canStripBinding = false;
         return;
       }
-      // Check if this identifier is the root of a MemberExpression that was handled above.
-      if (findOutermostMemberChain(path)) return;
+      if (findOutermostMemberChain(path)) {
+        return;
+      }
 
       // Allow `const s = styles` ONLY if `s` itself is never leaked as a bare object.
       if (
@@ -349,12 +372,9 @@ function inlineStaticStyleReferences(
           );
           if (allRefsAreMembers && path.parentPath.parentPath.isVariableDeclaration()) {
             const decl = path.parentPath.parentPath;
-            if (
-              decl.node.declarations.length === 1 &&
-              decl.node.start != null &&
-              decl.node.end != null
-            ) {
-              output.remove(decl.node.start, decl.node.end);
+            const range = readNodeRange(decl.node);
+            if (decl.node.declarations.length === 1 && range) {
+              output.remove(range.start, range.end);
               return;
             }
           }
@@ -382,11 +402,13 @@ function stripRuntimeStyleImports(
 ): void {
   const processedDecls = new Set<t.ImportDeclaration>();
   for (const mod of importedModules.values()) {
-    if (!mod.canStripBinding || processedDecls.has(mod.importDecl)) continue;
+    if (!mod.canStripBinding || processedDecls.has(mod.importDecl)) {
+      continue;
+    }
     processedDecls.add(mod.importDecl);
-    const decl = mod.importDecl;
-    if (decl.start != null && decl.end != null) {
-      output.overwrite(decl.start, decl.end, `import ${JSON.stringify(mod.specifierPath)};`);
+    const range = readNodeRange(mod.importDecl);
+    if (range) {
+      output.overwrite(range.start, range.end, `import ${JSON.stringify(mod.specifierPath)};`);
     }
   }
 }

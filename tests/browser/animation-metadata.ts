@@ -6,10 +6,13 @@ type Fixture = CompiledReferenceFixture;
 export function checkAnimationProbeNames(doc: Document, fixture: Fixture): void {
   for (const { moduleId, symbol, probe } of fixture.animationSymbols ?? []) {
     const element = doc.getElementById(probe);
-    if (!element) throw new Error(`Missing animation probe: ${probe}`);
+    if (!element) {
+      throw new Error(`Missing animation probe: ${probe}`);
+    }
     const name = doc.defaultView!.getComputedStyle(element).animationName;
-    if (name !== symbol)
+    if (name !== symbol) {
       throw new Error(`${moduleId}/${probe}: expected animation-name ${symbol}, got ${name}`);
+    }
   }
 }
 
@@ -18,8 +21,9 @@ export function removeKeyframeDefinition(style: HTMLStyleElement, name: string):
   const matches = rules.flatMap((rule, index) =>
     rule.type === CSSRule.KEYFRAMES_RULE && (rule as CSSKeyframesRule).name === name ? [index] : []
   );
-  if (matches.length !== 1)
+  if (matches.length !== 1) {
     throw new Error('Keyframe control requires exactly one intended root definition');
+  }
   style.sheet!.deleteRule(matches[0]!);
   if (
     [...style.sheet!.cssRules].some(

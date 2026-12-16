@@ -26,7 +26,9 @@ export function Article({ native }: { native: boolean }) {
   const toggle = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    if (expanded) heading.current?.focus();
+    if (expanded) {
+      heading.current?.focus();
+    }
   }, [expanded]);
   useEffect(() => {
     if (!editing && opener.current) {
@@ -289,7 +291,9 @@ export function Article({ native }: { native: boolean }) {
                     className={native ? 'reply-form' : styles.form}
                     onSubmit={(event) => {
                       event.preventDefault();
-                      if (!draft.trim()) return;
+                      if (!draft.trim()) {
+                        return;
+                      }
                       setReplies((current) => [
                         ...current,
                         { target: comment.id, text: draft.trim() }

@@ -203,7 +203,9 @@ describe('host-resolved compatibility targets', () => {
       rule.walkDecls('display', (declaration) => {
         declarations.push(`${declaration.value}${declaration.important ? ' !important' : ''}`);
       });
-      if (!declarations.length) return;
+      if (!declarations.length) {
+        return;
+      }
       const context: string[] = [];
       let parent = rule.parent;
       while (parent?.type === 'atrule') {

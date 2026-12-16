@@ -29,11 +29,12 @@ for (const engine of ['chromium', 'firefox', 'webkit']) {
       stdio: ['ignore', 'pipe', 'pipe']
     }
   );
-  for (const stream of [child.stdout, child.stderr])
+  for (const stream of [child.stdout, child.stderr]) {
     stream.on('data', (data) => {
       log.write(data);
       process.stdout.write(data);
     });
+  }
   const exit = await new Promise((resolve) => {
     child.on('error', (error) => {
       log.write(String(error));
@@ -64,4 +65,6 @@ await writeFile(
   JSON.stringify({ run, passed: summary.passed }, null, 2)
 );
 console.log(`Article evidence: ${run}`);
-if (!summary.passed) process.exitCode = 1;
+if (!summary.passed) {
+  process.exitCode = 1;
+}

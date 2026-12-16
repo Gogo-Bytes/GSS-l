@@ -55,7 +55,9 @@ async function run(command, args, cwd = repo) {
   return stdout;
 }
 async function stop() {
-  if (!server) return;
+  if (!server) {
+    return;
+  }
   const child = server;
   server = undefined;
   if (child.exitCode === null) {
@@ -86,15 +88,18 @@ async function serve(mode) {
   });
   serverMode = mode;
   serverOutput = '';
-  for (const stream of [server.stdout, server.stderr])
+  for (const stream of [server.stdout, server.stderr]) {
     stream.on('data', (data) => {
       serverOutput += data;
     });
+  }
   const deadline = Date.now() + 30000;
   while (true) {
     assert.equal(server.exitCode, null, serverOutput);
     try {
-      if ((await fetch(origin)).ok) return;
+      if ((await fetch(origin)).ok) {
+        return;
+      }
     } catch {
       /* Wait for the actual framework CLI server. */
     }
@@ -138,7 +143,9 @@ async function styles(page, path, mode) {
         .filter((href) => /gss-|@gss-l\/stylesheet/.test(href))
     );
   assert.equal(links.length, 1, JSON.stringify(links));
-  if (mode === 'production') assert.equal(links[0], report.productionHref);
+  if (mode === 'production') {
+    assert.equal(links[0], report.productionHref);
+  }
   const sheet = await page.request.get(new URL(links[0], origin).href, {
     headers: { accept: 'text/css' }
   });
@@ -154,8 +161,9 @@ function linkedClasses(html, css, testId, count) {
   const names = tag?.match(/\bclass="([^"]*)"/)?.[1].match(/\S+/g) ?? [];
   assert.equal(names.length, count, `SSR ${testId} must have ${count} class names`);
   assert.equal(new Set(names).size, count, `SSR ${testId} class names must be distinct`);
-  for (const name of names)
+  for (const name of names) {
     assert.ok(css.includes(`.${name}`), `Linked CSS must contain SSR ${testId} class "${name}"`);
+  }
   return names.sort();
 }
 async function requests(mode) {
@@ -175,14 +183,18 @@ async function requests(mode) {
       .map((match) => match[1])
       .filter((href) => /gss-|@gss-l\/stylesheet/.test(href));
     assert.equal(links.length, 1);
-    if (mode === 'production') assert.equal(links[0], report.productionHref);
+    if (mode === 'production') {
+      assert.equal(links[0], report.productionHref);
+    }
     const css = await fetch(new URL(links[0], origin), { headers: { accept: 'text/css' } });
     assert.equal(css.status, 200);
     assert.match(css.headers.get('content-type'), /css/);
     const sheet = await css.text();
     linkedClasses(html, sheet, path === '/' ? 'title' : 'detail', 1);
     const note = path === '/' ? linkedClasses(html, sheet, 'note', selected ? 4 : 3) : undefined;
-    if (note) noteClasses.set(selected, note);
+    if (note) {
+      noteClasses.set(selected, note);
+    }
     report.requests.push({
       mode,
       path,
@@ -207,7 +219,9 @@ async function checkPreservedNote(page, initial, hydrated, ssrClasses) {
   const note = page.getByTestId('note');
   const radii = [];
   for (const selected of hydrated ? [initial, !initial, initial] : [initial]) {
-    if (radii.length) await page.getByRole('button', { name: 'Select note' }).click();
+    if (radii.length) {
+      await page.getByRole('button', { name: 'Select note' }).click();
+    }
     await page.getByRole('button', { name: 'Select note', pressed: selected }).waitFor();
     const native = await page.getByTestId('native').evaluate(geometry);
     const actual = await note.evaluate(geometry);
@@ -233,7 +247,9 @@ async function browserChecks(mode) {
       const page = await context.newPage();
       page.on('pageerror', (error) => report.errors.push({ mode, error: String(error) }));
       page.on('console', (message) => {
-        if (message.type() === 'error') report.errors.push({ mode, error: message.text() });
+        if (message.type() === 'error') {
+          report.errors.push({ mode, error: message.text() });
+        }
       });
       for (const [path, selected = false] of [['/'], ['/', true], ['/details/99']]) {
         const response = await page.goto(
@@ -245,8 +261,9 @@ async function browserChecks(mode) {
         const state = await styles(page, path, mode);
         const noteRadii =
           path === '/' ? await checkPreservedNote(page, selected, enabled, ssrClasses) : undefined;
-        if (path !== '/')
+        if (path !== '/') {
           await page.getByRole('heading', { name: 'Detail 99', exact: true }).waitFor();
+        }
         if (enabled) {
           await page.getByRole('button', { name: 'Count 0', exact: true }).click();
           await page.getByRole('button', { name: 'Count 1', exact: true }).waitFor();
@@ -263,7 +280,9 @@ async function browserChecks(mode) {
     const page = await js.newPage();
     page.on('pageerror', (error) => report.errors.push({ mode, error: String(error) }));
     page.on('console', (message) => {
-      if (message.type() === 'error') report.errors.push({ mode, error: message.text() });
+      if (message.type() === 'error') {
+        report.errors.push({ mode, error: message.text() });
+      }
     });
     await page.goto(origin, { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: 'Count 0', exact: true }).click();
@@ -285,7 +304,7 @@ async function browserChecks(mode) {
     await styles(page, '/details/42', mode);
     await page.getByRole('heading', { name: 'Detail 42', exact: true }).waitFor();
     assert.equal(await page.getByTestId('token').textContent(), 'none');
-    if (mode === 'production')
+    if (mode === 'production') {
       assert.equal(
         await page.evaluate(() =>
           performance
@@ -294,6 +313,7 @@ async function browserChecks(mode) {
         ),
         true
       );
+    }
     await page.goBack();
     await page.waitForURL(origin + '/');
     await styles(page, '/', mode);
@@ -352,8 +372,9 @@ try {
   await cp(app, join(evidence, 'official-template'), { recursive: true });
   await cp(join(fixture, 'app'), join(app, 'app'), { recursive: true });
   const pkg = JSON.parse(await readFile(join(app, 'package.json'), 'utf8'));
-  for (const name of ['@react-router/node', '@react-router/serve', 'react-router'])
+  for (const name of ['@react-router/node', '@react-router/serve', 'react-router']) {
     pkg.dependencies[name] = '8.5.0';
+  }
   Object.assign(pkg.dependencies, { react: '19.3.1', 'react-dom': '19.3.1', isbot: '5.1.36' });
   Object.assign(pkg.devDependencies, {
     '@react-router/dev': '8.5.0',
@@ -416,8 +437,9 @@ try {
     'react-router.config.ts',
     'tsconfig.json',
     '.npmrc'
-  ])
+  ]) {
     await cp(join(app, file), join(evidence, file));
+  }
   await cp(join(app, 'app'), join(evidence, 'consumer-app'), { recursive: true });
   await run('corepack', ['pnpm', 'typecheck'], app);
   report.resolution = await run(

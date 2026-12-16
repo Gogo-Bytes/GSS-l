@@ -37,7 +37,9 @@ export function createStylesheetPreparation(
   const inputs = new Map<string, Promise<PreparedStylesheet>>();
   return (id) => {
     const existing = inputs.get(id);
-    if (existing) return existing;
+    if (existing) {
+      return existing;
+    }
     // Store before invoking host IO so aliases and concurrent loaders share one input snapshot.
     const pending = Promise.resolve().then(async () => {
       const loaded = await read(id);
@@ -52,11 +54,17 @@ export function createStylesheetPreparation(
             }
           : {})
       };
-      if (input.assetReferences) Object.freeze(input.assetReferences);
+      if (input.assetReferences) {
+        Object.freeze(input.assetReferences);
+      }
       Object.freeze(input);
       const result = createGssCompilerSession(config).replaceStylesheet(input);
-      if (!result.committed) throw new StylesheetPreparationError(result.diagnostics, input);
-      if (!result.module) throw new Error(`Committed GSS input has no module artifact: ${id}.`);
+      if (!result.committed) {
+        throw new StylesheetPreparationError(result.diagnostics, input);
+      }
+      if (!result.module) {
+        throw new Error(`Committed GSS input has no module artifact: ${id}.`);
+      }
       return { input, module: result.module, diagnostics: result.diagnostics };
     });
     // Rejections belong to this input batch too. Recovery starts with a new instance.
@@ -85,7 +93,9 @@ export async function prepareSource(
   input: { id: string; source: string },
   host: SourcePreparationHost
 ): Promise<PreparedSource | undefined> {
-  if (!adapter.supports(input.id)) return undefined;
+  if (!adapter.supports(input.id)) {
+    return undefined;
+  }
   const specifiers = [...new Set(adapter.discoverImports(input))];
   const dependencies = new Map<string, PreparedStylesheet>();
   const resolved = new Map<string, string>();

@@ -13,7 +13,9 @@ describe('compileGssReference authored keyframes', () => {
     }));
     const result = compileGssReference({ config, modules });
     expect(result.success).toBe(true);
-    if (!result.success) throw new Error(JSON.stringify(result.diagnostics));
+    if (!result.success) {
+      throw new Error(JSON.stringify(result.diagnostics));
+    }
     const names: string[] = [];
     const references: string[] = [];
     const root = postcss.parse(result.css);
@@ -39,7 +41,9 @@ it.each([
 ])('retains resource-only/empty definitions with empty mappings: %s', (source) => {
   const result = compileGssReference({ config, modules: [{ id: 'A.gss', source }] });
   expect(result.success).toBe(true);
-  if (!result.success) throw new Error('Expected resource');
+  if (!result.success) {
+    throw new Error('Expected resource');
+  }
   expect(result.css).toContain(source);
   expect(result.scopeSchemas['A.gss']!.exports).toEqual({});
 });
@@ -57,7 +61,9 @@ it('preserves empty declared paths, case-sensitive external names, opaque conten
     ]
   });
   expect(result.success).toBe(true);
-  if (!result.success) throw new Error('Expected resources');
+  if (!result.success) {
+    throw new Error('Expected resources');
+  }
   expect(result.scopeSchemas['A.gss']!.exports.parent!.targets.empty).toBeDefined();
   expect(result.scopeSchemas['A.gss']!.exports).not.toHaveProperty('from');
   expect(result.css).toContain('content: "pulse url(fake.svg) .from"');
@@ -105,7 +111,9 @@ it('keeps root resources base-ranked and authored references in registered layer
     ]
   });
   expect(result.success).toBe(true);
-  if (!result.success) throw new Error('Expected wrapped reference');
+  if (!result.success) {
+    throw new Error('Expected wrapped reference');
+  }
   expect(result.css.indexOf('@keyframes')).toBeLessThan(result.css.indexOf('@media'));
   expect(result.scopeSchemas['A.gss']!.exports.a).toBeDefined();
   expect(result.css).toContain('animation-name: pulse');
@@ -206,7 +214,9 @@ it('retains duplicate-property policy and separate normal/important animation re
     ]
   });
   expect(result.success).toBe(true);
-  if (!result.success) throw new Error('Expected references');
+  if (!result.success) {
+    throw new Error('Expected references');
+  }
   expect(result.css.match(/animation-name:/g)).toHaveLength(2);
 });
 
@@ -349,7 +359,9 @@ it.each([' ', '\t', '\n', '\r', '\f'])(
       ]
     });
     expect(result.success).toBe(true);
-    if (!result.success) throw new Error(JSON.stringify(result.diagnostics));
+    if (!result.success) {
+      throw new Error(JSON.stringify(result.diagnostics));
+    }
     expect(result.css).toContain(`!${whitespace}ImPoRtAnT`);
     expect(result.css).toContain(`width${whitespace}:${whitespace}1px`);
     const declarations: postcss.Declaration[] = [];
