@@ -11,13 +11,19 @@ describe('unchanged task-board business modules', () => {
     for (const name of ['Board.gss', 'Detail.gss']) {
       const id = `${root}${name}`;
       expect(session.replaceStylesheet({ id, source: readFileSync(id, 'utf8') })).toMatchObject({
-        committed: true, diagnostics: [], module: { compilationMode: 'atomic', fallbackReasons: [] }
+        committed: true,
+        diagnostics: [],
+        module: { compilationMode: 'atomic', fallbackReasons: [] }
       });
     }
     const { manifest, report } = session.finalize();
     expect(manifest.modules).toEqual(['Board.gss', 'Detail.gss']);
     expect(manifest.moduleDetails).toHaveLength(2);
-    expect(manifest.moduleDetails.every((module) => module.compilationMode === 'atomic' && module.fallbackReasons.length === 0)).toBe(true);
+    expect(
+      manifest.moduleDetails.every(
+        (module) => module.compilationMode === 'atomic' && module.fallbackReasons.length === 0
+      )
+    ).toBe(true);
     expect(manifest.preservedRules).toEqual([]);
     expect(report).toMatchObject({ atomicModules: 2, preservedModules: 0, atomicCoverage: 1 });
     for (const property of ['box-shadow', 'letter-spacing', 'text-transform', 'outline-offset']) {

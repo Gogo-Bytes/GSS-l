@@ -32,11 +32,22 @@ export function createCompilerSession(
         const previous = names.get(name);
         if (previous !== undefined && previous.identity !== identity) collision = name;
       }
-      if (collision !== undefined) return {
-        id: input.id, committed: false, generation,
-        diagnostics: [{ code: 'GSS1402', severity: 'error', phase: 'registry', id: input.id,
-          reason: 'generated-name-collision', message: `Generated GSS name ${collision} represents different identities.` }]
-      };
+      if (collision !== undefined)
+        return {
+          id: input.id,
+          committed: false,
+          generation,
+          diagnostics: [
+            {
+              code: 'GSS1402',
+              severity: 'error',
+              phase: 'registry',
+              id: input.id,
+              reason: 'generated-name-collision',
+              message: `Generated GSS name ${collision} represents different identities.`
+            }
+          ]
+        };
       if (!('artifact' in prepared)) {
         return {
           id: input.id,
@@ -52,15 +63,17 @@ export function createCompilerSession(
           id: input.id,
           committed: false,
           generation,
-          diagnostics: [{
-            code: 'GSS1301',
-            severity: 'error',
-            phase: 'registry',
-            message: `Global resource ${conflictingResource} has incompatible registrations.`,
-            id: input.id,
-            reason: 'conflicting-global-resource',
-            suggestion: 'Keep one project-wide registration with identical descriptors.'
-          }]
+          diagnostics: [
+            {
+              code: 'GSS1301',
+              severity: 'error',
+              phase: 'registry',
+              message: `Global resource ${conflictingResource} has incompatible registrations.`,
+              id: input.id,
+              reason: 'conflicting-global-resource',
+              suggestion: 'Keep one project-wide registration with identical descriptors.'
+            }
+          ]
         };
       }
 
@@ -70,9 +83,14 @@ export function createCompilerSession(
         entry.owners.add(input.id);
         names.set(name, entry);
       }
-      modules.set(input.id, { ...prepared, names: new Map(nameAllocator.identities),
-        rules: prepared.rules.map(rule => ({ ...rule,
-          orderKey: nameAllocator.identities.get(rule.className) ?? rule.className })) });
+      modules.set(input.id, {
+        ...prepared,
+        names: new Map(nameAllocator.identities),
+        rules: prepared.rules.map((rule) => ({
+          ...rule,
+          orderKey: nameAllocator.identities.get(rule.className) ?? rule.className
+        }))
+      });
       generation += 1;
       return {
         id: input.id,

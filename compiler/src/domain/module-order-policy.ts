@@ -1,5 +1,9 @@
 import { compareCodeUnits } from './compare-code-units.js';
-import { effectsOfProperty, isRegisteredPropertyEffect, PROPERTY_EFFECT_SHORTHANDS } from './property-effects.js';
+import {
+  effectsOfProperty,
+  isRegisteredPropertyEffect,
+  PROPERTY_EFFECT_SHORTHANDS
+} from './property-effects.js';
 import { effectDirection, propertyWriteRelation } from './property-write-relation.js';
 import { localEffectKeys } from './atomization-writes.js';
 
@@ -27,12 +31,20 @@ for (const prefix of ['', 'min-', 'max-']) {
   orderAliases.set(`-webkit-${prefix}logical-height`, `${prefix}block-size`);
 }
 for (const property of [
-  'app-region', 'column-span', 'hyphenate-character', 'shape-image-threshold', 'shape-margin', 'shape-outside'
+  'app-region',
+  'column-span',
+  'hyphenate-character',
+  'shape-image-threshold',
+  'shape-margin',
+  'shape-outside'
 ]) {
   orderAliases.set(`-webkit-${property}`, property);
 }
 for (const [legacy, side] of [
-  ['before', 'block-start'], ['after', 'block-end'], ['start', 'inline-start'], ['end', 'inline-end']
+  ['before', 'block-start'],
+  ['after', 'block-end'],
+  ['start', 'inline-start'],
+  ['end', 'inline-end']
 ]) {
   for (const box of ['margin', 'padding', 'border']) {
     orderAliases.set(`-webkit-${box}-${legacy}`, `${box}-${side}`);
@@ -80,12 +92,16 @@ export function propertyOrderPriority(property: string): number {
 
 export function isPropertyOrderReuseBarrier(property: string): boolean {
   if (property === 'all') return true;
-  return effectsOfProperty(orderProperty(property)).some((effect) => effectDirection(effect) !== undefined);
+  return effectsOfProperty(orderProperty(property)).some(
+    (effect) => effectDirection(effect) !== undefined
+  );
 }
 
 export function isPhysicalSingleEffectLonghand(property: string): boolean {
   const effects = effectsOfProperty(property);
-  return effectDirection(property) === 'physical' && effects.length === 1 && effects[0] === property;
+  return (
+    effectDirection(property) === 'physical' && effects.length === 1 && effects[0] === property
+  );
 }
 
 const renderDepths = new Map<string, number>();

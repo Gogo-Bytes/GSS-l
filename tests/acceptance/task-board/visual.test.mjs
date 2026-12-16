@@ -13,18 +13,30 @@ describe('task-board exact decoded RGBA comparator', () => {
     const actual = PNG.sync.write(png, { deflateLevel: 0 });
     const expected = PNG.sync.write(png, { deflateLevel: 9 });
     expect(actual.equals(expected)).toBe(false);
-    expect(comparePng(actual, expected)).toMatchObject({ passed: true, differentPixels: 0, maxChannelDelta: 0 });
+    expect(comparePng(actual, expected)).toMatchObject({
+      passed: true,
+      differentPixels: 0,
+      maxChannelDelta: 0
+    });
   });
   it.each([0, 1, 2, 3])('rejects a one-unit change in channel %i and marks the diff', (channel) => {
-    const png = image(), expected = PNG.sync.write(png);
+    const png = image(),
+      expected = PNG.sync.write(png);
     png.data[channel]--;
     const result = comparePng(PNG.sync.write(png), expected);
-    expect(result).toMatchObject({ passed: false, differentPixels: 1, maxChannelDelta: 1, threshold: 0 });
+    expect(result).toMatchObject({
+      passed: false,
+      differentPixels: 1,
+      maxChannelDelta: 1,
+      threshold: 0
+    });
     expect([...PNG.sync.read(result.diff).data.slice(0, 4)]).toEqual([255, 0, 255, 255]);
   });
   it('rejects different dimensions even with equal pixel counts', () => {
-    expect(comparePng(PNG.sync.write(image(1, 4)), PNG.sync.write(image(2, 2))))
-      .toMatchObject({ passed: false, dimensionsMatch: false });
+    expect(comparePng(PNG.sync.write(image(1, 4)), PNG.sync.write(image(2, 2)))).toMatchObject({
+      passed: false,
+      dimensionsMatch: false
+    });
   });
   it('rejects undecodable images', () => {
     expect(() => comparePng(new Uint8Array(), PNG.sync.write(image()))).toThrow();

@@ -16,10 +16,7 @@ export function declarationSource(node: Declaration) {
   return read(source.start.offset, source.end.offset);
 }
 
-export function readDeclaration(
-  node: Declaration,
-  context: 'style' | 'descriptor' | 'physical'
-) {
+export function readDeclaration(node: Declaration, context: 'style' | 'descriptor' | 'physical') {
   const { name, value: original } = declarationSource(node);
   const underscoreHack = node.raws.before?.endsWith('_');
   const spelling = name?.raw ?? (underscoreHack ? `_${node.prop}` : node.prop);

@@ -40,8 +40,13 @@ export function emitAtomicRules(input: {
     nameAllocator,
     roots
   } = input;
-  const { observedSubjects, plannedStructural, plannedPseudos, plannedDescendants, ownershipRules } =
-    input.relationPlan;
+  const {
+    observedSubjects,
+    plannedStructural,
+    plannedPseudos,
+    plannedDescendants,
+    ownershipRules
+  } = input.relationPlan;
 
   const bindAnchor = (rule: ParsedStyleRule): OwnedTargetBinding => ({
     rule,

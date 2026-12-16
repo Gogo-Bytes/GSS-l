@@ -9,7 +9,10 @@ declare module 'postcss/lib/tokenize' {
     nextToken(): PostcssToken | undefined;
     back(token: PostcssToken): void;
   }
-  export default function tokenize(input: { css: string; error(message: string, offset: number): CssSyntaxError }): Tokenizer;
+  export default function tokenize(input: {
+    css: string;
+    error(message: string, offset: number): CssSyntaxError;
+  }): Tokenizer;
 }
 
 declare module 'postcss/lib/parser' {

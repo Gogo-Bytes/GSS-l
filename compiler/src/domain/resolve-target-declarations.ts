@@ -28,7 +28,9 @@ type RankedDeclaration<R extends RuleCandidate> = {
 
 export function resolveTargetDeclarations<R extends RuleCandidate>(
   rules: readonly R[],
-  declaredTargetPaths: readonly (readonly string[])[] = rules.map(({ nodes }) => getOwnershipPath(nodes))
+  declaredTargetPaths: readonly (readonly string[])[] = rules.map(({ nodes }) =>
+    getOwnershipPath(nodes)
+  )
 ): readonly ResolvedTarget<R>[] {
   const targetPaths = new Map<string, readonly string[]>();
   for (const path of declaredTargetPaths) targetPaths.set(serializePath(path), path);
@@ -45,8 +47,10 @@ function resolveOneTarget<R extends RuleCandidate>(
 ): readonly RankedDeclaration<R>[] {
   const winners = new Map<string, RankedDeclaration<R>>();
 
-  const applicable = rules.filter(rule => matchesOwnedTarget(getOwnershipPath(rule.nodes), targetPath));
-  const mixed = mixedCustomPropertyKeys(applicable.flatMap(rule => rule.declarations));
+  const applicable = rules.filter((rule) =>
+    matchesOwnedTarget(getOwnershipPath(rule.nodes), targetPath)
+  );
+  const mixed = mixedCustomPropertyKeys(applicable.flatMap((rule) => rule.declarations));
   const alternatives: RankedDeclaration<R>[] = [];
   for (const rule of applicable) {
     rule.declarations.forEach((declaration, declarationOrdinal) => {
@@ -57,7 +61,10 @@ function resolveOneTarget<R extends RuleCandidate>(
         sourceOrdinal: rule.sourceOrdinal,
         declarationOrdinal
       };
-      if (mixed.has(propertyNameKey(declaration.property))) { alternatives.push(candidate); return; }
+      if (mixed.has(propertyNameKey(declaration.property))) {
+        alternatives.push(candidate);
+        return;
+      }
       for (const effect of localEffectKeys(declaration.property)) {
         const current = winners.get(effect);
         if (!current || comparePrecedence(candidate, current) > 0) {
@@ -67,11 +74,15 @@ function resolveOneTarget<R extends RuleCandidate>(
     });
   }
 
-  return [...new Set(winners.values()), ...alternatives]
-    .sort((left, right) => comparePropertyRenderOrder(left.declaration.property, right.declaration.property));
+  return [...new Set(winners.values()), ...alternatives].sort((left, right) =>
+    comparePropertyRenderOrder(left.declaration.property, right.declaration.property)
+  );
 }
 
-function comparePrecedence(left: RankedDeclaration<RuleCandidate>, right: RankedDeclaration<RuleCandidate>): number {
+function comparePrecedence(
+  left: RankedDeclaration<RuleCandidate>,
+  right: RankedDeclaration<RuleCandidate>
+): number {
   const important = Number(left.declaration.important) - Number(right.declaration.important);
   if (important !== 0) return important;
 

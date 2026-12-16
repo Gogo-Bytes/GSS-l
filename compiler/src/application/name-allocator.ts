@@ -20,9 +20,18 @@ export type NameAllocatorPort = {
   createAtomicName(identity: PureDeclarationIdentity): string;
   createHasSubjectMarker(identity: ObservedRelationIdentity): string;
   createObservedMarker(identity: ObservedRelationIdentity): string;
-  createSourceMarker(moduleId: string, path: readonly string[], condition?: string, layer?: string | null): string;
+  createSourceMarker(
+    moduleId: string,
+    path: readonly string[],
+    condition?: string,
+    layer?: string | null
+  ): string;
   createTargetMarker(identity: ContextualRelationIdentity): string;
-  createContextMarker(identity: ContextualRelationIdentity, position: number, path: readonly string[]): string;
+  createContextMarker(
+    identity: ContextualRelationIdentity,
+    position: number,
+    path: readonly string[]
+  ): string;
 };
 
 export type NameAllocator = NameAllocatorPort & {
@@ -35,7 +44,12 @@ export function shortDigest(identity: string): string {
 }
 
 function label(value: string): string {
-  return value.replace(/[^a-zA-Z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'value';
+  return (
+    value
+      .replace(/[^a-zA-Z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32) || 'value'
+  );
 }
 
 /** One candidate contribution owns its registry; failed preparations never reserve names. */
@@ -43,7 +57,8 @@ export function createDefaultNameAllocator(
   mode: GssCompilerConfig['namingMode'] = 'development',
   digest: (identity: string) => string = shortDigest
 ): NameAllocator {
-  if (mode !== 'development' && mode !== 'production') throw new TypeError('Invalid GSS namingMode.');
+  if (mode !== 'development' && mode !== 'production')
+    throw new TypeError('Invalid GSS namingMode.');
   const identities = new Map<string, string>();
   const allocated = new Map<string, string>();
   const allocate = (identity: string, readable: string) => {
@@ -66,17 +81,24 @@ export function createDefaultNameAllocator(
       if (previous !== undefined && previous !== identity) allocator.collision = name;
       else identities.set(name, identity);
     },
-    createScopeMarker: (moduleId, path) => allocate(createReadableScopeMarker(moduleId, path), 'scope'),
+    createScopeMarker: (moduleId, path) =>
+      allocate(createReadableScopeMarker(moduleId, path), 'scope'),
     createSourceMarker: (moduleId, path, condition, layer) =>
       allocate(createReadableSourceMarker(moduleId, path, condition, layer), 'scope'),
     createAtomicName(identity) {
-      const canonical = createReadableAtomicName({ ...identity,
-        ...(identity.stateMarkers ? { stateMarkers: identity.stateMarkers.map(name => identities.get(name) ?? name) } : {}) });
+      const canonical = createReadableAtomicName({
+        ...identity,
+        ...(identity.stateMarkers
+          ? { stateMarkers: identity.stateMarkers.map((name) => identities.get(name) ?? name) }
+          : {})
+      });
       return allocate(canonical, `${label(identity.property)}-${label(identity.value)}`);
     },
-    createHasSubjectMarker: identity => allocate(createReadableHasSubjectMarker(identity), 'subject'),
-    createObservedMarker: identity => allocate(createReadableObservedMarker(identity), 'observed'),
-    createTargetMarker: identity => allocate(createReadableTargetMarker(identity), 'target'),
+    createHasSubjectMarker: (identity) =>
+      allocate(createReadableHasSubjectMarker(identity), 'subject'),
+    createObservedMarker: (identity) =>
+      allocate(createReadableObservedMarker(identity), 'observed'),
+    createTargetMarker: (identity) => allocate(createReadableTargetMarker(identity), 'target'),
     createContextMarker: (identity, position, path) =>
       allocate(createReadableContextMarker(identity, position, path), 'context')
   };

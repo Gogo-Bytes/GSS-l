@@ -2,7 +2,10 @@ import { getOwnershipPath, selectorClassWeight } from '../domain/ownership-path.
 import type { ParsedStyleRule } from '../domain/parsed-stylesheet.js';
 import type { DescendantInstance } from '../domain/plan-descendant-conditions.js';
 import { sameStringArray } from '../domain/plan-structural-relations.js';
-import type { ContextualRelationIdentity, PureDeclarationIdentity } from '../domain/readable-name.js';
+import type {
+  ContextualRelationIdentity,
+  PureDeclarationIdentity
+} from '../domain/readable-name.js';
 import { boundPredicates } from '../domain/selector-bindings.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';

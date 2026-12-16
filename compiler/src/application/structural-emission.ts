@@ -17,15 +17,7 @@ export function emitStructuralRules(
     instances: readonly RuntimeStructuralInstance[];
   }
 ): void {
-  const {
-    rules,
-    instances,
-    moduleId,
-    declarationFor,
-    nameAllocator,
-    roots,
-    moduleOrder
-  } = input;
+  const { rules, instances, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
 
   for (const instance of instances) {
     const { rule, declarations, relationRank, targetPath, witnesses } = instance;

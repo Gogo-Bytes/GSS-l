@@ -25,8 +25,10 @@ type Version = { rank: number; conditions: ParsedStyleRule['conditions'] };
 type DeclarationOrder = { atomRank: number; orderSlot: number };
 
 function overlap(a: Occurrence, b: Occurrence): boolean {
-  return propertiesMayOverlapForModuleOrder(a.propertyKey, b.propertyKey) &&
-    !mediaDisjoint(a.instance.rule.conditions, b.instance.rule.conditions);
+  return (
+    propertiesMayOverlapForModuleOrder(a.propertyKey, b.propertyKey) &&
+    !mediaDisjoint(a.instance.rule.conditions, b.instance.rule.conditions)
+  );
 }
 
 /**
@@ -56,7 +58,9 @@ export function planFixedModuleOrder(
         if (
           other.instance.rule.layer !== first.instance.rule.layer ||
           compareConditionBands(
-            other.instance.rule.conditions, first.instance.rule.conditions, config
+            other.instance.rule.conditions,
+            first.instance.rule.conditions,
+            config
           ) !== 0 ||
           other.instance.rule.nodes.at(-1)?.pseudoElement !==
             first.instance.rule.nodes.at(-1)?.pseudoElement ||
@@ -140,9 +144,7 @@ export function planFixedModuleOrder(
       if (previous && compare(previous[0]!, o) === 0) previous.push(o);
       else buckets.push([o]);
     }
-    const groups = orderedSequence || mixedCustom
-      ? buckets
-      : mergePureRuns(buckets, heights);
+    const groups = orderedSequence || mixedCustom ? buckets : mergePureRuns(buckets, heights);
     assignOrders(groups, orderedSequence, config, orders);
   }
 
@@ -178,8 +180,12 @@ function assignOrders(
       // Only the greatest (rank, K) can constrain a future version.
       for (const [property, version] of previous.ancestors) {
         const old = ancestors.get(property);
-        if (!old || version.rank > old.rank || (version.rank === old.rank &&
-          compareConditions(version.conditions, old.conditions, config) > 0)) {
+        if (
+          !old ||
+          version.rank > old.rank ||
+          (version.rank === old.rank &&
+            compareConditions(version.conditions, old.conditions, config) > 0)
+        ) {
           ancestors.set(property, version);
         }
       }
@@ -207,9 +213,7 @@ function reusablePureOccurrence({ instance }: Occurrence): boolean {
     rule.relations.length === 0 &&
     rule.nodes.every(
       (node) =>
-        !hasNodeDomTests(node) &&
-        node.hasConditions.length === 0 &&
-        node.pseudoElement === null
+        !hasNodeDomTests(node) && node.hasConditions.length === 0 && node.pseudoElement === null
     )
   );
 }
@@ -217,8 +221,14 @@ function reusablePureOccurrence({ instance }: Occurrence): boolean {
 function declarationSignature({ declaration: d, instance }: Occurrence): string {
   const rule = instance.rule;
   return JSON.stringify([
-    rule.conditions, rule.selectorListGuard, rule.extraClassWeight, d.property, d.authoredProperty,
-    d.fallbacks?.map(({ property, value }) => [property, value]), d.value, d.important
+    rule.conditions,
+    rule.selectorListGuard,
+    rule.extraClassWeight,
+    d.property,
+    d.authoredProperty,
+    d.fallbacks?.map(({ property, value }) => [property, value]),
+    d.value,
+    d.important
   ]);
 }
 
@@ -229,17 +239,18 @@ function mergePureRuns(
   const property = buckets[0]![0]!.declaration.property;
   const isolatedPhysical =
     isPhysicalSingleEffectLonghand(property) &&
-    buckets.every(bucket => bucket.every(o => o.declaration.property === property));
+    buckets.every((bucket) => bucket.every((o) => o.declaration.property === property));
 
   const groups: Occurrence[][] = [];
   const signatures: (string | undefined)[] = [];
   for (const bucket of buckets) {
     const value = declarationSignature(bucket[0]!);
-    const eligible = bucket.every(o =>
-      heights.get(o) === 0 &&
-      reusablePureOccurrence(o) &&
-      (isolatedPhysical || !isPropertyOrderReuseBarrier(o.declaration.property)) &&
-      declarationSignature(o) === value
+    const eligible = bucket.every(
+      (o) =>
+        heights.get(o) === 0 &&
+        reusablePureOccurrence(o) &&
+        (isolatedPhysical || !isPropertyOrderReuseBarrier(o.declaration.property)) &&
+        declarationSignature(o) === value
     );
     // Connected families can still contain disjoint pairs. Move a bucket
     // only across writes with no incident edge, stopping at the first barrier.

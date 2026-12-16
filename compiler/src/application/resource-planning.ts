@@ -3,7 +3,14 @@ import { parseCss } from '../infrastructure/parse-css.js';
 import { assetOccurrences } from '../domain/css-syntax.js';
 import { readDeclaration } from '../infrastructure/postcss-declaration.js';
 import type { CompatibilityTransformer } from './compatibility-transformer.js';
-import type { ParsedDeclaration, ParsedFontFaceResource, ParsedGlobalResource, ParsedKeyframesRegistration, ParsedPropertyRegistration, SourceSpan } from '../domain/parsed-stylesheet.js';
+import type {
+  ParsedDeclaration,
+  ParsedFontFaceResource,
+  ParsedGlobalResource,
+  ParsedKeyframesRegistration,
+  ParsedPropertyRegistration,
+  SourceSpan
+} from '../domain/parsed-stylesheet.js';
 import { customIdentifierKey, propertySpelling } from '../domain/declaration-name.js';
 import { bindCssAssets, type AssetBindings, type AssetUrlResolver } from './asset-values.js';
 
@@ -20,7 +27,10 @@ export type PlannedResource = {
   renderCss?: (resolve: AssetUrlResolver) => string;
   source: SourceSpan;
   descriptorOffsets?: ReadonlyMap<string, number>;
-  frameOffsets?: ReadonlyMap<string, { offset: number; descriptorOffsets: ReadonlyMap<string, number> }>;
+  frameOffsets?: ReadonlyMap<
+    string,
+    { offset: number; descriptorOffsets: ReadonlyMap<string, number> }
+  >;
 };
 
 export function planResource(
@@ -29,38 +39,80 @@ export function planResource(
   bindings: AssetBindings,
   compatibility?: CompatibilityTransformer
 ): PlannedResource | undefined {
-  const planned = resource.kind === 'keyframes'
-    ? planKeyframes(resource, moduleId, bindings, compatibility)
-    : physicalResource(resource.kind === 'property' ? planPropertyRegistration(resource) : planFontFaceResource(resource), bindings, compatibility);
+  const planned =
+    resource.kind === 'keyframes'
+      ? planKeyframes(resource, moduleId, bindings, compatibility)
+      : physicalResource(
+          resource.kind === 'property'
+            ? planPropertyRegistration(resource)
+            : planFontFaceResource(resource),
+          bindings,
+          compatibility
+        );
   if (!planned) return undefined;
-  const descriptorOffsets = resource.kind === 'keyframes' ? undefined : new Map(
-    resource.declarations.filter((declaration) => resource.declarations.filter((other) =>
-      other.property === declaration.property).length === 1).map((declaration) =>
-      [declaration.property, declaration.source.start] as const)
-  );
-  const frameOffsets = resource.kind !== 'keyframes' ? undefined : new Map(
-    resource.frames.filter((frame) => resource.frames.filter((other) =>
-      other.selector === frame.selector).length === 1).map((frame) => [frame.selector, {
-      offset: frame.source.start,
-      descriptorOffsets: uniqueFrameOffsets(frame.declarations, !!compatibility)
-    }] as const)
-  );
+  const descriptorOffsets =
+    resource.kind === 'keyframes'
+      ? undefined
+      : new Map(
+          resource.declarations
+            .filter(
+              (declaration) =>
+                resource.declarations.filter((other) => other.property === declaration.property)
+                  .length === 1
+            )
+            .map((declaration) => [declaration.property, declaration.source.start] as const)
+        );
+  const frameOffsets =
+    resource.kind !== 'keyframes'
+      ? undefined
+      : new Map(
+          resource.frames
+            .filter(
+              (frame) =>
+                resource.frames.filter((other) => other.selector === frame.selector).length === 1
+            )
+            .map(
+              (frame) =>
+                [
+                  frame.selector,
+                  {
+                    offset: frame.source.start,
+                    descriptorOffsets: uniqueFrameOffsets(frame.declarations, !!compatibility)
+                  }
+                ] as const
+            )
+        );
   // URL binding keys on physical CSS. The surrounding anonymous layer is
   // assembled later and is therefore absent from that CSS.
   const owner = planned.layer?.includes('#') ? [moduleId, planned.layer] : moduleId;
-  const identity = resource.kind === 'keyframes' && planned.renderCss
-    ? `${planned.identity}\0${JSON.stringify(owner)}` : planned.identity;
-  return { ...planned, identity, source: resource.source, ...(descriptorOffsets ? { descriptorOffsets } : {}),
-    ...(frameOffsets ? { frameOffsets } : {}) };
+  const identity =
+    resource.kind === 'keyframes' && planned.renderCss
+      ? `${planned.identity}\0${JSON.stringify(owner)}`
+      : planned.identity;
+  return {
+    ...planned,
+    identity,
+    source: resource.source,
+    ...(descriptorOffsets ? { descriptorOffsets } : {}),
+    ...(frameOffsets ? { frameOffsets } : {})
+  };
 }
 
 type ResourceContent = Omit<PlannedResource, 'source'>;
 
-function physicalResource(base: ResourceContent, bindings: AssetBindings, compatibility?: CompatibilityTransformer): ResourceContent {
+function physicalResource(
+  base: ResourceContent,
+  bindings: AssetBindings,
+  compatibility?: CompatibilityTransformer
+): ResourceContent {
   const physical = compatibility?.expandResource(base.css, base.kind);
   const css = physical && resourceAssetsPreserved(base.css, physical) ? physical : base.css;
   const { assetIdentity, renderCss } = bindCssAssets(css, bindings);
-  return { ...base, css, ...(assetIdentity && renderCss && { identity: assetIdentity, renderCss }) };
+  return {
+    ...base,
+    css,
+    ...(assetIdentity && renderCss && { identity: assetIdentity, renderCss })
+  };
 }
 
 /** Preserve established spelling groups (including hex digit case) unless folding changed the variable itself. */
@@ -71,7 +123,8 @@ function comparedFrameWrite(d: ParsedDeclaration): string {
 }
 
 function uniqueFrameOffsets(declarations: readonly ParsedDeclaration[], transformed: boolean) {
-  const offsets = new Map<string, number>(), repeated = new Set<string>();
+  const offsets = new Map<string, number>(),
+    repeated = new Set<string>();
   for (const d of declarations) {
     const spelling = propertySpelling(d);
     const key = transformed ? customIdentifierKey(spelling) : spelling;
@@ -82,7 +135,9 @@ function uniqueFrameOffsets(declarations: readonly ParsedDeclaration[], transfor
   return offsets;
 }
 
-function planPropertyRegistration(resource: ParsedPropertyRegistration): Omit<PlannedResource, 'source'> {
+function planPropertyRegistration(
+  resource: ParsedPropertyRegistration
+): Omit<PlannedResource, 'source'> {
   const declarations = resource.declarations
     .map(({ property, value }) => `  ${property}: ${value};`)
     .join('\n');
@@ -100,7 +155,9 @@ function planPropertyRegistration(resource: ParsedPropertyRegistration): Omit<Pl
 }
 
 function planFontFaceResource(resource: ParsedFontFaceResource): Omit<PlannedResource, 'source'> {
-  const descriptors = new Map(resource.declarations.map(({ property, value }) => [property, value]));
+  const descriptors = new Map(
+    resource.declarations.map(({ property, value }) => [property, value])
+  );
   const signature = [
     descriptors.get('font-family') ?? '',
     descriptors.get('font-style') ?? 'normal',
@@ -123,33 +180,57 @@ function planFontFaceResource(resource: ParsedFontFaceResource): Omit<PlannedRes
   };
 }
 
-function planKeyframes(resource: ParsedKeyframesRegistration, moduleId: string,
-  bindings: AssetBindings, compatibility?: CompatibilityTransformer): ResourceContent | undefined {
-  const view = (name: (d: ParsedDeclaration) => string) => keyframesContent(resource, moduleId, name);
+function planKeyframes(
+  resource: ParsedKeyframesRegistration,
+  moduleId: string,
+  bindings: AssetBindings,
+  compatibility?: CompatibilityTransformer
+): ResourceContent | undefined {
+  const view = (name: (d: ParsedDeclaration) => string) =>
+    keyframesContent(resource, moduleId, name);
   const output = physicalResource(view(propertySpelling), bindings, compatibility);
-  if (!output || !resource.frames.some(frame => frame.declarations.some(d => d.authoredProperty !== undefined))) return output;
+  if (
+    !output ||
+    !resource.frames.some((frame) =>
+      frame.declarations.some((d) => d.authoredProperty !== undefined)
+    )
+  )
+    return output;
 
   // Keep the host's existing asset-loss guard and equality (including when URLs have no binding).
-  const admission = physicalResource(view(d => d.property), bindings, compatibility)?.identity;
+  const admission = physicalResource(
+    view((d) => d.property),
+    bindings,
+    compatibility
+  )?.identity;
   // Bound URLs use the host's checked physical writes; otherwise compare within the old spelling group.
-  const writes = output.renderCss && compatibility ? output.identity
-    : physicalResource(view(comparedFrameWrite), bindings)?.identity;
+  const writes =
+    output.renderCss && compatibility
+      ? output.identity
+      : physicalResource(view(comparedFrameWrite), bindings)?.identity;
   if (admission === undefined || writes === undefined) return undefined;
   // The admission key is a complete JSON document; the suffix refines equality without reordering other resources.
   return { ...output, identity: admission === writes ? admission : `${admission}\0${writes}` };
 }
 
-function keyframesContent(resource: ParsedKeyframesRegistration, moduleId: string,
-  nameFor: (d: ParsedDeclaration) => string): ResourceContent {
-  const css = renderWrappedCss([
-    `@keyframes ${resource.name} {`,
-    ...resource.frames.flatMap(frame => [
-      `  ${frame.selector} {`,
-      ...frame.declarations.map(d => `    ${nameFor(d)}: ${d.value};`),
-      '  }'
-    ]),
-    '}'
-  ], resource.conditions, resource.layer);
+function keyframesContent(
+  resource: ParsedKeyframesRegistration,
+  moduleId: string,
+  nameFor: (d: ParsedDeclaration) => string
+): ResourceContent {
+  const css = renderWrappedCss(
+    [
+      `@keyframes ${resource.name} {`,
+      ...resource.frames.flatMap((frame) => [
+        `  ${frame.selector} {`,
+        ...frame.declarations.map((d) => `    ${nameFor(d)}: ${d.value};`),
+        '  }'
+      ]),
+      '}'
+    ],
+    resource.conditions,
+    resource.layer
+  );
   return {
     kind: resource.kind,
     layer: resource.layer,
@@ -163,7 +244,11 @@ function keyframesContent(resource: ParsedKeyframesRegistration, moduleId: strin
       resource.conditions,
       resource.frames.map(({ selector, declarations }) => ({
         selector,
-        declarations: declarations.map(d => ({ property: nameFor(d), value: d.value, important: d.important }))
+        declarations: declarations.map((d) => ({
+          property: nameFor(d),
+          value: d.value,
+          important: d.important
+        }))
       }))
     ]),
     css
@@ -174,7 +259,8 @@ function resourceAssetsPreserved(authored: string, physical: string): boolean {
   const urls = (css: string) => {
     const found = new Set<string>();
     parseCss(css).walkDecls((declaration) => {
-      for (const { url } of assetOccurrences(readDeclaration(declaration, 'physical').value)) found.add(url);
+      for (const { url } of assetOccurrences(readDeclaration(declaration, 'physical').value))
+        found.add(url);
     });
     return found;
   };
@@ -196,9 +282,10 @@ export function findConflictingResource(
     incomingByName.set(resource.conflictKey, resource.identity);
     for (const [moduleId, contribution] of modules) {
       if (moduleId === replacingId) continue;
-      const conflict = contribution.resources.find((registered) =>
-        registered.conflictKey === resource.conflictKey &&
-        registered.identity !== resource.identity
+      const conflict = contribution.resources.find(
+        (registered) =>
+          registered.conflictKey === resource.conflictKey &&
+          registered.identity !== resource.identity
       );
       if (conflict) return resource.name;
     }

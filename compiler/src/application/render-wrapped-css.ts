@@ -29,9 +29,10 @@ export function assembleLayerBlocks<T extends { css: string; layer: string | nul
   blocks: readonly T[],
   registered: ReadonlySet<string>
 ): (T | { css: string })[] {
-  if (!layers.some(name => name.includes('#'))) {
-    const prelude = (configured?.length ? configured : layers.length > 1 ? layers : [])
-      .filter(name => !registered.has(name));
+  if (!layers.some((name) => name.includes('#'))) {
+    const prelude = (configured?.length ? configured : layers.length > 1 ? layers : []).filter(
+      (name) => !registered.has(name)
+    );
     return prelude.length ? [{ css: `@layer ${prelude.join(', ')};` }, ...blocks] : [...blocks];
   }
 

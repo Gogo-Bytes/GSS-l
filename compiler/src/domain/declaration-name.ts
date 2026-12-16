@@ -8,6 +8,8 @@ export function customIdentifierKey(spelling: string): string {
 }
 
 /** Admission may use a different key. The transformer, emitter and atom identity use this spelling. */
-export function propertySpelling(d: Pick<ParsedDeclaration, 'property' | 'authoredProperty'>): string {
+export function propertySpelling(
+  d: Pick<ParsedDeclaration, 'property' | 'authoredProperty'>
+): string {
   return d.authoredProperty ?? d.property;
 }

@@ -1,8 +1,10 @@
 import postcss, { CssSyntaxError } from 'postcss';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
-  createGssCompilerSession, discoverStylesheetAssets,
-  type GssDiagnostic, type GssSourceRange
+  createGssCompilerSession,
+  discoverStylesheetAssets,
+  type GssDiagnostic,
+  type GssSourceRange
 } from '../src/index.js';
 import { snapshotSemanticView } from './snapshot-semantic-view.js';
 
@@ -13,39 +15,54 @@ it('exports an optional, backward-compatible source range', () => {
   expectTypeOf<GssSourceRange>().toEqualTypeOf<{ start: number; end: number }>();
   expectTypeOf<GssDiagnostic['range']>().toEqualTypeOf<GssSourceRange | undefined>();
   const legacy: GssDiagnostic = {
-    code: 'custom', severity: 'error', phase: 'parse', message: 'Invalid', id
+    code: 'custom',
+    severity: 'error',
+    phase: 'parse',
+    message: 'Invalid',
+    id
   };
   expect(legacy).not.toHaveProperty('range');
 });
 
 describe('public diagnostic source ranges', () => {
-  it.each(['\n', '\r\n'].flatMap((newline) => ['', '\uFEFF', '\uFFFE'].map((bom) => [newline, bom]))) (
-    'locates real CSS syntax in original UTF-16 input (%j, %j)', (newline, bom) => {
-      const prefix = `${bom}.valid { content: "😀"; }${newline}`;
-      const source = `${prefix}.bad { broken }`;
-      const start = prefix.length + 7;
-      const compiler = session();
-      const result = compiler.replaceStylesheet({ id, source });
-      expect(result.committed).toBe(false);
-      expect(result.diagnostics).toMatchObject([{
-        code: 'GSS1001', id, range: { start, end: start + 6 }
-      }]);
-      const range = result.diagnostics[0]!.range!;
-      expect(source.slice(range.start, range.end)).toBe('broken');
-      expect(discoverStylesheetAssets({ id, source })).toEqual({ urls: [], diagnostics: result.diagnostics });
-    }
-  );
+  it.each(
+    ['\n', '\r\n'].flatMap((newline) => ['', '\uFEFF', '\uFFFE'].map((bom) => [newline, bom]))
+  )('locates real CSS syntax in original UTF-16 input (%j, %j)', (newline, bom) => {
+    const prefix = `${bom}.valid { content: "😀"; }${newline}`;
+    const source = `${prefix}.bad { broken }`;
+    const start = prefix.length + 7;
+    const compiler = session();
+    const result = compiler.replaceStylesheet({ id, source });
+    expect(result.committed).toBe(false);
+    expect(result.diagnostics).toMatchObject([
+      {
+        code: 'GSS1001',
+        id,
+        range: { start, end: start + 6 }
+      }
+    ]);
+    const range = result.diagnostics[0]!.range!;
+    expect(source.slice(range.start, range.end)).toBe('broken');
+    expect(discoverStylesheetAssets({ id, source })).toEqual({
+      urls: [],
+      diagnostics: result.diagnostics
+    });
+  });
 });
 
-it.each(['.good, .bad)', '.good, .bad[=x]', '.good, .bad:']) (
-  'attributes selector diagnostics to the enclosing authored nested rule: %s', (selector) => {
+it.each(['.good, .bad)', '.good, .bad[=x]', '.good, .bad:'])(
+  'attributes selector diagnostics to the enclosing authored nested rule: %s',
+  (selector) => {
     const nested = `& ${selector.replaceAll(', ', ', & ')} { color: blue; }`;
     const prefix = '\uFEFF.outer { content: "😀";\r\n  ';
     const source = `${prefix}${nested}\r\n}`;
     const result = session().replaceStylesheet({ id, source });
     expect(result.committed).toBe(false);
     expect(result.diagnostics).toHaveLength(1);
-    expect(result.diagnostics[0]!.range).toEqual({ start: prefix.length, end: prefix.length + nested.length });
+    expect(result.diagnostics[0]!.range).toEqual({
+      start: prefix.length,
+      end: prefix.length + nested.length
+    });
     const range = result.diagnostics[0]!.range!;
     expect(source.slice(range.start, range.end)).toBe(nested);
     expect(discoverStylesheetAssets({ id, source }).diagnostics).toEqual(result.diagnostics);
@@ -54,36 +71,51 @@ it.each(['.good, .bad)', '.good, .bad[=x]', '.good, .bad:']) (
 
 it('compiles repeated declarations across all:unset cleanly without GSS1204 diagnostics', () => {
   const compiler = session();
-  const source = '.outer { & .one, & .two { color: red !important; width: 1px; all:unset; color: blue !important; width: 2px; } }';
+  const source =
+    '.outer { & .one, & .two { color: red !important; width: 1px; all:unset; color: blue !important; width: 2px; } }';
   const result = compiler.replaceStylesheet({ id, source });
   expect(result).toMatchObject({ id, committed: true, diagnostics: [] });
 });
 
 it('uses caller coordinates even when a valid inline map redirects the syntax error upstream', () => {
-  const map = encodeURIComponent(JSON.stringify({
-    version: 3, sources: ['other.gss'], sourcesContent: ['unrelated upstream text'],
-    names: [], mappings: 'AAAA;AAAA;AAAA'
-  }));
+  const map = encodeURIComponent(
+    JSON.stringify({
+      version: 3,
+      sources: ['other.gss'],
+      sourcesContent: ['unrelated upstream text'],
+      names: [],
+      mappings: 'AAAA;AAAA;AAAA'
+    })
+  );
   const prefix = '\uFEFF.valid { content: "😀"; }\r\n.bad { ';
   const source = `${prefix}broken }\r\n/*# sourceMappingURL=data:application/json,${map} */`;
   const result = session().replaceStylesheet({ id, source });
-  expect(result.diagnostics).toMatchObject([{
-    code: 'GSS1001', id, range: { start: prefix.length, end: prefix.length + 6 }
-  }]);
+  expect(result.diagnostics).toMatchObject([
+    {
+      code: 'GSS1001',
+      id,
+      range: { start: prefix.length, end: prefix.length + 6 }
+    }
+  ]);
   const range = result.diagnostics[0]!.range!;
   expect(source.slice(range.start, range.end)).toBe('broken');
   expect(discoverStylesheetAssets({ id, source }).diagnostics).toEqual(result.diagnostics);
 });
 
-it.each(['?', 'AA'])('omits lazy map-helper ranges during nested selector validation (%s)', (mappings) => {
-  const map = encodeURIComponent(JSON.stringify({ version: 3, sources: ['other.gss'], names: [], mappings }));
-  const source = `.outer { & .bad[=x] { color:/*# sourceMappingURL=data:application/json,${map} */ blue; } }`;
-  const result = session().replaceStylesheet({ id, source });
-  expect(result.committed).toBe(false);
-  expect(result.diagnostics).toMatchObject([{ code: 'GSS1001', id }]);
-  expect(result.diagnostics[0]).not.toHaveProperty('range');
-  expect(discoverStylesheetAssets({ id, source }).diagnostics).toEqual(result.diagnostics);
-});
+it.each(['?', 'AA'])(
+  'omits lazy map-helper ranges during nested selector validation (%s)',
+  (mappings) => {
+    const map = encodeURIComponent(
+      JSON.stringify({ version: 3, sources: ['other.gss'], names: [], mappings })
+    );
+    const source = `.outer { & .bad[=x] { color:/*# sourceMappingURL=data:application/json,${map} */ blue; } }`;
+    const result = session().replaceStylesheet({ id, source });
+    expect(result.committed).toBe(false);
+    expect(result.diagnostics).toMatchObject([{ code: 'GSS1001', id }]);
+    expect(result.diagnostics[0]).not.toHaveProperty('range');
+    expect(discoverStylesheetAssets({ id, source }).diagnostics).toEqual(result.diagnostics);
+  }
+);
 
 it('reports the parser point for an unclosed block without guessing a token length', () => {
   const source = '\uFEFF\r\n.card { content: "😀";';
@@ -109,7 +141,9 @@ it.each([
   const source = '.card { content: "😀"; }';
   const error = new CssSyntaxError('controlled', 1, 1, source);
   if (coordinates) Object.assign(error, { input: { source, ...coordinates } });
-  const parser = vi.spyOn(postcss, 'parse').mockImplementation(() => { throw error; });
+  const parser = vi.spyOn(postcss, 'parse').mockImplementation(() => {
+    throw error;
+  });
   try {
     const result = session().replaceStylesheet({ id, source });
     expect(result.diagnostics).toMatchObject([{ code: 'GSS1001', id }]);
@@ -124,7 +158,9 @@ it('retains a genuinely reported EOF point, with no fabricated final character',
   const source = '\uFEFF.card { content: "😀"; }\r\n';
   const error = new CssSyntaxError('controlled');
   Object.assign(error, { input: { source: source.slice(1), line: 2, column: 1 } });
-  const parser = vi.spyOn(postcss, 'parse').mockImplementation(() => { throw error; });
+  const parser = vi.spyOn(postcss, 'parse').mockImplementation(() => {
+    throw error;
+  });
   try {
     const result = session().replaceStylesheet({ id, source });
     expect(result.diagnostics[0]!.range).toEqual({ start: source.length, end: source.length });
@@ -136,12 +172,13 @@ it('retains a genuinely reported EOF point, with no fabricated final character',
 
 it('does not attribute resource/registry or cross-candidate errors to an unrelated first rule', () => {
   const compiler = session();
-  const registration = '@property --size { syntax: "<length>"; inherits: false; initial-value: 1px; }';
-  expect(compiler.replaceStylesheet({ id: '/private/project/other.gss', source: registration }).committed).toBe(true);
+  const registration =
+    '@property --size { syntax: "<length>"; inherits: false; initial-value: 1px; }';
+  expect(
+    compiler.replaceStylesheet({ id: '/private/project/other.gss', source: registration }).committed
+  ).toBe(true);
   const previous = compiler.finalize();
-  for (const source of [
-    `.unrelated { color: red; } ${registration.replace('1px', '2px')}`
-  ]) {
+  for (const source of [`.unrelated { color: red; } ${registration.replace('1px', '2px')}`]) {
     const result = compiler.replaceStylesheet({ id, source });
     expect(result.committed).toBe(false);
     expect(result.diagnostics.length).toBeGreaterThan(0);
@@ -151,7 +188,8 @@ it('does not attribute resource/registry or cross-candidate errors to an unrelat
 });
 
 it('retains successful output, names, manifest and resource identity when original positions shift', () => {
-  const source = '.card { & .icon, & .badge { color:red; } } ' +
+  const source =
+    '.card { & .icon, & .badge { color:red; } } ' +
     '@keyframes pulse { from { width:1px; } to { width:2px; } } ' +
     '@font-face { font-family: Demo; src:url(demo.woff2); }';
   const baseline = session();
@@ -169,14 +207,19 @@ it('retains successful output, names, manifest and resource identity when origin
 });
 
 it('compiles identical repeated declarations across all:unset without GSS1204 errors', () => {
-  const source = '.one { color:red; all:unset; color:red; } .two { color:red; all:unset; color:red; }';
+  const source =
+    '.one { color:red; all:unset; color:red; } .two { color:red; all:unset; color:red; }';
   const result = session().replaceStylesheet({ id, source });
   expect(result).toMatchObject({ committed: true, diagnostics: [] });
 });
 
 it('keeps Asset binding diagnostics unranged rather than borrowing a candidate location', () => {
   const source = '.unrelated { color:red; } .card { background-image:url(image.svg); }';
-  const result = session().replaceStylesheet({ id, source, assetReferences: [{ url: 'image.svg', identity: '' }] });
+  const result = session().replaceStylesheet({
+    id,
+    source,
+    assetReferences: [{ url: 'image.svg', identity: '' }]
+  });
   expect(result.committed).toBe(false);
   expect(result.diagnostics).toMatchObject([{ code: 'GSS1501' }]);
   expect(result.diagnostics[0]).not.toHaveProperty('range');

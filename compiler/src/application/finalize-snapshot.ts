@@ -32,10 +32,9 @@ export function finalizeSnapshot(
   };
 
   const sourceTexts = new Map(
-    [...modules.values()].map(({ artifact, sourceText }) => [
-      artifact.scopeSchema.moduleId,
-      sourceText
-    ] as const)
+    [...modules.values()].map(
+      ({ artifact, sourceText }) => [artifact.scopeSchema.moduleId, sourceText] as const
+    )
   );
 
   // Merge configured layers with any authored `@layer a, b;` statements in deterministic module order.
@@ -133,10 +132,12 @@ export function finalizeSnapshot(
   const primary = (origins: readonly Origin[]) => [...origins].sort(compareOrigins)[0]!;
   const manifestOrigins = (origins: readonly Origin[]) => [
     ...new Map(
-      [...origins].sort(compareOrigins).map(({ moduleId, offset, end }) => [
-        `${moduleId}\0${offset}\0${end}`,
-        { moduleId, range: { start: offset, end } }
-      ] as const)
+      [...origins]
+        .sort(compareOrigins)
+        .map(
+          ({ moduleId, offset, end }) =>
+            [`${moduleId}\0${offset}\0${end}`, { moduleId, range: { start: offset, end } }] as const
+        )
     ).values()
   ];
 
@@ -157,13 +158,23 @@ export function finalizeSnapshot(
     global?: (typeof orderedGlobalBlocks)[number];
     atom?: (typeof orderedRules)[number];
   };
-  const globals = orderedGlobalBlocks.map(global => ({
+  const globals = orderedGlobalBlocks.map((global) => ({
     global,
-    ...(global.definition ? { definition: { ...global.definition,
-      origins: [{ moduleId: global.moduleId, offset: global.source.start }] } } : {}),
+    ...(global.definition
+      ? {
+          definition: {
+            ...global.definition,
+            origins: [{ moduleId: global.moduleId, offset: global.source.start }]
+          }
+        }
+      : {}),
     layer: global.layer,
     css: global.renderCss?.(resolve) ?? global.css,
-    origin: { moduleId: global.moduleId, offset: global.source.start, declarationOffsets: global.declarationOffsets }
+    origin: {
+      moduleId: global.moduleId,
+      offset: global.source.start,
+      declarationOffsets: global.declarationOffsets
+    }
   }));
   // Layer order statements can precede an import. Moving them after an
   // @import ... layer(name) would make the imported layer register first.
@@ -172,34 +183,51 @@ export function finalizeSnapshot(
   for (const block of globals) {
     const names = block.global.layersBeforeImport;
     if (!names) continue;
-    const order = [...new Set([...(config.layers ?? []), ...names])].filter(name => !registered.has(name));
+    const order = [...new Set([...(config.layers ?? []), ...names])].filter(
+      (name) => !registered.has(name)
+    );
     if (order.length) {
       header.push({ css: `@layer ${order.join(', ')};` });
       for (const name of order) registered.add(name);
     }
     header.push(block);
   }
-  const definitions = orderConditionalResources([
-    ...cssResources.map(({ resource, origins }) => ({
-      layer: resource.layer,
-      ...(resource.kind === 'font-face' ? {} : { definition: {
-        kind: resource.kind, name: resource.name, conditions: resource.conditions ?? [], origins
-      } }),
-      css: resource.renderCss?.(resolve) ?? resource.css,
-      origin: primary(origins)
-    })),
-    ...globals.filter(({ global }) => !global.layersBeforeImport)
-  ], effectiveOrderConfig);
-  const body = assembleLayerBlocks(effectiveLayers, config.layers, [
-    ...definitions,
-    ...orderedRules.map(atom => ({
-      atom,
-      layer: atom.rule.layer,
-      css: renderRule(atom.rule, resolve),
-      origin: primary(atom.origins),
-      declarationPositions: atom.rule.declarationOffsets === undefined
-    }))
-  ], registered);
+  const definitions = orderConditionalResources(
+    [
+      ...cssResources.map(({ resource, origins }) => ({
+        layer: resource.layer,
+        ...(resource.kind === 'font-face'
+          ? {}
+          : {
+              definition: {
+                kind: resource.kind,
+                name: resource.name,
+                conditions: resource.conditions ?? [],
+                origins
+              }
+            }),
+        css: resource.renderCss?.(resolve) ?? resource.css,
+        origin: primary(origins)
+      })),
+      ...globals.filter(({ global }) => !global.layersBeforeImport)
+    ],
+    effectiveOrderConfig
+  );
+  const body = assembleLayerBlocks(
+    effectiveLayers,
+    config.layers,
+    [
+      ...definitions,
+      ...orderedRules.map((atom) => ({
+        atom,
+        layer: atom.rule.layer,
+        css: renderRule(atom.rule, resolve),
+        origin: primary(atom.origins),
+        declarationPositions: atom.rule.declarationOffsets === undefined
+      }))
+    ],
+    registered
+  );
 
   const blocks: OutputBlock[] = [...header, ...body];
   const rendered = renderCssWithSourceMap([blocks], sourceTexts);
@@ -224,12 +252,15 @@ export function finalizeSnapshot(
         sources: [...sources].sort(),
         origins: manifestOrigins(origins)
       })),
-      preservedRules: blocks.flatMap(block => block.global ? [block.global] : []).map(({ moduleId, source }) => ({
-        moduleId,
-        range: { start: source.start, end: source.end }
-      })),
-      rules: blocks.flatMap(block => block.atom ? [block.atom] : []).map(
-        ({ rule: { kind, className, selector, identity }, sources, origins }) => ({
+      preservedRules: blocks
+        .flatMap((block) => (block.global ? [block.global] : []))
+        .map(({ moduleId, source }) => ({
+          moduleId,
+          range: { start: source.start, end: source.end }
+        })),
+      rules: blocks
+        .flatMap((block) => (block.atom ? [block.atom] : []))
+        .map(({ rule: { kind, className, selector, identity }, sources, origins }) => ({
           kind,
           className,
           selector,
@@ -237,16 +268,13 @@ export function finalizeSnapshot(
           value: renderAssetValue(identity, resolve),
           ...(identity.fallbackValues
             ? {
-                fallbackValues: identity.fallbackValues.map((val) =>
-                  renderAssetValue(val, resolve)
-                )
+                fallbackValues: identity.fallbackValues.map((val) => renderAssetValue(val, resolve))
               }
             : {}),
           important: identity.important,
           sources: [...sources].sort(),
           origins: manifestOrigins(origins)
-        })
-      )
+        }))
     },
     report: {
       modules: modules.size,

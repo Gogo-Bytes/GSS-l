@@ -1,6 +1,10 @@
 import { serializeString } from '../domain/css-syntax.js';
 import { discardInvalidBoxWrites, expandSafeBoxRules } from '../domain/expand-safe-box.js';
-import type { ParsedCondition, ParsedKeyframesRegistration, SourceSpan } from '../domain/parsed-stylesheet.js';
+import type {
+  ParsedCondition,
+  ParsedKeyframesRegistration,
+  SourceSpan
+} from '../domain/parsed-stylesheet.js';
 import { planModuleRelations } from '../domain/plan-module-relations.js';
 import { sameConditions } from '../domain/plan-structural-relations.js';
 import { isPureOwnershipRule } from '../domain/rule-classification.js';
@@ -31,7 +35,11 @@ import { bindScopeConditions, renderNativeSelector } from './selector-rendering.
 import { collectAssetDependencies } from './stylesheet-assets.js';
 
 export type PlannedGlobalBlock = {
-  definition?: { kind: 'keyframes' | 'property'; name: string; conditions: readonly ParsedCondition[] };
+  definition?: {
+    kind: 'keyframes' | 'property';
+    name: string;
+    conditions: readonly ParsedCondition[];
+  };
   moduleId: string;
   /** Only present for an import, even if no layer statement precedes it. */
   layersBeforeImport?: readonly string[];
@@ -151,7 +159,12 @@ export function prepareContribution(
       : cleanedRules;
 
   const plannedResources = parsed.resources.map((resource) =>
-    planResource(resource.kind === 'keyframes' ? bindScopes(resource) : resource, moduleId, bindings, compatibility)
+    planResource(
+      resource.kind === 'keyframes' ? bindScopes(resource) : resource,
+      moduleId,
+      bindings,
+      compatibility
+    )
   );
   const resources: PlannedResource[] = [];
   const keyframeRegistrations = new Map<
@@ -229,15 +242,13 @@ export function prepareContribution(
     const renderedSelector = globalRule.hasLocalClassRefs
       ? renderNativeSelector(globalRule.selector, moduleId, nameAllocator, roots)
       : globalRule.selector;
-    const physical = globalRule.declarations
-      .flatMap(declarationSequence)
-      .flatMap((decl) => {
-        const expanded = compatibility ? compatibility.expand(decl) : [decl];
-        return (expanded ?? [decl]).map((entry) => ({
-          entry,
-          offset: decl.source.start
-        }));
-      });
+    const physical = globalRule.declarations.flatMap(declarationSequence).flatMap((decl) => {
+      const expanded = compatibility ? compatibility.expand(decl) : [decl];
+      return (expanded ?? [decl]).map((entry) => ({
+        entry,
+        offset: decl.source.start
+      }));
+    });
     const css = renderWrappedCss(
       [
         `${selectorListBranch(globalRule, renderedSelector)} {`,
@@ -268,18 +279,26 @@ export function prepareContribution(
     preservedBlocks.push({
       moduleId,
       layer: rawBlock.layer,
-      ...(rawBlock.definition ? { definition: { ...rawBlock.definition, conditions: rawBlock.conditions } } : {}),
+      ...(rawBlock.definition
+        ? { definition: { ...rawBlock.definition, conditions: rawBlock.conditions } }
+        : {}),
       source: rawBlock.source,
       sourceOrdinal: rawBlock.sourceOrdinal,
       declarationOffsets: [],
       css,
-      ...(ref ? {
-        layersBeforeImport: ref.precedingLayers,
-        ...(identity ? {
-          renderCss: (resolve: AssetUrlResolver) =>
-            css.slice(0, ref.start) + `url(${serializeString(resolve(identity))})` + css.slice(ref.end)
-        } : {})
-      } : bindCssAssets(css, bindings))
+      ...(ref
+        ? {
+            layersBeforeImport: ref.precedingLayers,
+            ...(identity
+              ? {
+                  renderCss: (resolve: AssetUrlResolver) =>
+                    css.slice(0, ref.start) +
+                    `url(${serializeString(resolve(identity))})` +
+                    css.slice(ref.end)
+                }
+              : {})
+          }
+        : bindCssAssets(css, bindings))
     });
   }
 

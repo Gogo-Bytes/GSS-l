@@ -1,7 +1,10 @@
 import { expect, it } from 'vitest';
 import { createGssCompilerSession } from '@gss-l/compiler';
 import { prepareCandidateSnapshot } from '../src/candidate-snapshot.js';
-import { createStylesheetPreparation, StylesheetPreparationError } from '../src/source-preparation.js';
+import {
+  createStylesheetPreparation,
+  StylesheetPreparationError
+} from '../src/source-preparation.js';
 
 const config = { projectRoot: '/project' };
 const a = '/project/a.gss';
@@ -17,7 +20,8 @@ it('replays the reachable set deterministically, including modules not prepared 
   const actual = await prepareCandidateSnapshot(config, [b, a, b], prepare);
   const other = await prepareCandidateSnapshot(config, [a, b], prepare);
   const oracle = createGssCompilerSession(config);
-  for (const [id, source] of sources) expect(oracle.replaceStylesheet({ id, source }).committed).toBe(true);
+  for (const [id, source] of sources)
+    expect(oracle.replaceStylesheet({ id, source }).committed).toBe(true);
   expect(actual.snapshot).toEqual(oracle.finalize());
   expect(actual.snapshot).toEqual(other.snapshot);
   expect(actual.stylesheets.map(({ input }) => input.id)).toEqual([a, b]);
@@ -38,7 +42,9 @@ it('drops an unreachable contribution even when it remains in the preparation ca
 });
 
 it('produces an empty candidate when all imports disappear', async () => {
-  const prepare = createStylesheetPreparation(config, async () => ({ source: '.card { color: red; }' }));
+  const prepare = createStylesheetPreparation(config, async () => ({
+    source: '.card { color: red; }'
+  }));
   await prepare(a);
   const result = await prepareCandidateSnapshot(config, [], prepare);
   expect(result.stylesheets).toEqual([]);
@@ -47,9 +53,12 @@ it('produces an empty candidate when all imports disappear', async () => {
 });
 
 it('rejects conflicting global resources that were valid in isolation', async () => {
-  const prepare = createStylesheetPreparation(config, async (id) => ({ source: id === a
-    ? '@property --brand { syntax: "<color>"; inherits: true; initial-value: red; }'
-    : '@property --brand { syntax: "<length>"; inherits: false; initial-value: 0px; }' }));
+  const prepare = createStylesheetPreparation(config, async (id) => ({
+    source:
+      id === a
+        ? '@property --brand { syntax: "<color>"; inherits: true; initial-value: red; }'
+        : '@property --brand { syntax: "<length>"; inherits: false; initial-value: 0px; }'
+  }));
   await Promise.all([prepare(a), prepare(b)]);
   const previous = await prepareCandidateSnapshot(config, [a], prepare);
   const before = JSON.stringify(previous);
@@ -63,21 +72,32 @@ it('rejects a failed reachable stylesheet without returning a partial candidate'
   const prepare = createStylesheetPreparation(config, async (id) => ({
     source: id === a ? '.card { color: red; }' : '.card { color: red;'
   }));
-  await expect(prepareCandidateSnapshot(config, [a, b], prepare)).rejects.toBeInstanceOf(StylesheetPreparationError);
+  await expect(prepareCandidateSnapshot(config, [a, b], prepare)).rejects.toBeInstanceOf(
+    StylesheetPreparationError
+  );
 });
 
 it('rejects a local module artifact inconsistent with the replayed candidate', async () => {
-  const prepare = createStylesheetPreparation(config, async () => ({ source: '.card { color: red; }' }));
+  const prepare = createStylesheetPreparation(config, async () => ({
+    source: '.card { color: red; }'
+  }));
   const prepared = await prepare(a);
-  await expect(prepareCandidateSnapshot(config, [a], async () => ({
-    ...prepared, module: { ...prepared.module, moduleCode: 'export default {};' }
-  }))).rejects.toThrow('module artifact changed');
+  await expect(
+    prepareCandidateSnapshot(config, [a], async () => ({
+      ...prepared,
+      module: { ...prepared.module, moduleCode: 'export default {};' }
+    }))
+  ).rejects.toThrow('module artifact changed');
 });
 
 it('rejects an input prepared under a different canonical ID', async () => {
-  const prepare = createStylesheetPreparation(config, async () => ({ source: '.card { color: red; }' }));
+  const prepare = createStylesheetPreparation(config, async () => ({
+    source: '.card { color: red; }'
+  }));
   const prepared = await prepare(b);
-  await expect(prepareCandidateSnapshot(config, [a], async () => prepared)).rejects.toThrow('prepared input ID differs');
+  await expect(prepareCandidateSnapshot(config, [a], async () => prepared)).rejects.toThrow(
+    'prepared input ID differs'
+  );
 });
 
 it('retains asset identity and uses the final host URL resolver', async () => {
@@ -86,14 +106,21 @@ it('retains asset identity and uses the final host URL resolver', async () => {
     assetReferences: [{ url: './image.png', identity: 'image-1' }]
   }));
   const result = await prepareCandidateSnapshot(config, [a], prepare, {
-    resolveAssetUrl(identity) { expect(identity).toBe('image-1'); return '/assets/image.hash.png'; }
+    resolveAssetUrl(identity) {
+      expect(identity).toBe('image-1');
+      return '/assets/image.hash.png';
+    }
   });
   expect(result.snapshot.css).toContain('/assets/image.hash.png');
-  expect(result.stylesheets[0]?.input.assetReferences).toEqual([{ url: './image.png', identity: 'image-1' }]);
+  expect(result.stylesheets[0]?.input.assetReferences).toEqual([
+    { url: './image.png', identity: 'image-1' }
+  ]);
 });
 
 it('atomizes unknown future properties cleanly through global replay', async () => {
-  const prepare = createStylesheetPreparation(config, async () => ({ source: '.card { future-property: value; }' }));
+  const prepare = createStylesheetPreparation(config, async () => ({
+    source: '.card { future-property: value; }'
+  }));
   const result = await prepareCandidateSnapshot(config, [a], prepare);
   expect(result.stylesheets[0]?.module.compilationMode).toBe('atomic');
   expect(result.snapshot.css).toContain('future-property: value');

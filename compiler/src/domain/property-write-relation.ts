@@ -16,9 +16,7 @@ for (const family of ['margin', 'padding', 'inset', 'scroll-margin', 'scroll-pad
   directionalFamily(
     family,
     sides.map((side) => (family === 'inset' ? side : `${family}-${side}`)),
-    ['inline', 'block'].flatMap((axis) =>
-      ['start', 'end'].map((end) => `${family}-${axis}-${end}`)
-    )
+    ['inline', 'block'].flatMap((axis) => ['start', 'end'].map((end) => `${family}-${axis}-${end}`))
   );
 }
 for (const prefix of ['', 'min-', 'max-']) {
@@ -46,7 +44,9 @@ directionalFamily(
 );
 directionalFamily(
   'corner-shape',
-  ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map((corner) => `corner-${corner}-shape`),
+  ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map(
+    (corner) => `corner-${corner}-shape`
+  ),
   ['start-start', 'start-end', 'end-start', 'end-end'].map((corner) => `corner-${corner}-shape`)
 );
 for (const family of ['overflow', 'overscroll-behavior']) {
@@ -67,10 +67,20 @@ export function propertyWriteRelation(
 ): 'shared-write' | 'directional' | 'disjoint' | 'unknown' {
   if (left === right) return 'shared-write';
   // W3C CSS Cascading: `all` resets every standard CSS property except custom properties (`--*`), `direction`, and `unicode-bidi`.
-  if (left === 'all' && !right.startsWith('--') && right !== 'direction' && right !== 'unicode-bidi') {
+  if (
+    left === 'all' &&
+    !right.startsWith('--') &&
+    right !== 'direction' &&
+    right !== 'unicode-bidi'
+  ) {
     return 'shared-write';
   }
-  if (right === 'all' && !left.startsWith('--') && left !== 'direction' && left !== 'unicode-bidi') {
+  if (
+    right === 'all' &&
+    !left.startsWith('--') &&
+    left !== 'direction' &&
+    left !== 'unicode-bidi'
+  ) {
     return 'shared-write';
   }
   const a = knownPropertyWrites(left);

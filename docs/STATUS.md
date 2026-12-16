@@ -46,8 +46,6 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 | `63656f2` | 全仓 `pnpm verify`（54 文件 / 2,786 项单测）、`browser:check`（133 样例 / 1,304 对比 / 38 负向对照）、`playground:check`、三引擎（Chromium 145 / Firefox 146 / WebKit 26）`article:check` 与 `task-board:check` 全量通过（0 条 preserved 规则，生产包 `.$class` 检索为 0）。 | 未覆盖已冻结的 Webpack / Rspack / Rsbuild 宿主与未排期的性能基准。 |
 | `96c1328` | Chromium 专项分别核对了[声明竞争](https://github.com/Gogo-Bytes/GSS-l/issues/69#issuecomment-7513134725)、[裸标签后代与显式 global](https://github.com/Gogo-Bytes/GSS-l/issues/69#issuecomment-7513170695)、[逻辑边框的 LTR / RTL 行为](https://github.com/Gogo-Bytes/GSS-l/issues/69#issuecomment-7513381019)。 | 历史 V1 专项记录，不代表后续提交。 |
 
-React 更新与诊断定位的既有证据分别见[更新核查](REACT-UPDATE-REVIEW.md)、[诊断核查](DIAGNOSTIC-LOCATION-REVIEW.md)。按变更范围从[验证入口](VALIDATION-EVIDENCE.md)选择检查，不把缺少证据当成新缺陷。
+## 维护说明
 
-## 本机交接与证据恢复
-
-旧 worktree、stash 和本机验收产物的原始位置见[恢复记录](VALIDATION-EVIDENCE.md#本机交接与证据恢复)。恢复到隔离位置，不覆盖当前源码；本机产物不保证在其他机器可用。历史状态可从 Git 追溯，不恢复为执行队列。当前工作入口见 [NEXT-STAGE](NEXT-STAGE.md)。
+更多历史状态可通过 Git 提交记录追溯；当前待办与阶段入口见 [NEXT-STAGE](NEXT-STAGE.md)。

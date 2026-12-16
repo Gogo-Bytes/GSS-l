@@ -7,26 +7,62 @@ type FontResetFixture = ReferenceFixture & {
   reference: { css: string; scopeSchemas: Readonly<Record<string, ScopeSchema>> };
 };
 const scopeSchemas: Readonly<Record<string, ScopeSchema>> = {
-  'FontReset.gss': { moduleId: 'FontReset.gss', exports: { text: { selfClassName: 'text', targets: {} } } }
+  'FontReset.gss': {
+    moduleId: 'FontReset.gss',
+    exports: { text: { selfClassName: 'text', targets: {} } }
+  }
 };
 
 export const fontResetFixtures: readonly FontResetFixture[] = [
   {
     name: 'font-shorthand-resets-font-variant',
-    modules: [{ id: 'FontReset.gss', source: '.text { font-variant: small-caps; font: 16px serif; }' }],
+    modules: [
+      { id: 'FontReset.gss', source: '.text { font-variant: small-caps; font: 16px serif; }' }
+    ],
     reference: { css: '.text { font-variant: small-caps; font: 16px serif; }', scopeSchemas },
-    nodes: [{ id: 'font-reset', moduleId: 'FontReset.gss', path: ['text'], expected: { 'font-variant-caps': 'normal' } }]
+    nodes: [
+      {
+        id: 'font-reset',
+        moduleId: 'FontReset.gss',
+        path: ['text'],
+        expected: { 'font-variant-caps': 'normal' }
+      }
+    ]
   },
   {
     name: 'font-variant-after-font-shorthand',
-    modules: [{ id: 'FontReset.gss', source: '.text { font: 16px serif; font-variant: small-caps; }' }],
+    modules: [
+      { id: 'FontReset.gss', source: '.text { font: 16px serif; font-variant: small-caps; }' }
+    ],
     reference: { css: '.text { font: 16px serif; font-variant: small-caps; }', scopeSchemas },
-    nodes: [{ id: 'font-reset', moduleId: 'FontReset.gss', path: ['text'], expected: { 'font-variant-caps': 'small-caps' } }]
+    nodes: [
+      {
+        id: 'font-reset',
+        moduleId: 'FontReset.gss',
+        path: ['text'],
+        expected: { 'font-variant-caps': 'small-caps' }
+      }
+    ]
   },
   {
     name: 'important-font-variant-survives-font-shorthand',
-    modules: [{ id: 'FontReset.gss', source: '.text { font-variant: small-caps !important; font: 16px serif; }' }],
-    reference: { css: '.text { font-variant: small-caps !important; font: 16px serif; }', scopeSchemas },
-    nodes: [{ id: 'font-reset', moduleId: 'FontReset.gss', path: ['text'], expected: { 'font-variant-caps': 'small-caps' } }]
+    modules: [
+      {
+        id: 'FontReset.gss',
+        source: '.text { font-variant: small-caps !important; font: 16px serif; }'
+      }
+    ],
+    reference: {
+      css: '.text { font-variant: small-caps !important; font: 16px serif; }',
+      scopeSchemas
+    },
+    nodes: [
+      {
+        id: 'font-reset',
+        moduleId: 'FontReset.gss',
+        path: ['text'],
+        expected: { 'font-variant-caps': 'small-caps' }
+      }
+    ]
   }
 ];

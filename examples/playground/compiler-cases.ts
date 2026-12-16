@@ -45,7 +45,12 @@ export const compilerCases: readonly Case[] = [
   ),
   ...['hover', 'focus', 'focus-visible', 'focus-within', 'active', 'disabled', 'checked'].flatMap(
     (state) => [
-      atomic(`state-${state}`, 'pseudo states', `Current :${state}`, `.demo:${state} { color: red; }`),
+      atomic(
+        `state-${state}`,
+        'pseudo states',
+        `Current :${state}`,
+        `.demo:${state} { color: red; }`
+      ),
       atomic(
         `ancestor-${state}`,
         'pseudo states',
@@ -252,7 +257,10 @@ export const compilerCases: readonly Case[] = [
 export function compilePlaygroundCases() {
   return compilerCases.map((entry) => {
     const session = createGssCompilerSession({ projectRoot: '/playground', ...entry.config });
-    session.replaceStylesheet({ id: '/playground/Case.gss', source: '.baseline { color: green; }' });
+    session.replaceStylesheet({
+      id: '/playground/Case.gss',
+      source: '.baseline { color: green; }'
+    });
     const before = session.finalize();
     const result = session.replaceStylesheet({ id: '/playground/Case.gss', source: entry.source });
     const snapshot = session.finalize();

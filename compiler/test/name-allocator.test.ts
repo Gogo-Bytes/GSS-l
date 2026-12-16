@@ -5,14 +5,10 @@ import { createDefaultNameAllocator } from '../src/application/name-allocator.js
 
 it('routes generated names through the injected allocator without changing the session seam', () => {
   const defaults = createDefaultNameAllocator();
-  const compiler = createCompilerSession(
-    { projectRoot: '/project' },
-    { parseStylesheet },
-    () => ({
-      ...defaults,
-      createAtomicName: () => 'test-atomic-name'
-    })
-  );
+  const compiler = createCompilerSession({ projectRoot: '/project' }, { parseStylesheet }, () => ({
+    ...defaults,
+    createAtomicName: () => 'test-atomic-name'
+  }));
 
   const result = compiler.replaceStylesheet({
     id: '/project/src/button.gss',
@@ -26,10 +22,10 @@ it('routes generated names through the injected allocator without changing the s
 
 it('keeps distinct authored ownership paths separate for opaque declarations', () => {
   const compiler = createCompilerSession({ projectRoot: '/project' }, { parseStylesheet });
-  const result = compiler.replaceStylesheet({ id: '/project/tree.gss', source: [
-    '.a\\.b .c { future-paint: red; }',
-    '.a .b\\.c { future-paint: blue; }'
-  ].join('\n') });
+  const result = compiler.replaceStylesheet({
+    id: '/project/tree.gss',
+    source: ['.a\\.b .c { future-paint: red; }', '.a .b\\.c { future-paint: blue; }'].join('\n')
+  });
   expect(result).toMatchObject({ committed: true, module: { compilationMode: 'atomic' } });
   const exports = result.module!.scopeSchema.exports;
   const first = exports['a.b']!.targets.c!.selfClassName;
@@ -41,41 +37,45 @@ it('keeps distinct authored ownership paths separate for opaque declarations', (
 
 it('routes preserved and contextual marker names through the allocator, not animation names', () => {
   const defaults = createDefaultNameAllocator();
-  const compiler = createCompilerSession(
-    { projectRoot: '/project' },
-    { parseStylesheet },
-    () => ({
-      ...defaults,
-      createScopeMarker: () => 'test-scope',
-      createSourceMarker: () => 'test-source',
-      createTargetMarker: () => 'test-target',
-      createHasSubjectMarker: () => 'test-has-subject',
-      createObservedMarker: () => 'test-observed'
-    })
-  );
+  const compiler = createCompilerSession({ projectRoot: '/project' }, { parseStylesheet }, () => ({
+    ...defaults,
+    createScopeMarker: () => 'test-scope',
+    createSourceMarker: () => 'test-source',
+    createTargetMarker: () => 'test-target',
+    createHasSubjectMarker: () => 'test-has-subject',
+    createObservedMarker: () => 'test-observed'
+  }));
 
-  expect(compiler.replaceStylesheet({
-    id: '/project/src/animation.gss',
-    source: '@keyframes spin { to { opacity: 0; } } .box { animation-name: spin; }'
-  }).committed).toBe(true);
+  expect(
+    compiler.replaceStylesheet({
+      id: '/project/src/animation.gss',
+      source: '@keyframes spin { to { opacity: 0; } } .box { animation-name: spin; }'
+    }).committed
+  ).toBe(true);
   expect(compiler.finalize().css).toContain('@keyframes spin');
 
-  expect(compiler.replaceStylesheet({
-    id: '/project/src/fallback.gss',
-    source: '.fallback.active { future-paint: red; }'
-  }).committed).toBe(true);
+  expect(
+    compiler.replaceStylesheet({
+      id: '/project/src/fallback.gss',
+      source: '.fallback.active { future-paint: red; }'
+    }).committed
+  ).toBe(true);
   expect(compiler.finalize().css).toContain('.test-scope');
 
-  expect(compiler.replaceStylesheet({
-    id: '/project/src/contextual.gss',
-    source: '.input + .label .icon { color: red; }'
-  }).committed).toBe(true);
+  expect(
+    compiler.replaceStylesheet({
+      id: '/project/src/contextual.gss',
+      source: '.input + .label .icon { color: red; }'
+    }).committed
+  ).toBe(true);
   expect(compiler.finalize().css).toContain('.test-source + .');
   expect(compiler.finalize().css).toContain('.test-target');
 
-  expect(compiler.replaceStylesheet({
-    id: '/project/src/observed.gss',
-    source: '.card:has(> .error) { color: red; }'
-  }).committed).toBe(true);
+  expect(
+    compiler.replaceStylesheet({
+      id: '/project/src/observed.gss',
+      source: '.card:has(> .error) { color: red; }'
+    }).committed
+  ).toBe(true);
   expect(compiler.finalize().css).toContain('.test-has-subject:has(> .test-observed)');
 });

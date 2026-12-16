@@ -15,48 +15,136 @@ const registeredShorthandEffects = {
   margin: ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'],
   padding: ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'],
   inset: ['top', 'right', 'bottom', 'left'],
-  'scroll-margin': ['scroll-margin-top', 'scroll-margin-right', 'scroll-margin-bottom', 'scroll-margin-left'],
-  'scroll-padding': ['scroll-padding-top', 'scroll-padding-right', 'scroll-padding-bottom', 'scroll-padding-left'],
+  'scroll-margin': [
+    'scroll-margin-top',
+    'scroll-margin-right',
+    'scroll-margin-bottom',
+    'scroll-margin-left'
+  ],
+  'scroll-padding': [
+    'scroll-padding-top',
+    'scroll-padding-right',
+    'scroll-padding-bottom',
+    'scroll-padding-left'
+  ],
   'margin-inline': ['margin-inline-start', 'margin-inline-end'],
   'margin-block': ['margin-block-start', 'margin-block-end'],
   'padding-inline': ['padding-inline-start', 'padding-inline-end'],
   'padding-block': ['padding-block-start', 'padding-block-end'],
   'inset-inline': ['inset-inline-start', 'inset-inline-end'],
   'inset-block': ['inset-block-start', 'inset-block-end'],
-  'border-block-start': ['border-block-start-width', 'border-block-start-style', 'border-block-start-color'],
-  'border-block-end': ['border-block-end-width', 'border-block-end-style', 'border-block-end-color'],
-  'border-inline-start': ['border-inline-start-width', 'border-inline-start-style', 'border-inline-start-color'],
-  'border-inline-end': ['border-inline-end-width', 'border-inline-end-style', 'border-inline-end-color'],
+  'border-block-start': [
+    'border-block-start-width',
+    'border-block-start-style',
+    'border-block-start-color'
+  ],
+  'border-block-end': [
+    'border-block-end-width',
+    'border-block-end-style',
+    'border-block-end-color'
+  ],
+  'border-inline-start': [
+    'border-inline-start-width',
+    'border-inline-start-style',
+    'border-inline-start-color'
+  ],
+  'border-inline-end': [
+    'border-inline-end-width',
+    'border-inline-end-style',
+    'border-inline-end-color'
+  ],
   'border-inline': [
-    'border-inline-start-width', 'border-inline-start-style', 'border-inline-start-color',
-    'border-inline-end-width', 'border-inline-end-style', 'border-inline-end-color'
+    'border-inline-start-width',
+    'border-inline-start-style',
+    'border-inline-start-color',
+    'border-inline-end-width',
+    'border-inline-end-style',
+    'border-inline-end-color'
   ],
   'border-block': [
-    'border-block-start-width', 'border-block-start-style', 'border-block-start-color',
-    'border-block-end-width', 'border-block-end-style', 'border-block-end-color'
+    'border-block-start-width',
+    'border-block-start-style',
+    'border-block-start-color',
+    'border-block-end-width',
+    'border-block-end-style',
+    'border-block-end-color'
   ],
   'scroll-margin-inline': ['scroll-margin-inline-start', 'scroll-margin-inline-end'],
   'scroll-margin-block': ['scroll-margin-block-start', 'scroll-margin-block-end'],
   'scroll-padding-inline': ['scroll-padding-inline-start', 'scroll-padding-inline-end'],
   'scroll-padding-block': ['scroll-padding-block-start', 'scroll-padding-block-end'],
   border: [
-    'border-top-width', 'border-top-style', 'border-top-color',
-    'border-right-width', 'border-right-style', 'border-right-color',
-    'border-bottom-width', 'border-bottom-style', 'border-bottom-color',
-    'border-left-width', 'border-left-style', 'border-left-color',
-    'border-image-source', 'border-image-slice', 'border-image-width', 'border-image-outset', 'border-image-repeat'
+    'border-top-width',
+    'border-top-style',
+    'border-top-color',
+    'border-right-width',
+    'border-right-style',
+    'border-right-color',
+    'border-bottom-width',
+    'border-bottom-style',
+    'border-bottom-color',
+    'border-left-width',
+    'border-left-style',
+    'border-left-color',
+    'border-image-source',
+    'border-image-slice',
+    'border-image-width',
+    'border-image-outset',
+    'border-image-repeat'
   ],
   'border-top': ['border-top-width', 'border-top-style', 'border-top-color'],
   'border-right': ['border-right-width', 'border-right-style', 'border-right-color'],
   'border-bottom': ['border-bottom-width', 'border-bottom-style', 'border-bottom-color'],
   'border-left': ['border-left-width', 'border-left-style', 'border-left-color'],
-  'border-width': ['border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width'],
-  'border-style': ['border-top-style', 'border-right-style', 'border-bottom-style', 'border-left-style'],
-  'border-color': ['border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color'],
-  'border-radius': ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius'],
-  'border-image': ['border-image-source', 'border-image-slice', 'border-image-width', 'border-image-outset', 'border-image-repeat'],
-  'corner-shape': ['corner-top-left-shape', 'corner-top-right-shape', 'corner-bottom-right-shape', 'corner-bottom-left-shape'],
-  background: ['background-image', 'background-position-x', 'background-position-y', 'background-size', 'background-repeat', 'background-origin', 'background-clip', 'background-attachment', 'background-color', 'background-blend-mode'],
+  'border-width': [
+    'border-top-width',
+    'border-right-width',
+    'border-bottom-width',
+    'border-left-width'
+  ],
+  'border-style': [
+    'border-top-style',
+    'border-right-style',
+    'border-bottom-style',
+    'border-left-style'
+  ],
+  'border-color': [
+    'border-top-color',
+    'border-right-color',
+    'border-bottom-color',
+    'border-left-color'
+  ],
+  'border-radius': [
+    'border-top-left-radius',
+    'border-top-right-radius',
+    'border-bottom-right-radius',
+    'border-bottom-left-radius'
+  ],
+  'border-image': [
+    'border-image-source',
+    'border-image-slice',
+    'border-image-width',
+    'border-image-outset',
+    'border-image-repeat'
+  ],
+  'corner-shape': [
+    'corner-top-left-shape',
+    'corner-top-right-shape',
+    'corner-bottom-right-shape',
+    'corner-bottom-left-shape'
+  ],
+  background: [
+    'background-image',
+    'background-position-x',
+    'background-position-y',
+    'background-size',
+    'background-repeat',
+    'background-origin',
+    'background-clip',
+    'background-attachment',
+    'background-color',
+    'background-blend-mode'
+  ],
   'background-position': ['background-position-x', 'background-position-y'],
   overflow: ['overflow-x', 'overflow-y'],
   'overscroll-behavior': ['overscroll-behavior-x', 'overscroll-behavior-y'],
@@ -68,7 +156,14 @@ const registeredShorthandEffects = {
   'grid-gap': ['row-gap', 'column-gap'],
   'grid-row-gap': ['row-gap'],
   'grid-column-gap': ['column-gap'],
-  grid: ['grid-template-rows', 'grid-template-columns', 'grid-template-areas', 'grid-auto-rows', 'grid-auto-columns', 'grid-auto-flow'],
+  grid: [
+    'grid-template-rows',
+    'grid-template-columns',
+    'grid-template-areas',
+    'grid-auto-rows',
+    'grid-auto-columns',
+    'grid-auto-flow'
+  ],
   'grid-template': ['grid-template-rows', 'grid-template-columns', 'grid-template-areas'],
   'grid-area': ['grid-row-start', 'grid-column-start', 'grid-row-end', 'grid-column-end'],
   'grid-row': ['grid-row-start', 'grid-row-end'],
@@ -91,8 +186,33 @@ const registeredShorthandEffects = {
   'column-rule': ['column-rule-width', 'column-rule-style', 'column-rule-color'],
   'list-style': ['list-style-position', 'list-style-image', 'list-style-type'],
   outline: ['outline-width', 'outline-style', 'outline-color'],
-  'text-decoration': ['text-decoration-line', 'text-decoration-style', 'text-decoration-color', 'text-decoration-thickness'],
-  font: ['font-style', 'font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric', 'font-variant-east-asian', 'font-variant-alternates', 'font-variant-position', 'font-variant-emoji', 'font-weight', 'font-stretch', 'font-size', 'line-height', 'font-family', 'font-size-adjust', 'font-language-override', 'font-optical-sizing', 'font-kerning', 'font-feature-settings', 'font-variation-settings'],
+  'text-decoration': [
+    'text-decoration-line',
+    'text-decoration-style',
+    'text-decoration-color',
+    'text-decoration-thickness'
+  ],
+  font: [
+    'font-style',
+    'font-variant-caps',
+    'font-variant-ligatures',
+    'font-variant-numeric',
+    'font-variant-east-asian',
+    'font-variant-alternates',
+    'font-variant-position',
+    'font-variant-emoji',
+    'font-weight',
+    'font-stretch',
+    'font-size',
+    'line-height',
+    'font-family',
+    'font-size-adjust',
+    'font-language-override',
+    'font-optical-sizing',
+    'font-kerning',
+    'font-feature-settings',
+    'font-variation-settings'
+  ],
   'scroll-timeline': ['scroll-timeline-name', 'scroll-timeline-axis'],
   'view-timeline': ['view-timeline-name', 'view-timeline-axis', 'view-timeline-inset'],
   'position-try': ['position-try-order', 'position-try-fallbacks'],
@@ -101,13 +221,65 @@ const registeredShorthandEffects = {
   'white-space': ['white-space-collapse', 'text-wrap-mode', 'white-space-trim'],
   'text-wrap': ['text-wrap-mode', 'text-wrap-style'],
   'word-wrap': ['overflow-wrap'],
-  'font-synthesis': ['font-synthesis-weight', 'font-synthesis-style', 'font-synthesis-small-caps', 'font-synthesis-position'],
-  'font-variant': ['font-variant-ligatures', 'font-variant-caps', 'font-variant-numeric', 'font-variant-east-asian', 'font-variant-alternates', 'font-variant-position', 'font-variant-emoji'],
-  transition: ['transition-property', 'transition-duration', 'transition-timing-function', 'transition-delay', 'transition-behavior'],
-  animation: ['animation-name', 'animation-duration', 'animation-timing-function', 'animation-delay', 'animation-iteration-count', 'animation-direction', 'animation-fill-mode', 'animation-play-state', 'animation-timeline', 'animation-range-start', 'animation-range-end'],
-  mask: ['mask-image', 'mask-mode', 'mask-position', 'mask-size', 'mask-repeat', 'mask-origin', 'mask-clip', 'mask-composite',
-    'mask-border-source', 'mask-border-slice', 'mask-border-width', 'mask-border-outset', 'mask-border-repeat', 'mask-border-mode'],
-  'mask-border': ['mask-border-source', 'mask-border-slice', 'mask-border-width', 'mask-border-outset', 'mask-border-repeat', 'mask-border-mode']
+  'font-synthesis': [
+    'font-synthesis-weight',
+    'font-synthesis-style',
+    'font-synthesis-small-caps',
+    'font-synthesis-position'
+  ],
+  'font-variant': [
+    'font-variant-ligatures',
+    'font-variant-caps',
+    'font-variant-numeric',
+    'font-variant-east-asian',
+    'font-variant-alternates',
+    'font-variant-position',
+    'font-variant-emoji'
+  ],
+  transition: [
+    'transition-property',
+    'transition-duration',
+    'transition-timing-function',
+    'transition-delay',
+    'transition-behavior'
+  ],
+  animation: [
+    'animation-name',
+    'animation-duration',
+    'animation-timing-function',
+    'animation-delay',
+    'animation-iteration-count',
+    'animation-direction',
+    'animation-fill-mode',
+    'animation-play-state',
+    'animation-timeline',
+    'animation-range-start',
+    'animation-range-end'
+  ],
+  mask: [
+    'mask-image',
+    'mask-mode',
+    'mask-position',
+    'mask-size',
+    'mask-repeat',
+    'mask-origin',
+    'mask-clip',
+    'mask-composite',
+    'mask-border-source',
+    'mask-border-slice',
+    'mask-border-width',
+    'mask-border-outset',
+    'mask-border-repeat',
+    'mask-border-mode'
+  ],
+  'mask-border': [
+    'mask-border-source',
+    'mask-border-slice',
+    'mask-border-width',
+    'mask-border-outset',
+    'mask-border-repeat',
+    'mask-border-mode'
+  ]
 } as const;
 
 describe('PropertyEffectRegistry', () => {
@@ -142,7 +314,10 @@ describe('PropertyEffectRegistry', () => {
       expect(effects).toEqual(expectedEffects);
       expect(new Set(effects).size).toBe(effects.length);
       const expectedKind = expectedEffects.length > 1 ? 'shorthand' : 'longhand';
-      expect(classifyPropertyEffect(shorthand)).toEqual({ kind: expectedKind, effects: expectedEffects });
+      expect(classifyPropertyEffect(shorthand)).toEqual({
+        kind: expectedKind,
+        effects: expectedEffects
+      });
       for (const effect of expectedEffects) {
         expect(isRegisteredPropertyEffect(effect)).toBe(true);
         expect(classifyPropertyEffect(effect)).toEqual({ kind: 'longhand', effects: [effect] });
@@ -158,7 +333,8 @@ describe('PropertyEffectRegistry', () => {
   });
 
   it.each(['box-shadow', 'letter-spacing', 'text-transform', 'outline-offset', 'order'])(
-    'registers %s as an independent singleton, not a shorthand reset effect', (property) => {
+    'registers %s as an independent singleton, not a shorthand reset effect',
+    (property) => {
       expect(PROPERTY_EFFECT_INDEPENDENT_PROPERTIES).toContain(property);
       expect(classifyPropertyEffect(property)).toEqual({ kind: 'longhand', effects: [property] });
       for (const shorthand of ['outline', 'font', 'border', 'background', 'flex']) {
@@ -168,12 +344,14 @@ describe('PropertyEffectRegistry', () => {
   );
 
   it('keeps the independent property inventory duplicate-free', () => {
-    expect(new Set(PROPERTY_EFFECT_INDEPENDENT_PROPERTIES).size)
-      .toBe(PROPERTY_EFFECT_INDEPENDENT_PROPERTIES.length);
+    expect(new Set(PROPERTY_EFFECT_INDEPENDENT_PROPERTIES).size).toBe(
+      PROPERTY_EFFECT_INDEPENDENT_PROPERTIES.length
+    );
   });
 
   it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])(
-    'does not inherit an apparent property effect from the object prototype: %s', (property) => {
+    'does not inherit an apparent property effect from the object prototype: %s',
+    (property) => {
       expect(classifyPropertyEffect(property)).toEqual({ kind: 'unknown', effects: [] });
       expect(isRegisteredPropertyEffect(property)).toBe(false);
       expect(effectsOfProperty(property)).toEqual([property]);
@@ -181,21 +359,28 @@ describe('PropertyEffectRegistry', () => {
   );
 
   it('keeps unknown properties outside the registered completeness invariant', () => {
-    expect(classifyPropertyEffect('definitely-unknown-property')).toEqual({ kind: 'unknown', effects: [] });
+    expect(classifyPropertyEffect('definitely-unknown-property')).toEqual({
+      kind: 'unknown',
+      effects: []
+    });
     expect(isRegisteredPropertyEffect('definitely-unknown-property')).toBe(false);
-    expect(effectsOfProperty('definitely-unknown-property')).toEqual(['definitely-unknown-property']);
+    expect(effectsOfProperty('definitely-unknown-property')).toEqual([
+      'definitely-unknown-property'
+    ]);
   });
 
   it('includes every represented font-variant reset effect in font shorthand', () => {
-    expect(effectsOfProperty('font')).toEqual(expect.arrayContaining([
-      'font-variant-caps',
-      'font-variant-ligatures',
-      'font-variant-numeric',
-      'font-variant-east-asian',
-      'font-variant-alternates',
-      'font-variant-position',
-      'font-variant-emoji'
-    ]));
+    expect(effectsOfProperty('font')).toEqual(
+      expect.arrayContaining([
+        'font-variant-caps',
+        'font-variant-ligatures',
+        'font-variant-numeric',
+        'font-variant-east-asian',
+        'font-variant-alternates',
+        'font-variant-position',
+        'font-variant-emoji'
+      ])
+    );
   });
 
   it('orders a containing shorthand before its longhand override', () => {
@@ -233,26 +418,50 @@ describe('PropertyEffectRegistry', () => {
 });
 
 it.each([
-  ['word-wrap', 'overflow-wrap', 'shared-write'], ['border', 'border-image-source', 'shared-write'],
+  ['word-wrap', 'overflow-wrap', 'shared-write'],
+  ['border', 'border-image-source', 'shared-write'],
   ['corner-block-start-shape', 'corner-top-left-shape', 'directional'],
   ['corner-left-shape', 'corner-bottom-shape', 'shared-write'],
-  ['margin-inline-start', 'margin-left', 'directional'], ['inline-size', 'height', 'directional'],
-  ['margin-inline-start', 'padding-left', 'disjoint'], ['margin-inline-start', 'margin-inline-end', 'disjoint'],
-  ['--Tone', '--tone', 'disjoint'], ['future-paint', 'color', 'unknown'], ['future-paint', 'future-paint', 'shared-write'], ['all', 'color', 'shared-write']
+  ['margin-inline-start', 'margin-left', 'directional'],
+  ['inline-size', 'height', 'directional'],
+  ['margin-inline-start', 'padding-left', 'disjoint'],
+  ['margin-inline-start', 'margin-inline-end', 'disjoint'],
+  ['--Tone', '--tone', 'disjoint'],
+  ['future-paint', 'color', 'unknown'],
+  ['future-paint', 'future-paint', 'shared-write'],
+  ['all', 'color', 'shared-write']
 ])('compares registered writes without inferring coverage: %s / %s', (a, b, expected) => {
   expect(propertyWriteRelation(a, b)).toBe(expected);
   expect(propertyWriteRelation(b, a)).toBe(expected);
 });
 
 it('uses a transitive total property order instead of pairwise containment/lexical cycles', () => {
-  const properties = ['inset', 'bottom', 'height', 'border', 'border-image', 'border-image-source', 'gap', 'grid-gap', 'row-gap', 'inline-size'];
-  for (const a of properties) for (const b of properties) for (const c of properties) {
-    if (comparePropertyRenderOrder(a, b) < 0 && comparePropertyRenderOrder(b, c) < 0) {
-      expect(comparePropertyRenderOrder(a, c), `${a} < ${b} < ${c}`).toBeLessThan(0);
-    }
-  }
-  const permutations = (items: string[]): string[][] => items.length === 0 ? [[]] :
-    items.flatMap((item, index) => permutations(items.filter((_, i) => i !== index)).map((rest) => [item, ...rest]));
+  const properties = [
+    'inset',
+    'bottom',
+    'height',
+    'border',
+    'border-image',
+    'border-image-source',
+    'gap',
+    'grid-gap',
+    'row-gap',
+    'inline-size'
+  ];
+  for (const a of properties)
+    for (const b of properties)
+      for (const c of properties) {
+        if (comparePropertyRenderOrder(a, b) < 0 && comparePropertyRenderOrder(b, c) < 0) {
+          expect(comparePropertyRenderOrder(a, c), `${a} < ${b} < ${c}`).toBeLessThan(0);
+        }
+      }
+  const permutations = (items: string[]): string[][] =>
+    items.length === 0
+      ? [[]]
+      : items.flatMap((item, index) =>
+          permutations(items.filter((_, i) => i !== index)).map((rest) => [item, ...rest])
+        );
   const expected = ['inset', 'bottom', 'height'].sort(comparePropertyRenderOrder);
-  for (const permutation of permutations(['inset', 'bottom', 'height'])) expect(permutation.sort(comparePropertyRenderOrder)).toEqual(expected);
+  for (const permutation of permutations(['inset', 'bottom', 'height']))
+    expect(permutation.sort(comparePropertyRenderOrder)).toEqual(expected);
 });

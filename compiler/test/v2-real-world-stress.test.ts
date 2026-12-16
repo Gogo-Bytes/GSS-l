@@ -156,9 +156,10 @@ describe('V2 real-world multi-file stress, atomic reuse, and modern CSS parity',
     for (const mod of modules) {
       totalAuthoredBytes += Buffer.byteLength(mod.source, 'utf8');
       const result = session.replaceStylesheet({ id: mod.id, source: mod.source });
-      expect(result.committed, `Failed to commit ${mod.id}: ${JSON.stringify(result.diagnostics)}`).toBe(
-        true
-      );
+      expect(
+        result.committed,
+        `Failed to commit ${mod.id}: ${JSON.stringify(result.diagnostics)}`
+      ).toBe(true);
       expect(result.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
       expect(result.diagnostics.filter((d) => d.severity === 'warning')).toEqual([]);
     }
@@ -172,7 +173,10 @@ describe('V2 real-world multi-file stress, atomic reuse, and modern CSS parity',
 
     // Sub-linear scaling check: adding 16 more components (3x total component count) should grow
     // emitted CSS by well under 2x because shared atomic rules (including nested paths) are emitted once.
-    const smallSession = createGssCompilerSession({ projectRoot: '/app', namingMode: 'production' });
+    const smallSession = createGssCompilerSession({
+      projectRoot: '/app',
+      namingMode: 'production'
+    });
     for (const mod of modules.slice(0, 9)) {
       smallSession.replaceStylesheet({ id: mod.id, source: mod.source });
     }
@@ -224,19 +228,23 @@ describe('V2 real-world multi-file stress, atomic reuse, and modern CSS parity',
     expect(snapshot.css).toContain('@layer components');
   });
 
-  it.each(['development', 'production'] as const)('keeps pure path weight stable with unrelated states in %s', namingMode => {
-    const session = createGssCompilerSession({ projectRoot: '/app', namingMode });
-    const id = '/app/Card.gss';
-    const source = '.card .title{color:red}';
-    session.replaceStylesheet({ id: '/app/Flat.gss', source: '.flat{color:red}' });
-    const title = (extra: string) => session.replaceStylesheet({ id, source: source + extra })
-      .module!.scopeSchema.exports.card!.targets.title!.selfClassName;
-    const name = title('');
-    expect(name).not.toBe(session.getScopeSchema('/app/Flat.gss')!.exports.flat!.selfClassName);
-    expect(session.finalize().css).toContain(`.${name}.${name} {`);
-    expect(title('.x:hover{opacity:.5}')).toBe(name);
-    expect(title('')).toBe(name);
-  });
+  it.each(['development', 'production'] as const)(
+    'keeps pure path weight stable with unrelated states in %s',
+    (namingMode) => {
+      const session = createGssCompilerSession({ projectRoot: '/app', namingMode });
+      const id = '/app/Card.gss';
+      const source = '.card .title{color:red}';
+      session.replaceStylesheet({ id: '/app/Flat.gss', source: '.flat{color:red}' });
+      const title = (extra: string) =>
+        session.replaceStylesheet({ id, source: source + extra }).module!.scopeSchema.exports.card!
+          .targets.title!.selfClassName;
+      const name = title('');
+      expect(name).not.toBe(session.getScopeSchema('/app/Flat.gss')!.exports.flat!.selfClassName);
+      expect(session.finalize().css).toContain(`.${name}.${name} {`);
+      expect(title('.x:hover{opacity:.5}')).toBe(name);
+      expect(title('')).toBe(name);
+    }
+  );
 
   it('keeps the maximum :is() weight on short branches and shares only equal weights', () => {
     const session = createGssCompilerSession({ projectRoot: '/app' });
@@ -248,8 +256,12 @@ describe('V2 real-world multi-file stress, atomic reuse, and modern CSS parity',
       expect(session.replaceStylesheet({ id: `/app/${id}.gss`, source }).diagnostics).toEqual([]);
     }
     const name = session.getScopeSchema('/app/A.gss')!.exports.a!.selfClassName;
-    const rule = session.finalize().manifest.rules.find(r => r.className === name);
-    expect(rule).toMatchObject({ selector: `.${name}.${name}`, value: 'red', sources: ['A.gss', 'B.gss'] });
+    const rule = session.finalize().manifest.rules.find((r) => r.className === name);
+    expect(rule).toMatchObject({
+      selector: `.${name}.${name}`,
+      value: 'red',
+      sources: ['A.gss', 'B.gss']
+    });
     expect(session.getScopeSchema('/app/C.gss')!.exports.flat!.selfClassName).not.toBe(name);
   });
 
@@ -267,39 +279,51 @@ describe('V2 real-world multi-file stress, atomic reuse, and modern CSS parity',
     const session = createGssCompilerSession({ projectRoot: '/app' });
     for (const source of ['*.a{color:red}.a{color:blue}', '.a{color:red}*.a{color:blue}']) {
       session.replaceStylesheet({ id: '/app/A.gss', source });
-      expect(session.finalize().manifest.rules.map(r => r.value)).toEqual(['blue']);
+      expect(session.finalize().manifest.rules.map((r) => r.value)).toEqual(['blue']);
     }
   });
 
-  it.each(['development', 'production'] as const)('shares only equal class weights in %s', (namingMode) => {
-    const card = { id: '/app/Card.gss', source: '.card .title{color:red}.card .title:hover{color:orange}' };
-    const panel = { id: '/app/Panel.gss', source: '.panel .label{color:red}.panel .label:hover{color:orange}' };
-    const button = { id: '/app/Button.gss', source: '.button{color:red}button.button{color:blue}' };
-    function compile(modules: (typeof card)[]) {
-      const session = createGssCompilerSession({ projectRoot: '/app', namingMode });
-      for (const mod of modules) expect(session.replaceStylesheet(mod).committed).toBe(true);
-      return session;
-    }
-    const session = compile([card, panel, button]);
-    const forward = session.finalize();
-    const reverse = compile([button, panel, card]).finalize();
-    const reds = forward.manifest.rules.filter((rule) => rule.value === 'red');
-    expect(reds).toHaveLength(2);
-    const flat = reds.find((rule) => rule.sources.includes('Button.gss'))!;
-    const deep = reds.find((rule) => rule.sources.includes('Card.gss'))!;
-    expect(flat.className).not.toBe(deep.className);
-    expect(flat.sources).toEqual(['Button.gss']);
-    expect(flat.selector).toBe(`.${flat.className}`);
-    expect(deep.selector).toBe(`.${deep.className}.${deep.className}`);
-    expect(deep.sources).toEqual(['Card.gss', 'Panel.gss']);
-    expect(reverse.css).toBe(forward.css);
-    expect(reverse.manifest).toEqual(forward.manifest);
+  it.each(['development', 'production'] as const)(
+    'shares only equal class weights in %s',
+    (namingMode) => {
+      const card = {
+        id: '/app/Card.gss',
+        source: '.card .title{color:red}.card .title:hover{color:orange}'
+      };
+      const panel = {
+        id: '/app/Panel.gss',
+        source: '.panel .label{color:red}.panel .label:hover{color:orange}'
+      };
+      const button = {
+        id: '/app/Button.gss',
+        source: '.button{color:red}button.button{color:blue}'
+      };
+      function compile(modules: (typeof card)[]) {
+        const session = createGssCompilerSession({ projectRoot: '/app', namingMode });
+        for (const mod of modules) expect(session.replaceStylesheet(mod).committed).toBe(true);
+        return session;
+      }
+      const session = compile([card, panel, button]);
+      const forward = session.finalize();
+      const reverse = compile([button, panel, card]).finalize();
+      const reds = forward.manifest.rules.filter((rule) => rule.value === 'red');
+      expect(reds).toHaveLength(2);
+      const flat = reds.find((rule) => rule.sources.includes('Button.gss'))!;
+      const deep = reds.find((rule) => rule.sources.includes('Card.gss'))!;
+      expect(flat.className).not.toBe(deep.className);
+      expect(flat.sources).toEqual(['Button.gss']);
+      expect(flat.selector).toBe(`.${flat.className}`);
+      expect(deep.selector).toBe(`.${deep.className}.${deep.className}`);
+      expect(deep.sources).toEqual(['Card.gss', 'Panel.gss']);
+      expect(reverse.css).toBe(forward.css);
+      expect(reverse.manifest).toEqual(forward.manifest);
 
-    session.invalidate(card.id);
-    expect(session.finalize().css).toBe(forward.css);
-    session.invalidate(panel.id);
-    expect(session.finalize().css).toBe(compile([button]).finalize().css);
-  });
+      session.invalidate(card.id);
+      expect(session.finalize().css).toBe(forward.css);
+      session.invalidate(panel.id);
+      expect(session.finalize().css).toBe(compile([button]).finalize().css);
+    }
+  );
 
   it('produces identical deterministic CSS regardless of module registration order', () => {
     const modules = createDesignSystemModules();

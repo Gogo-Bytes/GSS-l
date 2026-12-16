@@ -84,17 +84,20 @@ it('locates a cold JSX precompilation syntax error in physical CSS, not the acti
   });
 });
 
-it.each(
-  ['\n', '\r\n'].flatMap((newline) => ['', '\uFEFF', '\uFFFE'].map((bom) => [newline, bom]))
-)('locates cold load syntax in original CSS (%j, %j)', async (newline, bom) => {
-  const { id, container } = await fixture(`${bom}.valid { content: "😀"; }${newline}.bad { broken }`);
-  const virtual = (await container.resolveId('./Card.gss', id))!.id;
-  await expect(container.load(virtual)).rejects.toMatchObject({
-    id,
-    loc: { file: id, line: 2, column: 7 },
-    frame: `1 | ${bom}.valid { content: "😀"; }\n2 | .bad { broken }\n  |        ^^^^^^`
-  });
-});
+it.each(['\n', '\r\n'].flatMap((newline) => ['', '\uFEFF', '\uFFFE'].map((bom) => [newline, bom])))(
+  'locates cold load syntax in original CSS (%j, %j)',
+  async (newline, bom) => {
+    const { id, container } = await fixture(
+      `${bom}.valid { content: "😀"; }${newline}.bad { broken }`
+    );
+    const virtual = (await container.resolveId('./Card.gss', id))!.id;
+    await expect(container.load(virtual)).rejects.toMatchObject({
+      id,
+      loc: { file: id, line: 2, column: 7 },
+      frame: `1 | ${bom}.valid { content: "😀"; }\n2 | .bad { broken }\n  |        ^^^^^^`
+    });
+  }
+);
 
 it('reports a real production CSS syntax error with physical file, location and source frame', async () => {
   const { root, id } = await fixture('.card {\n  color: red;\n  broken\n}');
@@ -212,9 +215,7 @@ it('recovers an unchanged scope through CSS only without reloading its JS import
   );
   const entry = (await server.transformRequest('/main.ts'))!.code;
   const dependency = entry.match(/import ["']([^"']*\/@id\/[^"']+)["']/)![1]!;
-  await server.transformRequest(
-    dependency.replace('/@id/__x00__', '\0').replace('?import', '')
-  );
+  await server.transformRequest(dependency.replace('/@id/__x00__', '\0').replace('?import', ''));
   await server.transformRequest('/@gss-l/central.css?direct');
   const send = vi.spyOn(server.environments.client.hot, 'send');
   await writeFile(id, '.card { broken }');
@@ -414,7 +415,7 @@ export const Card = () => <div className={[styles.card, other.other].join(' ')} 
   );
   expect(built.classes).toEqual(runtime.classes.map((name: string) => `g${name.slice(-8)}`));
   expect(built.Card().className).toBe(built.classes.join(' '));
-  expect(output.output.some((item) => item.type === 'asset' && item.fileName.endsWith('.css'))).toBe(
-    true
-  );
+  expect(
+    output.output.some((item) => item.type === 'asset' && item.fileName.endsWith('.css'))
+  ).toBe(true);
 });

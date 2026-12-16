@@ -4,7 +4,11 @@ import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { build, createLogger, createServer, normalizePath, type ViteDevServer } from 'vite';
 import { react } from '@gss-l/react';
-import { createGssCompilerSession, type GssSourceAdapter, type SourceAdapterDiagnostic } from '@gss-l/compiler';
+import {
+  createGssCompilerSession,
+  type GssSourceAdapter,
+  type SourceAdapterDiagnostic
+} from '@gss-l/compiler';
 import { gss } from '../src/index.js';
 
 const servers: ViteDevServer[] = [];
@@ -22,7 +26,12 @@ async function fixture(source = '.card { color: red; }', adapter: GssSourceAdapt
   const warnings: string[] = [];
   const server = await createServer({
     root,
-    customLogger: { ...createLogger('silent'), warn: (message) => { warnings.push(message); } },
+    customLogger: {
+      ...createLogger('silent'),
+      warn: (message) => {
+        warnings.push(message);
+      }
+    },
     configFile: false,
     resolve: { alias: { '@': root } },
     plugins: [gss({ adapter })],
@@ -48,7 +57,8 @@ it('loads generated static JavaScript from the physical stylesheet through Compi
   const { root, container } = await fixture(source);
   const virtualId = (await container.resolveId('./Card.gss', `${root}/Card.tsx`))!.id;
   const expected = createGssCompilerSession({ projectRoot: root }).replaceStylesheet({
-    id: `${root}/Card.gss`, source
+    id: `${root}/Card.gss`,
+    source
   });
   expect(await container.load(virtualId)).toBe(expected.module!.moduleCode);
   expect(expected.module!.moduleCode).not.toContain('import ');
@@ -63,8 +73,10 @@ it('atomizes unregistered future properties cleanly without fallback warnings', 
 
 it('compiles on demand before dependency load and inlines strings before Vite esbuild', async () => {
   const { root, server } = await fixture();
-  await writeFile(join(root, 'Card.tsx'),
-    `import styles from './Card.gss'; export const Card = () => <div className={styles.card} />;`);
+  await writeFile(
+    join(root, 'Card.tsx'),
+    `import styles from './Card.gss'; export const Card = () => <div className={styles.card} />;`
+  );
   const result = await server.transformRequest('/Card.tsx');
   expect(result?.code).toContain('className: "g-color-red-');
   expect(result?.code).not.toContain('<div');
@@ -99,8 +111,10 @@ it('fails a hard replacement without losing the committed schema or masking the 
 
 it('replaces unknown scope paths with empty string and warns without blocking', async () => {
   const { root, server, warnings } = await fixture();
-  await writeFile(join(root, 'Card.tsx'),
-    `import styles from './Card.gss'; export const Card = () => <div className={styles.missing} />;`);
+  await writeFile(
+    join(root, 'Card.tsx'),
+    `import styles from './Card.gss'; export const Card = () => <div className={styles.missing} />;`
+  );
   expect((await server.transformRequest('/Card.tsx'))?.code).toContain('className: ""');
   expect(warnings.some((w) => w.includes('GSS2001'))).toBe(true);
 });
@@ -137,10 +151,15 @@ it('canonicalizes aliases and symlinks and round-trips spaces, Unicode and perce
 
 it('builds static GSS JavaScript without adding a GSS runtime or per-file declaration', async () => {
   const { root } = await fixture();
-  await writeFile(join(root, 'entry.ts'),
-    `import styles from './Card.gss'; globalThis.className = styles.card;`);
+  await writeFile(
+    join(root, 'entry.ts'),
+    `import styles from './Card.gss'; globalThis.className = styles.card;`
+  );
   const result = await build({
-    root, configFile: false, plugins: [gss({ adapter: react() })], logLevel: 'silent',
+    root,
+    configFile: false,
+    plugins: [gss({ adapter: react() })],
+    logLevel: 'silent',
     build: { write: false, minify: false, rollupOptions: { input: `${root}/entry.ts` } }
   });
   if (Array.isArray(result) || !('output' in result)) throw new Error('Expected one bundle.');
@@ -161,8 +180,11 @@ it('keeps module-owned names project-relative when the Vite root is a symlink', 
   await symlink(root, linkedRoot);
   roots.push(linkedRoot);
   const server = await createServer({
-    root: linkedRoot, configFile: false, plugins: [gss({ adapter: react() })],
-    server: { middlewareMode: true, watch: null, fs: { allow: [root] } }, logLevel: 'silent',
+    root: linkedRoot,
+    configFile: false,
+    plugins: [gss({ adapter: react() })],
+    server: { middlewareMode: true, watch: null, fs: { allow: [root] } },
+    logLevel: 'silent',
     optimizeDeps: { noDiscovery: true, include: [] }
   });
   servers.push(server);
@@ -178,31 +200,47 @@ it('compiles root-external imports, aliases and symlinks with one relative logic
   await mkdir(`${workspace}/shared`);
   await writeFile(physicalId, '.card { future-paint: red; }');
   await symlink(physicalId, `${root}/Linked.gss`);
-  await writeFile(`${root}/Card.tsx`,
-    `import styles from '@shared/Card.gss'; export const Card = () => <div className={styles.card} />;`);
+  await writeFile(
+    `${root}/Card.tsx`,
+    `import styles from '@shared/Card.gss'; export const Card = () => <div className={styles.card} />;`
+  );
   const framework = react();
   const server = await createServer({
-    root, configFile: false,
+    root,
+    configFile: false,
     resolve: { alias: { '@shared': `${workspace}/shared` } },
-    plugins: [gss({ adapter: {
-      ...framework,
-      transform(input) {
-        expect(input.resolveScopeSchema('@shared/Card.gss')?.moduleId).toBe('../shared/Card.gss');
-        return framework.transform(input);
-      }
-    } })],
-    server: { middlewareMode: true, watch: null, preTransformRequests: false, fs: { allow: [workspace] } },
-    logLevel: 'silent', optimizeDeps: { noDiscovery: true, include: [] }
+    plugins: [
+      gss({
+        adapter: {
+          ...framework,
+          transform(input) {
+            expect(input.resolveScopeSchema('@shared/Card.gss')?.moduleId).toBe(
+              '../shared/Card.gss'
+            );
+            return framework.transform(input);
+          }
+        }
+      })
+    ],
+    server: {
+      middlewareMode: true,
+      watch: null,
+      preTransformRequests: false,
+      fs: { allow: [workspace] }
+    },
+    logLevel: 'silent',
+    optimizeDeps: { noDiscovery: true, include: [] }
   });
   servers.push(server);
   expect((await server.transformRequest('/Card.tsx'))?.code).toContain('g-future-paint-red-');
   const container = server.environments.client.pluginContainer;
   for (const specifier of ['../shared/Card.gss', '@shared/Card.gss', './Linked.gss']) {
-    expect((await container.resolveId(specifier, `${root}/Card.tsx`))?.id).toBe(`\0gss-l:${physicalId}`);
+    expect((await container.resolveId(specifier, `${root}/Card.tsx`))?.id).toBe(
+      `\0gss-l:${physicalId}`
+    );
   }
   expect(await container.load(`\0gss-l:${physicalId}`)).toContain('g-future-paint-red-');
 });
-
 
 it('accepts typed Adapter diagnostic ranges and reports the original source location', async () => {
   const adapter: GssSourceAdapter = {
@@ -210,7 +248,11 @@ it('accepts typed Adapter diagnostic ranges and reports the original source loca
     discoverImports: () => ['./Card.gss'],
     transform({ id, source }) {
       const diagnostic: SourceAdapterDiagnostic = {
-        id, code: 'VIEW001', severity: 'error', phase: 'transform', message: 'Invalid view expression.',
+        id,
+        code: 'VIEW001',
+        severity: 'error',
+        phase: 'transform',
+        message: 'Invalid view expression.',
         range: { start: source.indexOf('bad'), end: source.indexOf('bad') + 3 }
       };
       return { code: source, diagnostics: [diagnostic] };

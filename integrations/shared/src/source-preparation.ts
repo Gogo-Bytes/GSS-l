@@ -15,7 +15,10 @@ export type PreparedStylesheet = {
 
 /** Internal error carrier: the loader must report these original diagnostics, not replace their ranges. */
 export class StylesheetPreparationError extends Error {
-  constructor(readonly diagnostics: readonly GssDiagnostic[], readonly input?: Readonly<ReplaceStylesheetInput>) {
+  constructor(
+    readonly diagnostics: readonly GssDiagnostic[],
+    readonly input?: Readonly<ReplaceStylesheetInput>
+  ) {
     super(diagnostics.map(({ message }) => message).join('\n'));
     this.name = 'StylesheetPreparationError';
   }
@@ -41,9 +44,13 @@ export function createStylesheetPreparation(
       const input: ReplaceStylesheetInput = {
         id,
         source: loaded.source,
-        ...(loaded.assetReferences ? {
-          assetReferences: loaded.assetReferences.map((reference) => Object.freeze({ ...reference }))
-        } : {})
+        ...(loaded.assetReferences
+          ? {
+              assetReferences: loaded.assetReferences.map((reference) =>
+                Object.freeze({ ...reference })
+              )
+            }
+          : {})
       };
       if (input.assetReferences) Object.freeze(input.assetReferences);
       Object.freeze(input);
@@ -88,16 +95,21 @@ export async function prepareSource(
     dependencies.set(id, await host.prepare(id));
     resolved.set(specifier, id);
   }
-  const stylesheetDiagnostics = [...dependencies.values()].flatMap(({ diagnostics }) => diagnostics);
+  const stylesheetDiagnostics = [...dependencies.values()].flatMap(
+    ({ diagnostics }) => diagnostics
+  );
   return {
     dependencies: [...dependencies.keys()],
     stylesheetDiagnostics,
-    transformed: specifiers.length === 0 ? null : adapter.transform({
-      ...input,
-      resolveScopeSchema(specifier) {
-        const id = resolved.get(specifier);
-        return id === undefined ? undefined : dependencies.get(id)?.module.scopeSchema;
-      }
-    })
+    transformed:
+      specifiers.length === 0
+        ? null
+        : adapter.transform({
+            ...input,
+            resolveScopeSchema(specifier) {
+              const id = resolved.get(specifier);
+              return id === undefined ? undefined : dependencies.get(id)?.module.scopeSchema;
+            }
+          })
   };
 }

@@ -4,11 +4,20 @@ import type { ReferenceFixture } from './fixtures.js';
 // Hand-authored native oracle for the bounded ADR-0010/0012 chain
 // `.input + .label .icon`: adjacent source/label, then owned descendant icon.
 const scopeSchemas: Readonly<Record<string, ScopeSchema>> = {
-  'Interleaved.gss': { moduleId: 'Interleaved.gss', exports: {
-    input: { selfClassName: 'input', targets: {
-      label: { selfClassName: 'label', targets: { icon: { selfClassName: 'icon', targets: {} } } }
-    } }
-  } }
+  'Interleaved.gss': {
+    moduleId: 'Interleaved.gss',
+    exports: {
+      input: {
+        selfClassName: 'input',
+        targets: {
+          label: {
+            selfClassName: 'label',
+            targets: { icon: { selfClassName: 'icon', targets: {} } }
+          }
+        }
+      }
+    }
+  }
 };
 const declarations = [
   '.input + .label .icon { color: red; }',
@@ -16,13 +25,25 @@ const declarations = [
 ] as const;
 
 const deepScopeSchemas: Readonly<Record<string, ScopeSchema>> = {
-  'InterleavedDeep.gss': { moduleId: 'InterleavedDeep.gss', exports: {
-    input: { selfClassName: 'input', targets: {
-      label: { selfClassName: 'label', targets: {
-        icon: { selfClassName: 'icon', targets: { badge: { selfClassName: 'badge', targets: {} } } }
-      } }
-    } }
-  } }
+  'InterleavedDeep.gss': {
+    moduleId: 'InterleavedDeep.gss',
+    exports: {
+      input: {
+        selfClassName: 'input',
+        targets: {
+          label: {
+            selfClassName: 'label',
+            targets: {
+              icon: {
+                selfClassName: 'icon',
+                targets: { badge: { selfClassName: 'badge', targets: {} } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 };
 const deepDeclarations = [
   '.input + .label .icon .badge { color: red; }',
@@ -30,13 +51,25 @@ const deepDeclarations = [
 ] as const;
 
 const prefixScopeSchemas: Readonly<Record<string, ScopeSchema>> = {
-  'InterleavedPrefix.gss': { moduleId: 'InterleavedPrefix.gss', exports: {
-    root: { selfClassName: 'root', targets: {
-      input: { selfClassName: 'input', targets: {
-        label: { selfClassName: 'label', targets: { icon: { selfClassName: 'icon', targets: {} } } }
-      } }
-    } }
-  } }
+  'InterleavedPrefix.gss': {
+    moduleId: 'InterleavedPrefix.gss',
+    exports: {
+      root: {
+        selfClassName: 'root',
+        targets: {
+          input: {
+            selfClassName: 'input',
+            targets: {
+              label: {
+                selfClassName: 'label',
+                targets: { icon: { selfClassName: 'icon', targets: {} } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 };
 const prefixDeclarations = [
   '.root .input + .label .icon { color: red; }',
@@ -44,50 +77,92 @@ const prefixDeclarations = [
 ] as const;
 
 const generalPrefixScopeSchemas: Readonly<Record<string, ScopeSchema>> = {
-  'InterleavedGeneralPrefix.gss': { moduleId: 'InterleavedGeneralPrefix.gss', exports: {
-    root: { selfClassName: 'root', targets: {
-      input: { selfClassName: 'input', targets: {
-        label: { selfClassName: 'label', targets: { icon: { selfClassName: 'icon', targets: {} } } }
-      } }
-    } }
-  } }
+  'InterleavedGeneralPrefix.gss': {
+    moduleId: 'InterleavedGeneralPrefix.gss',
+    exports: {
+      root: {
+        selfClassName: 'root',
+        targets: {
+          input: {
+            selfClassName: 'input',
+            targets: {
+              label: {
+                selfClassName: 'label',
+                targets: { icon: { selfClassName: 'icon', targets: {} } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 };
 const generalPrefixDeclarations = [
   '.root .input ~ .label .icon { color: red; }',
   '.root .input ~ .label .icon { background-color: blue; }'
 ] as const;
 const generalRootScopeSchemas: Readonly<Record<string, ScopeSchema>> = {
-  'InterleavedGeneralRoot.gss': { moduleId: 'InterleavedGeneralRoot.gss', exports: {
-    input: { selfClassName: 'input', targets: {
-      label: { selfClassName: 'label', targets: {
-        icon: { selfClassName: 'icon', targets: {} }
-      } }
-    } }
-  } }
+  'InterleavedGeneralRoot.gss': {
+    moduleId: 'InterleavedGeneralRoot.gss',
+    exports: {
+      input: {
+        selfClassName: 'input',
+        targets: {
+          label: {
+            selfClassName: 'label',
+            targets: {
+              icon: { selfClassName: 'icon', targets: {} }
+            }
+          }
+        }
+      }
+    }
+  }
 };
 const generalRootDeclarations = [
   '.input ~ .label .icon { color: red; }',
   '.input ~ .label .icon { background-color: blue; }'
 ] as const;
 const childRootScopeSchemas: Readonly<Record<string, ScopeSchema>> = {
-  'InterleavedChildRoot.gss': { moduleId: 'InterleavedChildRoot.gss', exports: {
-    input: { selfClassName: 'input', targets: {
-      label: { selfClassName: 'label', targets: { icon: { selfClassName: 'icon', targets: {} } } }
-    } }
-  } }
+  'InterleavedChildRoot.gss': {
+    moduleId: 'InterleavedChildRoot.gss',
+    exports: {
+      input: {
+        selfClassName: 'input',
+        targets: {
+          label: {
+            selfClassName: 'label',
+            targets: { icon: { selfClassName: 'icon', targets: {} } }
+          }
+        }
+      }
+    }
+  }
 };
 const childRootDeclarations = [
   '.input > .label .icon { color: red; }',
   '.input > .label .icon { background-color: blue; }'
 ] as const;
 const childPrefixScopeSchemas: Readonly<Record<string, ScopeSchema>> = {
-  'InterleavedChildPrefix.gss': { moduleId: 'InterleavedChildPrefix.gss', exports: {
-    root: { selfClassName: 'root', targets: {
-      input: { selfClassName: 'input', targets: {
-        label: { selfClassName: 'label', targets: { icon: { selfClassName: 'icon', targets: {} } } }
-      } }
-    } }
-  } }
+  'InterleavedChildPrefix.gss': {
+    moduleId: 'InterleavedChildPrefix.gss',
+    exports: {
+      root: {
+        selfClassName: 'root',
+        targets: {
+          input: {
+            selfClassName: 'input',
+            targets: {
+              label: {
+                selfClassName: 'label',
+                targets: { icon: { selfClassName: 'icon', targets: {} } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 };
 const childPrefixDeclarations = [
   '.root .input > .label .icon { color: red; }',
@@ -100,7 +175,7 @@ type InterleavedFixture = ReferenceFixture & {
 
 export const interleavedChainFixtures: readonly InterleavedFixture[] = [
   ...[false, true].map((reverse): InterleavedFixture => {
-  const sourceRules = reverse ? [...declarations].reverse() : [...declarations];
+    const sourceRules = reverse ? [...declarations].reverse() : [...declarations];
     return {
       name: `interleaved-owned-descendant-${reverse ? 'reversed' : 'forward'}`,
       modules: [{ id: 'Interleaved.gss', source: sourceRules.join('\n') }],
@@ -112,9 +187,16 @@ export const interleavedChainFixtures: readonly InterleavedFixture[] = [
       nodes: [
         { id: 'source', tag: 'input', moduleId: 'Interleaved.gss', path: ['input'], expected: {} },
         { id: 'label', moduleId: 'Interleaved.gss', path: ['input', 'label'], expected: {} },
-        { id: 'icon', parent: 'label', moduleId: 'Interleaved.gss', path: ['input', 'label', 'icon'], expected: {
-          color: 'rgb(255, 0, 0)', 'background-color': 'rgb(0, 0, 255)'
-        } }
+        {
+          id: 'icon',
+          parent: 'label',
+          moduleId: 'Interleaved.gss',
+          path: ['input', 'label', 'icon'],
+          expected: {
+            color: 'rgb(255, 0, 0)',
+            'background-color': 'rgb(0, 0, 255)'
+          }
+        }
       ]
     };
   }),
@@ -129,12 +211,31 @@ export const interleavedChainFixtures: readonly InterleavedFixture[] = [
         scopeSchemas: deepScopeSchemas
       },
       nodes: [
-        { id: 'source', tag: 'input', moduleId: 'InterleavedDeep.gss', path: ['input'], expected: {} },
+        {
+          id: 'source',
+          tag: 'input',
+          moduleId: 'InterleavedDeep.gss',
+          path: ['input'],
+          expected: {}
+        },
         { id: 'label', moduleId: 'InterleavedDeep.gss', path: ['input', 'label'], expected: {} },
-        { id: 'icon', parent: 'label', moduleId: 'InterleavedDeep.gss', path: ['input', 'label', 'icon'], expected: {} },
-        { id: 'badge', parent: 'icon', moduleId: 'InterleavedDeep.gss', path: ['input', 'label', 'icon', 'badge'], expected: {
-          color: 'rgb(255, 0, 0)', 'background-color': 'rgb(0, 0, 255)'
-        } }
+        {
+          id: 'icon',
+          parent: 'label',
+          moduleId: 'InterleavedDeep.gss',
+          path: ['input', 'label', 'icon'],
+          expected: {}
+        },
+        {
+          id: 'badge',
+          parent: 'icon',
+          moduleId: 'InterleavedDeep.gss',
+          path: ['input', 'label', 'icon', 'badge'],
+          expected: {
+            color: 'rgb(255, 0, 0)',
+            'background-color': 'rgb(0, 0, 255)'
+          }
+        }
       ]
     };
   }),
@@ -150,16 +251,38 @@ export const interleavedChainFixtures: readonly InterleavedFixture[] = [
       },
       nodes: [
         { id: 'root', moduleId: 'InterleavedPrefix.gss', path: ['root'], expected: {} },
-        { id: 'source', parent: 'root', tag: 'input', moduleId: 'InterleavedPrefix.gss', path: ['root', 'input'], expected: {} },
-        { id: 'label', parent: 'root', moduleId: 'InterleavedPrefix.gss', path: ['root', 'input', 'label'], expected: {} },
-        { id: 'icon', parent: 'label', moduleId: 'InterleavedPrefix.gss', path: ['root', 'input', 'label', 'icon'], expected: {
-          color: 'rgb(255, 0, 0)', 'background-color': 'rgb(0, 0, 255)'
-        } }
+        {
+          id: 'source',
+          parent: 'root',
+          tag: 'input',
+          moduleId: 'InterleavedPrefix.gss',
+          path: ['root', 'input'],
+          expected: {}
+        },
+        {
+          id: 'label',
+          parent: 'root',
+          moduleId: 'InterleavedPrefix.gss',
+          path: ['root', 'input', 'label'],
+          expected: {}
+        },
+        {
+          id: 'icon',
+          parent: 'label',
+          moduleId: 'InterleavedPrefix.gss',
+          path: ['root', 'input', 'label', 'icon'],
+          expected: {
+            color: 'rgb(255, 0, 0)',
+            'background-color': 'rgb(0, 0, 255)'
+          }
+        }
       ]
     };
   }),
   ...[false, true].map((reverse): InterleavedFixture => {
-    const sourceRules = reverse ? [...generalRootDeclarations].reverse() : [...generalRootDeclarations];
+    const sourceRules = reverse
+      ? [...generalRootDeclarations].reverse()
+      : [...generalRootDeclarations];
     return {
       name: `interleaved-owned-descendant-general-root-${reverse ? 'reversed' : 'forward'}`,
       modules: [{ id: 'InterleavedGeneralRoot.gss', source: sourceRules.join('\n') }],
@@ -169,16 +292,36 @@ export const interleavedChainFixtures: readonly InterleavedFixture[] = [
         scopeSchemas: generalRootScopeSchemas
       },
       nodes: [
-        { id: 'source', tag: 'input', moduleId: 'InterleavedGeneralRoot.gss', path: ['input'], expected: {} },
-        { id: 'label', moduleId: 'InterleavedGeneralRoot.gss', path: ['input', 'label'], expected: {} },
-        { id: 'icon', parent: 'label', moduleId: 'InterleavedGeneralRoot.gss', path: ['input', 'label', 'icon'], expected: {
-          color: 'rgb(255, 0, 0)', 'background-color': 'rgb(0, 0, 255)'
-        } }
+        {
+          id: 'source',
+          tag: 'input',
+          moduleId: 'InterleavedGeneralRoot.gss',
+          path: ['input'],
+          expected: {}
+        },
+        {
+          id: 'label',
+          moduleId: 'InterleavedGeneralRoot.gss',
+          path: ['input', 'label'],
+          expected: {}
+        },
+        {
+          id: 'icon',
+          parent: 'label',
+          moduleId: 'InterleavedGeneralRoot.gss',
+          path: ['input', 'label', 'icon'],
+          expected: {
+            color: 'rgb(255, 0, 0)',
+            'background-color': 'rgb(0, 0, 255)'
+          }
+        }
       ]
     };
   }),
   ...[false, true].map((reverse): InterleavedFixture => {
-    const sourceRules = reverse ? [...generalPrefixDeclarations].reverse() : [...generalPrefixDeclarations];
+    const sourceRules = reverse
+      ? [...generalPrefixDeclarations].reverse()
+      : [...generalPrefixDeclarations];
     return {
       name: `interleaved-owned-descendant-general-prefix-${reverse ? 'reversed' : 'forward'}`,
       modules: [{ id: 'InterleavedGeneralPrefix.gss', source: sourceRules.join('\n') }],
@@ -189,11 +332,31 @@ export const interleavedChainFixtures: readonly InterleavedFixture[] = [
       },
       nodes: [
         { id: 'root', moduleId: 'InterleavedGeneralPrefix.gss', path: ['root'], expected: {} },
-        { id: 'source', parent: 'root', tag: 'input', moduleId: 'InterleavedGeneralPrefix.gss', path: ['root', 'input'], expected: {} },
-        { id: 'label', parent: 'root', moduleId: 'InterleavedGeneralPrefix.gss', path: ['root', 'input', 'label'], expected: {} },
-        { id: 'icon', parent: 'label', moduleId: 'InterleavedGeneralPrefix.gss', path: ['root', 'input', 'label', 'icon'], expected: {
-          color: 'rgb(255, 0, 0)', 'background-color': 'rgb(0, 0, 255)'
-        } }
+        {
+          id: 'source',
+          parent: 'root',
+          tag: 'input',
+          moduleId: 'InterleavedGeneralPrefix.gss',
+          path: ['root', 'input'],
+          expected: {}
+        },
+        {
+          id: 'label',
+          parent: 'root',
+          moduleId: 'InterleavedGeneralPrefix.gss',
+          path: ['root', 'input', 'label'],
+          expected: {}
+        },
+        {
+          id: 'icon',
+          parent: 'label',
+          moduleId: 'InterleavedGeneralPrefix.gss',
+          path: ['root', 'input', 'label', 'icon'],
+          expected: {
+            color: 'rgb(255, 0, 0)',
+            'background-color': 'rgb(0, 0, 255)'
+          }
+        }
       ]
     };
   }),
@@ -208,16 +371,37 @@ export const interleavedChainFixtures: readonly InterleavedFixture[] = [
         scopeSchemas: childRootScopeSchemas
       },
       nodes: [
-        { id: 'source', tag: 'div', moduleId: 'InterleavedChildRoot.gss', path: ['input'], expected: {} },
-        { id: 'label', parent: 'source', moduleId: 'InterleavedChildRoot.gss', path: ['input', 'label'], expected: {} },
-        { id: 'icon', parent: 'label', moduleId: 'InterleavedChildRoot.gss', path: ['input', 'label', 'icon'], expected: {
-          color: 'rgb(255, 0, 0)', 'background-color': 'rgb(0, 0, 255)'
-        } }
+        {
+          id: 'source',
+          tag: 'div',
+          moduleId: 'InterleavedChildRoot.gss',
+          path: ['input'],
+          expected: {}
+        },
+        {
+          id: 'label',
+          parent: 'source',
+          moduleId: 'InterleavedChildRoot.gss',
+          path: ['input', 'label'],
+          expected: {}
+        },
+        {
+          id: 'icon',
+          parent: 'label',
+          moduleId: 'InterleavedChildRoot.gss',
+          path: ['input', 'label', 'icon'],
+          expected: {
+            color: 'rgb(255, 0, 0)',
+            'background-color': 'rgb(0, 0, 255)'
+          }
+        }
       ]
     };
   }),
   ...[false, true].map((reverse): InterleavedFixture => {
-    const sourceRules = reverse ? [...childPrefixDeclarations].reverse() : [...childPrefixDeclarations];
+    const sourceRules = reverse
+      ? [...childPrefixDeclarations].reverse()
+      : [...childPrefixDeclarations];
     return {
       name: `interleaved-owned-descendant-child-prefix-${reverse ? 'reversed' : 'forward'}`,
       modules: [{ id: 'InterleavedChildPrefix.gss', source: sourceRules.join('\n') }],
@@ -228,11 +412,30 @@ export const interleavedChainFixtures: readonly InterleavedFixture[] = [
       },
       nodes: [
         { id: 'root', moduleId: 'InterleavedChildPrefix.gss', path: ['root'], expected: {} },
-        { id: 'source', parent: 'root', moduleId: 'InterleavedChildPrefix.gss', path: ['root', 'input'], expected: {} },
-        { id: 'label', parent: 'source', moduleId: 'InterleavedChildPrefix.gss', path: ['root', 'input', 'label'], expected: {} },
-        { id: 'icon', parent: 'label', moduleId: 'InterleavedChildPrefix.gss', path: ['root', 'input', 'label', 'icon'], expected: {
-          color: 'rgb(255, 0, 0)', 'background-color': 'rgb(0, 0, 255)'
-        } }
+        {
+          id: 'source',
+          parent: 'root',
+          moduleId: 'InterleavedChildPrefix.gss',
+          path: ['root', 'input'],
+          expected: {}
+        },
+        {
+          id: 'label',
+          parent: 'source',
+          moduleId: 'InterleavedChildPrefix.gss',
+          path: ['root', 'input', 'label'],
+          expected: {}
+        },
+        {
+          id: 'icon',
+          parent: 'label',
+          moduleId: 'InterleavedChildPrefix.gss',
+          path: ['root', 'input', 'label', 'icon'],
+          expected: {
+            color: 'rgb(255, 0, 0)',
+            'background-color': 'rgb(0, 0, 255)'
+          }
+        }
       ]
     };
   })

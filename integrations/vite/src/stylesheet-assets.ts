@@ -15,7 +15,11 @@ export type StylesheetAsset = {
 };
 
 export async function readStylesheetAssets(
-  id: string, source: string, projectRoot: string, publicDir: string, watch: (path: string) => void,
+  id: string,
+  source: string,
+  projectRoot: string,
+  publicDir: string,
+  watch: (path: string) => void,
   authorize?: (path: string) => void
 ): Promise<StylesheetAsset[]> {
   const discovery = discoverStylesheetAssets({ id, source });
@@ -27,13 +31,21 @@ export async function readStylesheetAssets(
     const split = url.search(/[?#]/);
     const pathname = split < 0 ? url : url.slice(0, split);
     const suffix = split < 0 ? '' : url.slice(split);
-    const publicPath = pathname.startsWith('/') ? posix.normalize(decodeURIComponent(pathname)) : null;
-    if (publicPath !== null && !publicDir) throw new Error(`Cannot read GSS asset ${url}: publicDir is disabled.`);
-    const requested = normalizePath(publicPath === null
-      ? resolve(dirname(id), decodeURIComponent(pathname))
-      : resolve(publicDir, `.${publicPath}`));
+    const publicPath = pathname.startsWith('/')
+      ? posix.normalize(decodeURIComponent(pathname))
+      : null;
+    if (publicPath !== null && !publicDir)
+      throw new Error(`Cannot read GSS asset ${url}: publicDir is disabled.`);
+    const requested = normalizePath(
+      publicPath === null
+        ? resolve(dirname(id), decodeURIComponent(pathname))
+        : resolve(publicDir, `.${publicPath}`)
+    );
     const publicRelative = normalizePath(relative(publicDir, requested));
-    if (publicPath !== null && (publicRelative === '..' || publicRelative.startsWith('../') || isAbsolute(publicRelative))) {
+    if (
+      publicPath !== null &&
+      (publicRelative === '..' || publicRelative.startsWith('../') || isAbsolute(publicRelative))
+    ) {
       throw new Error(`GSS public asset escapes publicDir: ${url}.`);
     }
     authorize?.(requested);
@@ -43,11 +55,19 @@ export async function readStylesheetAssets(
       authorize?.(path);
       watch(path);
       const logicalPath = normalizePath(relative(projectRoot, path));
-      if (publicPath === null && isAbsolute(logicalPath)) throw new Error('Cannot derive a project-relative Asset identity.');
-      const identity = publicPath === null
-        ? ['file', logicalPath, suffix] : ['public', publicPath, suffix];
-      assets.push({ url, identity: JSON.stringify(identity), publicPath,
-        path, name: basename(path), suffix, contents: (await readFile(path)).toString('base64') });
+      if (publicPath === null && isAbsolute(logicalPath))
+        throw new Error('Cannot derive a project-relative Asset identity.');
+      const identity =
+        publicPath === null ? ['file', logicalPath, suffix] : ['public', publicPath, suffix];
+      assets.push({
+        url,
+        identity: JSON.stringify(identity),
+        publicPath,
+        path,
+        name: basename(path),
+        suffix,
+        contents: (await readFile(path)).toString('base64')
+      });
     } catch (cause) {
       throw new Error(`Cannot read GSS asset ${url} from ${id}.`, { cause });
     }

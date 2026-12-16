@@ -7,7 +7,9 @@ export function writesForAtomization(property: string): readonly string[] {
 
 // The spec lists a blend-mode reset, but engines also ship without it.
 // Keep the possible conflict for ordering and only prune definite writes.
-const backgroundWrites = writesForAtomization('background').filter(key => key !== 'background-blend-mode');
+const backgroundWrites = writesForAtomization('background').filter(
+  (key) => key !== 'background-blend-mode'
+);
 
 export function localEffectKeys(property: string): readonly string[] {
   return property === 'background' ? backgroundWrites : writesForAtomization(property);

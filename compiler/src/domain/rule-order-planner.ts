@@ -56,9 +56,10 @@ export function compareRuleOrder(
 // positions, with unregistered siblings sharing the trailing media position.
 export function fixedConditions(chain: readonly OrderableCondition[], config: RuleOrderConfig) {
   const registered = config.conditions?.media;
-  if (!registered?.length) return chain.filter(c => c.kind !== 'media');
-  return chain.map(c => c.kind === 'media' && !registered.includes(c.query)
-    ? { ...c, query: '' } : c);
+  if (!registered?.length) return chain.filter((c) => c.kind !== 'media');
+  return chain.map((c) =>
+    c.kind === 'media' && !registered.includes(c.query) ? { ...c, query: '' } : c
+  );
 }
 
 export function compareConditionBands(
@@ -110,23 +111,28 @@ export function compareConditions(
  * - Mobile-first `min-width` / `min-inline-size` sorts ascending by pixel equivalent (e.g. 640px < 768px < 1024px)
  * - Desktop-first `max-width` / `max-inline-size` sorts descending by pixel equivalent (e.g. 1024px < 768px < 640px)
  */
-function parseResponsiveBreakpoint(query: string): { kind: 'min' | 'max'; px: number; absoluteWidth: boolean } | undefined {
-  const match = /^\s*\(\s*(min|max)-(width|inline-size)\s*:\s*([0-9]+(?:\.[0-9]+)?)\s*(px|em|rem)\s*\)\s*$/i.exec(
-    query
-  );
+function parseResponsiveBreakpoint(
+  query: string
+): { kind: 'min' | 'max'; px: number; absoluteWidth: boolean } | undefined {
+  const match =
+    /^\s*\(\s*(min|max)-(width|inline-size)\s*:\s*([0-9]+(?:\.[0-9]+)?)\s*(px|em|rem)\s*\)\s*$/i.exec(
+      query
+    );
   if (!match) return undefined;
   const kind = match[1]!.toLowerCase() as 'min' | 'max';
   const raw = Number(match[3]);
   const unit = match[4]!.toLowerCase();
   const px = unit === 'px' ? raw : raw * 16;
-  const absoluteWidth = unit === 'px' && match[2]!.toLowerCase() === 'width' && Number.isSafeInteger(px);
+  const absoluteWidth =
+    unit === 'px' && match[2]!.toLowerCase() === 'width' && Number.isSafeInteger(px);
   return { kind, px, absoluteWidth };
 }
 
 // A layout estimate (e.g. 1em = 16px) must never be used to prove exclusion.
 // Recognize only a strict gap between inclusive integer viewport bounds.
 export function mediaDisjoint(a: readonly OrderableCondition[], b: readonly OrderableCondition[]) {
-  let min = -Infinity, max = Infinity;
+  let min = -Infinity,
+    max = Infinity;
   for (const { kind, query } of [...a, ...b]) {
     if (kind !== 'media') continue;
     const bound = parseResponsiveBreakpoint(query);

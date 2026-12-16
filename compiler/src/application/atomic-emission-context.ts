@@ -10,7 +10,9 @@ import type { PlannedDeclaration } from './planned-declaration.js';
 export type AtomicEmissionContext = {
   rules: PlannedDeclaration[];
   moduleId: string;
-  declarationFor(declaration: ParsedDeclaration): ReturnType<typeof identifyDeclaration> | undefined;
+  declarationFor(
+    declaration: ParsedDeclaration
+  ): ReturnType<typeof identifyDeclaration> | undefined;
   nameAllocator: NameAllocatorPort;
   roots: Map<string, MutableScopeNode>;
   moduleOrder: ReturnType<typeof planFixedModuleOrder>;

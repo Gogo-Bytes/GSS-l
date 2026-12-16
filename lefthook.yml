@@ -1,0 +1,12 @@
+pre-commit:
+  commands:
+    lint-staged:
+      glob: '*.{js,mjs,ts,tsx}'
+      run: pnpm exec eslint --max-warnings=0 --fix {staged_files} && pnpm exec prettier --write {staged_files}
+      stage_fixed: true
+    format-json:
+      glob: '*.json'
+      run: pnpm exec prettier --write {staged_files}
+      stage_fixed: true
+    typecheck:
+      run: pnpm typecheck

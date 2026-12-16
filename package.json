@@ -9,10 +9,13 @@
   },
   "scripts": {
     "build": "pnpm -r --sort --if-present run build",
-    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint . --max-warnings=0",
+    "prepare": "lefthook install",
     "test": "pnpm -r --sort --if-present run test",
     "typecheck": "pnpm -r --sort --if-present run typecheck",
-    "verify": "pnpm lint && pnpm build && pnpm test && pnpm typecheck",
+    "verify": "pnpm lint && pnpm format:check && pnpm build && pnpm test && pnpm typecheck",
     "framework-ssr:check": "pnpm build && pnpm --filter @gss-l/testing framework-ssr:check",
     "vite-template:check": "pnpm build && pnpm --filter @gss-l/testing vite-template:check",
     "playground": "pnpm build && pnpm --filter @gss-l/playground dev",
@@ -29,6 +32,10 @@
   "devDependencies": {
     "@eslint/js": "^9.17.0",
     "eslint": "^9.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "lefthook": "^2.3.3",
+    "prettier": "^3.10.3",
+    "publint": "^0.3.25",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.18.1",
     "vitest": "^2.1.8"

@@ -24,18 +24,17 @@ export function groupAdjacentDeclarations(
         previous?.property === declaration.property &&
         previous.important === declaration.important
       ) {
-        const group =
-          groups.get(declaration) ?? {
-            ...declaration,
-            fallbacks: [
-              ...(previous.fallbacks ?? []),
-              {
-                property: propertySpelling(previous),
-                value: previous.value,
-                source: previous.source
-              }
-            ]
-          };
+        const group = groups.get(declaration) ?? {
+          ...declaration,
+          fallbacks: [
+            ...(previous.fallbacks ?? []),
+            {
+              property: propertySpelling(previous),
+              value: previous.value,
+              source: previous.source
+            }
+          ]
+        };
         groups.set(declaration, group);
         declarations[declarations.length - 1] = group;
       } else {
@@ -126,7 +125,9 @@ export function planDeclarationSequences(rules: readonly ParsedStyleRule[]) {
     }
     if (component.length === 1 && !hasNonAdjacentOverlap.has(first)) {
       const hasSelfOverlap = first.declarations.some((a, i) =>
-        first.declarations.slice(i + 1).some((b) => admittedPropertiesMayOverlap(a.property, b.property))
+        first.declarations
+          .slice(i + 1)
+          .some((b) => admittedPropertiesMayOverlap(a.property, b.property))
       );
       if (!hasSelfOverlap) continue;
     }

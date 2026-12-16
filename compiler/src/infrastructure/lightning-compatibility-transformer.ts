@@ -1,7 +1,10 @@
 import { parseCss } from './parse-css.js';
 import { transform, type Targets } from 'lightningcss';
 import { readDeclaration } from './postcss-declaration.js';
-import type { CompatibilityTransformer, PhysicalDeclaration } from '../application/compatibility-transformer.js';
+import type {
+  CompatibilityTransformer,
+  PhysicalDeclaration
+} from '../application/compatibility-transformer.js';
 
 const supportedBrowsers = new Set(['chrome', 'edge', 'firefox', 'safari', 'ios_saf']);
 
@@ -12,15 +15,22 @@ export function createCompatibilityTransformer(
   if (!Array.isArray(stages) || stages.length === 0) return undefined;
   const targetStages: Targets[] = [];
   for (const versions of stages) {
-    if (!versions || typeof versions !== 'object' || Array.isArray(versions) ||
-      Object.keys(versions).length === 0 || Object.keys(versions).some((name) => !supportedBrowsers.has(name))) return undefined;
+    if (
+      !versions ||
+      typeof versions !== 'object' ||
+      Array.isArray(versions) ||
+      Object.keys(versions).length === 0 ||
+      Object.keys(versions).some((name) => !supportedBrowsers.has(name))
+    )
+      return undefined;
     const targets: Targets = {};
     for (const [name, version] of Object.entries(versions)) {
-      if (typeof version !== 'string' || !/^\d{1,3}(?:\.\d{1,3}){0,2}$/.test(version)) return undefined;
+      if (typeof version !== 'string' || !/^\d{1,3}(?:\.\d{1,3}){0,2}$/.test(version))
+        return undefined;
       const components = version.split('.').map(Number);
       if (components.some((component) => component > 255)) return undefined;
-      (targets as Record<string, number>)[name] = ((components[0] ?? 0) << 16) |
-        ((components[1] ?? 0) << 8) | (components[2] ?? 0);
+      (targets as Record<string, number>)[name] =
+        ((components[0] ?? 0) << 16) | ((components[1] ?? 0) << 8) | (components[2] ?? 0);
     }
     targetStages.push(targets);
   }
@@ -33,20 +43,36 @@ export function createCompatibilityTransformer(
       try {
         const probe = '.gss-compat-probe';
         for (const targets of targetStages) {
-          const css = `${probe} { ${physical.map(({ property, value, important }) =>
-            `${property}: ${value}${important ? ' !important' : ''};`).join(' ')} }`;
-          const result = transform({ filename: 'declaration.css', code: new TextEncoder().encode(css),
-            targets, minify: false });
+          const css = `${probe} { ${physical
+            .map(
+              ({ property, value, important }) =>
+                `${property}: ${value}${important ? ' !important' : ''};`
+            )
+            .join(' ')} }`;
+          const result = transform({
+            filename: 'declaration.css',
+            code: new TextEncoder().encode(css),
+            targets,
+            minify: false
+          });
           const root = parseCss(result.code.toString());
           const rule = root.nodes[0];
-          if (result.warnings.length || root.nodes.length !== 1 || rule?.type !== 'rule' ||
-            rule.selector !== probe || rule.nodes.length === 0 || !rule.nodes.every((node) => node.type === 'decl')) {
+          if (
+            result.warnings.length ||
+            root.nodes.length !== 1 ||
+            rule?.type !== 'rule' ||
+            rule.selector !== probe ||
+            rule.nodes.length === 0 ||
+            !rule.nodes.every((node) => node.type === 'decl')
+          ) {
             physical = undefined;
             break;
           }
-          physical = rule.nodes.map(node => readDeclaration(node, 'physical'));
+          physical = rule.nodes.map((node) => readDeclaration(node, 'physical'));
         }
-      } catch { physical = undefined; /* Never silently emit untransformed CSS. */ }
+      } catch {
+        physical = undefined; /* Never silently emit untransformed CSS. */
+      }
       cache.set(key, physical);
       return physical;
     },
@@ -56,7 +82,10 @@ export function createCompatibilityTransformer(
         const wrappers: { name: string; params: string }[] = [];
         let current = root.nodes[0];
         if (root.nodes.length !== 1) return undefined;
-        while (current?.type === 'atrule' && ['layer', 'media', 'supports', 'container'].includes(current.name)) {
+        while (
+          current?.type === 'atrule' &&
+          ['layer', 'media', 'supports', 'container'].includes(current.name)
+        ) {
           if (current.nodes?.length !== 1) return undefined;
           wrappers.push({ name: current.name, params: current.params });
           current = current.nodes[0];
@@ -64,24 +93,45 @@ export function createCompatibilityTransformer(
         if (current?.type !== 'atrule' || current.name !== kind) return undefined;
         let transformed = current.toString();
         for (const targets of targetStages) {
-          const result = transform({ filename: 'resource.css', code: new TextEncoder().encode(transformed),
-            targets, minify: false });
+          const result = transform({
+            filename: 'resource.css',
+            code: new TextEncoder().encode(transformed),
+            targets,
+            minify: false
+          });
           if (result.warnings.length) return undefined;
           const output = parseCss(result.code.toString());
-          if (!output.nodes.length || !output.nodes.every((node) => node.type === 'atrule' &&
-            (node.name === kind || (kind === 'keyframes' && node.name === '-webkit-keyframes')) &&
-            node.params === current.params && node.nodes?.length &&
-            (kind === 'keyframes' ? node.nodes.every((frame) => frame.type === 'rule' &&
-              frame.nodes.every((decl) => decl.type === 'decl')) : node.nodes.every((decl) => decl.type === 'decl')))) {
+          if (
+            !output.nodes.length ||
+            !output.nodes.every(
+              (node) =>
+                node.type === 'atrule' &&
+                (node.name === kind ||
+                  (kind === 'keyframes' && node.name === '-webkit-keyframes')) &&
+                node.params === current.params &&
+                node.nodes?.length &&
+                (kind === 'keyframes'
+                  ? node.nodes.every(
+                      (frame) =>
+                        frame.type === 'rule' && frame.nodes.every((decl) => decl.type === 'decl')
+                    )
+                  : node.nodes.every((decl) => decl.type === 'decl'))
+            )
+          ) {
             return undefined;
           }
           transformed = output.toString();
         }
         for (const wrapper of wrappers.reverse()) {
-          transformed = `@${wrapper.name} ${wrapper.params} {\n${transformed.split('\n').map((line) => `  ${line}`).join('\n')}\n}`;
+          transformed = `@${wrapper.name} ${wrapper.params} {\n${transformed
+            .split('\n')
+            .map((line) => `  ${line}`)
+            .join('\n')}\n}`;
         }
         return transformed;
-      } catch { return undefined; }
+      } catch {
+        return undefined;
+      }
     }
   };
 }

@@ -7,11 +7,7 @@ import selectorParser, {
   type Node,
   type Pseudo
 } from 'postcss-selector-parser';
-import {
-  asciiLowercase,
-  serializeIdentifier,
-  trimCssWhitespace
-} from '../domain/css-syntax.js';
+import { asciiLowercase, serializeIdentifier, trimCssWhitespace } from '../domain/css-syntax.js';
 import type {
   ParsedAttributeCondition,
   ParsedHasCondition,
@@ -22,12 +18,7 @@ import type {
 } from '../domain/parsed-stylesheet.js';
 import { isPureOwnershipRule } from '../domain/rule-classification.js';
 
-const legacySingleColonPseudoElements = new Set([
-  'before',
-  'after',
-  'first-line',
-  'first-letter'
-]);
+const legacySingleColonPseudoElements = new Set(['before', 'after', 'first-line', 'first-letter']);
 
 const selectorListStates = new Set(['not', 'is', 'where']);
 

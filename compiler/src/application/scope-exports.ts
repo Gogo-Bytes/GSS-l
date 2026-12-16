@@ -39,18 +39,63 @@ export function toScopeSchema(
       })
       .join(' '),
     targets: Object.fromEntries(
-      [...scope.targets.entries()].map(([name, target]) => [name, toScopeSchema(target, identities)])
+      [...scope.targets.entries()].map(([name, target]) => [
+        name,
+        toScopeSchema(target, identities)
+      ])
     )
   };
 }
 
 const reservedBindings = new Set([
-  'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger',
-  'default', 'delete', 'do', 'else', 'enum', 'export', 'extends', 'false',
-  'finally', 'for', 'function', 'if', 'import', 'in', 'instanceof', 'new',
-  'null', 'return', 'super', 'switch', 'this', 'throw', 'true', 'try', 'typeof',
-  'var', 'void', 'while', 'with', 'yield', 'implements', 'interface', 'let',
-  'package', 'private', 'protected', 'public', 'static', 'arguments', 'eval'
+  'await',
+  'break',
+  'case',
+  'catch',
+  'class',
+  'const',
+  'continue',
+  'debugger',
+  'default',
+  'delete',
+  'do',
+  'else',
+  'enum',
+  'export',
+  'extends',
+  'false',
+  'finally',
+  'for',
+  'function',
+  'if',
+  'import',
+  'in',
+  'instanceof',
+  'new',
+  'null',
+  'return',
+  'super',
+  'switch',
+  'this',
+  'throw',
+  'true',
+  'try',
+  'typeof',
+  'var',
+  'void',
+  'while',
+  'with',
+  'yield',
+  'implements',
+  'interface',
+  'let',
+  'package',
+  'private',
+  'protected',
+  'public',
+  'static',
+  'arguments',
+  'eval'
 ]);
 
 export function renderModuleCode(exports: Readonly<Record<string, ScopeNodeSchema>>): string {

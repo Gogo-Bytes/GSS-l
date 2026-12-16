@@ -76,9 +76,7 @@ function definiteClassModules(
   }
   if (t.isTemplateLiteral(node)) {
     return new Set(
-      node.expressions.flatMap((e) => [
-        ...definiteClassModules(e, scope, provenance, constAliases)
-      ])
+      node.expressions.flatMap((e) => [...definiteClassModules(e, scope, provenance, constAliases)])
     );
   }
   if (
@@ -99,9 +97,7 @@ function definiteClassModules(
     );
     if (isDefinite) {
       return new Set(
-        elements.flatMap((e) => [
-          ...definiteClassModules(e!, scope, provenance, constAliases)
-        ])
+        elements.flatMap((e) => [...definiteClassModules(e!, scope, provenance, constAliases)])
       );
     }
   }

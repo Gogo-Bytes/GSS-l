@@ -91,7 +91,12 @@ const properties = [
   { property: 'ruby-position', first: 'over', second: 'under' },
   { property: 'ruby-align', first: 'space-around', second: 'center' }
 ] as const;
-const importancePairs = [[false, false], [false, true], [true, false], [true, true]] as const;
+const importancePairs = [
+  [false, false],
+  [false, true],
+  [true, false],
+  [true, true]
+] as const;
 const declaration = (property: string, value: string, important: boolean) =>
   `${property}: ${value}${important ? ' !important' : ''};`;
 
@@ -99,7 +104,9 @@ function compile(source: string) {
   const session = createGssCompilerSession({ projectRoot: '/project' });
   const result = session.replaceStylesheet({ id: '/project/effects.gss', source });
   expect(result).toMatchObject({
-    committed: true, diagnostics: [], module: { compilationMode: 'atomic', fallbackReasons: [] }
+    committed: true,
+    diagnostics: [],
+    module: { compilationMode: 'atomic', fallbackReasons: [] }
   });
   const snapshot = session.finalize();
   expect(snapshot.manifest.preservedRules).toEqual([]);
@@ -109,27 +116,38 @@ function compile(source: string) {
 
 describe('four independent property effects through the compiler session', () => {
   for (const { property, first, second } of properties) {
-    it.each(importancePairs)(`${property} resolves source order and importance (%s, %s)`, (firstImportant, secondImportant) => {
-      const winnerIsFirst = firstImportant && !secondImportant;
-      const { snapshot } = compile(
-        `.item { ${declaration(property, first, firstImportant)} } .item { ${declaration(property, second, secondImportant)} }`
-      );
-      expect(snapshot.manifest.rules).toHaveLength(1);
-      expect(snapshot.manifest.rules[0]).toMatchObject({
-        property, value: winnerIsFirst ? first : second,
-        important: winnerIsFirst ? firstImportant : secondImportant
-      });
-      expect(snapshot.css).toContain(declaration(property, winnerIsFirst ? first : second, firstImportant || secondImportant));
-    });
+    it.each(importancePairs)(
+      `${property} resolves source order and importance (%s, %s)`,
+      (firstImportant, secondImportant) => {
+        const winnerIsFirst = firstImportant && !secondImportant;
+        const { snapshot } = compile(
+          `.item { ${declaration(property, first, firstImportant)} } .item { ${declaration(property, second, secondImportant)} }`
+        );
+        expect(snapshot.manifest.rules).toHaveLength(1);
+        expect(snapshot.manifest.rules[0]).toMatchObject({
+          property,
+          value: winnerIsFirst ? first : second,
+          important: winnerIsFirst ? firstImportant : secondImportant
+        });
+        expect(snapshot.css).toContain(
+          declaration(property, winnerIsFirst ? first : second, firstImportant || secondImportant)
+        );
+      }
+    );
 
-    it.each([false, true])(`${property} resolves ownership specificity before later source order (important: %s)`, (important) => {
-      const { result, snapshot } = compile(
-        `.root .item { ${declaration(property, first, important)} } .item { ${declaration(property, second, important)} }`
-      );
-      const targetClasses = result.module!.scopeSchema.exports.root!.targets.item!.selfClassName.split(' ');
-      expect(snapshot.manifest.rules.filter((rule) => targetClasses.includes(rule.className)))
-        .toMatchObject([{ property, value: first, important }]);
-    });
+    it.each([false, true])(
+      `${property} resolves ownership specificity before later source order (important: %s)`,
+      (important) => {
+        const { result, snapshot } = compile(
+          `.root .item { ${declaration(property, first, important)} } .item { ${declaration(property, second, important)} }`
+        );
+        const targetClasses =
+          result.module!.scopeSchema.exports.root!.targets.item!.selfClassName.split(' ');
+        expect(
+          snapshot.manifest.rules.filter((rule) => targetClasses.includes(rule.className))
+        ).toMatchObject([{ property, value: first, important }]);
+      }
+    );
 
     it(`${property} atomizes cleanly alongside unknown future properties in V2`, () => {
       const source = `.item { ${property}: ${first}; future-property: 1; }`;
@@ -144,16 +162,30 @@ describe('four independent property effects through the compiler session', () =>
     });
   }
 
-  it.each([false, true])('mask resets mask-border effects unless they are important (%s)', (important) => {
-    const { snapshot } = compile(`.item { mask-border-source: url(mask.svg)${important ? ' !important' : ''}; } .item { mask: none; }`);
-    expect(snapshot.manifest.rules.some((rule) => rule.property === 'mask-border-source')).toBe(important);
-    expect(snapshot.manifest.rules.some((rule) => rule.property === 'mask')).toBe(true);
-  });
+  it.each([false, true])(
+    'mask resets mask-border effects unless they are important (%s)',
+    (important) => {
+      const { snapshot } = compile(
+        `.item { mask-border-source: url(mask.svg)${important ? ' !important' : ''}; } .item { mask: none; }`
+      );
+      expect(snapshot.manifest.rules.some((rule) => rule.property === 'mask-border-source')).toBe(
+        important
+      );
+      expect(snapshot.manifest.rules.some((rule) => rule.property === 'mask')).toBe(true);
+    }
+  );
 
   it('keeps a partially overridden corner-shape atomic without losing other corners', () => {
-    const { snapshot } = compile('.item { corner-shape: bevel; } .item { corner-top-left-shape: round; }');
-    expect(snapshot.manifest.rules.map(({ property }) => property)).toEqual(['corner-shape', 'corner-top-left-shape']);
-    expect(snapshot.css.indexOf('corner-shape: bevel;')).toBeLessThan(snapshot.css.indexOf('corner-top-left-shape: round;'));
+    const { snapshot } = compile(
+      '.item { corner-shape: bevel; } .item { corner-top-left-shape: round; }'
+    );
+    expect(snapshot.manifest.rules.map(({ property }) => property)).toEqual([
+      'corner-shape',
+      'corner-top-left-shape'
+    ]);
+    expect(snapshot.css.indexOf('corner-shape: bevel;')).toBeLessThan(
+      snapshot.css.indexOf('corner-top-left-shape: round;')
+    );
   });
 
   // CSS UI 3 §4.1/4.5, Fonts 3 §3.7, Backgrounds 3 §2.10/3.4/6.1:
@@ -165,19 +197,33 @@ describe('four independent property effects through the compiler session', () =>
     ['box-shadow', '0 1px 3px red', 'border', '1px solid blue', 'border-top-color', 'red'],
     ['box-shadow', '0 1px 3px red', 'background', 'blue', 'background-color', 'red']
   ] as const;
-  for (const [property, value, shorthand, shorthandValue, resetProperty, resetValue] of shorthandPairs) {
+  for (const [
+    property,
+    value,
+    shorthand,
+    shorthandValue,
+    resetProperty,
+    resetValue
+  ] of shorthandPairs) {
     for (const shorthandFirst of [false, true]) {
-      it.each(importancePairs)(`${shorthand} never resets ${property}, but resets ${resetProperty} (shorthand first: ${shorthandFirst}; importance: %s, %s)`, (important, shorthandImportant) => {
-        const independent = declaration(property, value, important);
-        const reset = declaration(resetProperty, resetValue, important);
-        const sh = declaration(shorthand, shorthandValue, shorthandImportant);
-        const { snapshot } = compile(`.item { ${shorthandFirst ? `${sh} ${independent} ${reset}` : `${independent} ${reset} ${sh}`} }`);
-        expect(snapshot.css).toContain(independent);
-        expect(snapshot.css).toContain(sh);
-        const resetSurvives = shorthandFirst ? important || !shorthandImportant : important && !shorthandImportant;
-        expect(snapshot.css.includes(`\n  ${reset}\n`)).toBe(resetSurvives);
-        expect(snapshot.manifest.rules).toHaveLength(resetSurvives ? 3 : 2);
-      });
+      it.each(importancePairs)(
+        `${shorthand} never resets ${property}, but resets ${resetProperty} (shorthand first: ${shorthandFirst}; importance: %s, %s)`,
+        (important, shorthandImportant) => {
+          const independent = declaration(property, value, important);
+          const reset = declaration(resetProperty, resetValue, important);
+          const sh = declaration(shorthand, shorthandValue, shorthandImportant);
+          const { snapshot } = compile(
+            `.item { ${shorthandFirst ? `${sh} ${independent} ${reset}` : `${independent} ${reset} ${sh}`} }`
+          );
+          expect(snapshot.css).toContain(independent);
+          expect(snapshot.css).toContain(sh);
+          const resetSurvives = shorthandFirst
+            ? important || !shorthandImportant
+            : important && !shorthandImportant;
+          expect(snapshot.css.includes(`\n  ${reset}\n`)).toBe(resetSurvives);
+          expect(snapshot.manifest.rules).toHaveLength(resetSurvives ? 3 : 2);
+        }
+      );
     }
   }
 });

@@ -108,7 +108,7 @@ function isTrivia(token: CssToken): boolean {
 
 function decodeCssEscapes(raw: string, isString = false): string {
   let out = '';
-  for (let i = 0; i < raw.length; ) {
+  for (let i = 0; i < raw.length;) {
     const ch = raw[i]!;
     if (ch !== '\\') {
       out += ch;
@@ -183,7 +183,10 @@ export function cssTokens(text: string): CssToken[] {
   return result;
 }
 
-function decodeIdentToken(text: string, token: CssToken): {
+function decodeIdentToken(
+  text: string,
+  token: CssToken
+): {
   raw: string;
   value: string;
   start: number;
@@ -218,7 +221,8 @@ export function resourceIdentifier(text: string): string | undefined {
   if (tokens.length !== 1) return undefined;
   const token = tokens[0]!;
   if (token.type === TokenType.Ident) return decodeIdentToken(text, token).value;
-  if (token.type === TokenType.String) return decodeCssEscapes(normalizeScalars(text.slice(1, -1)), true);
+  if (token.type === TokenType.String)
+    return decodeCssEscapes(normalizeScalars(text.slice(1, -1)), true);
   return undefined;
 }
 
@@ -297,17 +301,21 @@ function pairComponentBlocks(text: string) {
 }
 
 /** Only the outer parenthesized lists in an @scope prelude are selectors. */
-export function mapScopeSelectors(query: string, render: (selector: string, isStart: boolean) => string): string {
+export function mapScopeSelectors(
+  query: string,
+  render: (selector: string, isStart: boolean) => string
+): string {
   const { tokens, after } = pairComponentBlocks(query);
-  const first = tokens.findIndex(token => !isTrivia(token));
+  const first = tokens.findIndex((token) => !isTrivia(token));
   let result = '';
   let offset = 0;
-  for (let i = 0; i < tokens.length; ) {
+  for (let i = 0; i < tokens.length;) {
     const open = tokens[i]!;
     const next = after.get(i) ?? i + 1;
     const close = tokens[next - 1]!;
     if (open.type === TokenType.OpenParen && close.type === TokenType.CloseParen) {
-      result += query.slice(offset, open.end) + render(query.slice(open.end, close.start), i === first);
+      result +=
+        query.slice(offset, open.end) + render(query.slice(open.end, close.start), i === first);
       offset = close.start;
     }
     i = next;
@@ -325,7 +333,7 @@ function parseValuePriority(text: string, isCustomProperty: boolean) {
   let last: CssToken | undefined;
   let protectTrailingComment = false;
 
-  for (let index = 0; index < tokens.length; ) {
+  for (let index = 0; index < tokens.length;) {
     const token = tokens[index]!;
     index = after.get(index) ?? index + 1;
     if (token.type === TokenType.Whitespace) continue;
@@ -339,8 +347,7 @@ function parseValuePriority(text: string, isCustomProperty: boolean) {
       token.type === TokenType.Ident &&
       asciiLowercase(decodeIdentToken(text, token).value) === 'important';
     priorityStart = isImportant ? beforeBang : undefined;
-    beforeBang =
-      token.type === TokenType.Delim && text[token.start] === '!' ? end : undefined;
+    beforeBang = token.type === TokenType.Delim && text[token.start] === '!' ? end : undefined;
     last = tokens[index - 1]!;
     end = last.end;
     protectTrailingComment =
@@ -416,7 +423,10 @@ export function cssTokenBoundaries(text: string) {
   const urls = new Map<number, number>();
   const atKeywords = new Map<number, number>();
   for (const token of cssTokens(text)) {
-    if (token.type === TokenType.URL && parseStaticUrlSlice(text.slice(token.start, token.end)) !== undefined) {
+    if (
+      token.type === TokenType.URL &&
+      parseStaticUrlSlice(text.slice(token.start, token.end)) !== undefined
+    ) {
       urls.set(text.indexOf('(', token.start), token.end);
     }
     if (token.type === TokenType.AtKeyword && text.slice(token.start, token.end).includes('\\')) {
@@ -435,9 +445,10 @@ export function importReference(text: string) {
   const start = token.start;
   const end = tokens[(after.get(index) ?? index + 1) - 1]!.end;
   const value = text.slice(start, end);
-  const url = token.type === TokenType.String
-    ? decodeCssEscapes(normalizeScalars(value.slice(1, -1)), true)
-    : parseStaticUrlSlice(value);
+  const url =
+    token.type === TokenType.String
+      ? decodeCssEscapes(normalizeScalars(value.slice(1, -1)), true)
+      : parseStaticUrlSlice(value);
   return url ? { url, start, end } : undefined;
 }
 

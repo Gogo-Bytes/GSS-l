@@ -18,27 +18,37 @@ const borderImageLonghands = [
 ] as const;
 
 const maskBorderLonghands = [
-  'mask-border-source', 'mask-border-slice', 'mask-border-width',
-  'mask-border-outset', 'mask-border-repeat', 'mask-border-mode'
+  'mask-border-source',
+  'mask-border-slice',
+  'mask-border-width',
+  'mask-border-outset',
+  'mask-border-repeat',
+  'mask-border-mode'
 ] as const;
 
 const families: readonly PropertyFamily[] = [
   ...webrefFamilies,
   ['border', [...borderLonghands, ...borderImageLonghands]],
   ['mask-border', maskBorderLonghands],
-  ['background', [
-    'background-image',
-    'background-position-x',
-    'background-position-y',
-    'background-size',
-    'background-repeat',
-    'background-origin',
-    'background-clip',
-    'background-attachment',
-    'background-color',
-    'background-blend-mode'
-  ]],
-  ['offset', ['offset-position', 'offset-path', 'offset-distance', 'offset-rotate', 'offset-anchor']],
+  [
+    'background',
+    [
+      'background-image',
+      'background-position-x',
+      'background-position-y',
+      'background-size',
+      'background-repeat',
+      'background-origin',
+      'background-clip',
+      'background-attachment',
+      'background-color',
+      'background-blend-mode'
+    ]
+  ],
+  [
+    'offset',
+    ['offset-position', 'offset-path', 'offset-distance', 'offset-rotate', 'offset-anchor']
+  ],
   ['grid-gap', ['row-gap', 'column-gap']],
   ['grid-row-gap', ['row-gap']],
   ['grid-column-gap', ['column-gap']],
@@ -53,82 +63,101 @@ const families: readonly PropertyFamily[] = [
   ['corner-inline-start-shape', ['corner-start-start-shape', 'corner-end-start-shape']],
   ['corner-inline-end-shape', ['corner-start-end-shape', 'corner-end-end-shape']],
   ['list-style', ['list-style-position', 'list-style-image', 'list-style-type']],
-  ['text-decoration', [
-    'text-decoration-line',
-    'text-decoration-style',
-    'text-decoration-color',
-    'text-decoration-thickness'
-  ]],
-  ['font', [
-    'font-style',
-    'font-variant-caps',
-    'font-variant-ligatures',
-    'font-variant-numeric',
-    'font-variant-east-asian',
-    'font-variant-alternates',
-    'font-variant-position',
-    'font-variant-emoji',
-    'font-weight',
-    'font-stretch',
-    'font-size',
-    'line-height',
-    'font-family',
-    'font-size-adjust',
-    'font-language-override',
-    'font-optical-sizing',
-    'font-kerning',
-    'font-feature-settings',
-    'font-variation-settings'
-  ]],
-  ['font-synthesis', [
-    'font-synthesis-weight',
-    'font-synthesis-style',
-    'font-synthesis-small-caps',
-    'font-synthesis-position'
-  ]],
-  ['font-variant', [
-    'font-variant-ligatures',
-    'font-variant-caps',
-    'font-variant-numeric',
-    'font-variant-east-asian',
-    'font-variant-alternates',
-    'font-variant-position',
-    'font-variant-emoji'
-  ]],
+  [
+    'text-decoration',
+    [
+      'text-decoration-line',
+      'text-decoration-style',
+      'text-decoration-color',
+      'text-decoration-thickness'
+    ]
+  ],
+  [
+    'font',
+    [
+      'font-style',
+      'font-variant-caps',
+      'font-variant-ligatures',
+      'font-variant-numeric',
+      'font-variant-east-asian',
+      'font-variant-alternates',
+      'font-variant-position',
+      'font-variant-emoji',
+      'font-weight',
+      'font-stretch',
+      'font-size',
+      'line-height',
+      'font-family',
+      'font-size-adjust',
+      'font-language-override',
+      'font-optical-sizing',
+      'font-kerning',
+      'font-feature-settings',
+      'font-variation-settings'
+    ]
+  ],
+  [
+    'font-synthesis',
+    [
+      'font-synthesis-weight',
+      'font-synthesis-style',
+      'font-synthesis-small-caps',
+      'font-synthesis-position'
+    ]
+  ],
+  [
+    'font-variant',
+    [
+      'font-variant-ligatures',
+      'font-variant-caps',
+      'font-variant-numeric',
+      'font-variant-east-asian',
+      'font-variant-alternates',
+      'font-variant-position',
+      'font-variant-emoji'
+    ]
+  ],
   ['scroll-timeline', ['scroll-timeline-name', 'scroll-timeline-axis']],
   ['view-timeline', ['view-timeline-name', 'view-timeline-axis', 'view-timeline-inset']],
   ['position-try', ['position-try-order', 'position-try-fallbacks']],
   ['text-box', ['text-box-trim', 'text-box-edge']],
   ['white-space', ['white-space-collapse', 'text-wrap-mode', 'white-space-trim']],
-  ['animation', [
-    'animation-name',
-    'animation-duration',
-    'animation-timing-function',
-    'animation-delay',
-    'animation-iteration-count',
-    'animation-direction',
-    'animation-fill-mode',
-    'animation-play-state',
-    'animation-timeline',
-    'animation-range-start',
-    'animation-range-end'
-  ]],
-  ['mask', [
-    'mask-image',
-    'mask-mode',
-    'mask-position',
-    'mask-size',
-    'mask-repeat',
-    'mask-origin',
-    'mask-clip',
-    'mask-composite',
-    // mask resets the separate mask-border family even though it cannot set those values.
-    ...maskBorderLonghands
-  ]]
+  [
+    'animation',
+    [
+      'animation-name',
+      'animation-duration',
+      'animation-timing-function',
+      'animation-delay',
+      'animation-iteration-count',
+      'animation-direction',
+      'animation-fill-mode',
+      'animation-play-state',
+      'animation-timeline',
+      'animation-range-start',
+      'animation-range-end'
+    ]
+  ],
+  [
+    'mask',
+    [
+      'mask-image',
+      'mask-mode',
+      'mask-position',
+      'mask-size',
+      'mask-repeat',
+      'mask-origin',
+      'mask-clip',
+      'mask-composite',
+      // mask resets the separate mask-border family even though it cannot set those values.
+      ...maskBorderLonghands
+    ]
+  ]
 ];
 
 export const PROPERTY_EFFECT_SHORTHANDS: readonly string[] = families
-  .filter(([, effects]) => effects.length > 1).map(([property]) => property);
+  .filter(([, effects]) => effects.length > 1)
+  .map(([property]) => property);
 
 function createPropertyEffects(): Readonly<Record<string, readonly string[]>> {
   // Authored CSS property names must never inherit entries from Object.prototype.
@@ -277,7 +306,9 @@ const independentProperties = new Set<string>(PROPERTY_EFFECT_INDEPENDENT_PROPER
 /** Ordered writes for a normalized declaration name, including resets. Unknown is not an empty or singleton write set. */
 export function knownPropertyWrites(property: string): readonly string[] | undefined {
   if (property.startsWith('--')) return [property];
-  return propertyEffects[property] ?? (independentProperties.has(property) ? [property] : undefined);
+  return (
+    propertyEffects[property] ?? (independentProperties.has(property) ? [property] : undefined)
+  );
 }
 
 export type PropertyEffectClassification =

@@ -4,13 +4,23 @@ import type { Rollup } from 'vite';
 type SourceSnapshot = { id: string; source: string };
 
 /** Native host locations are one-based lines and zero-based UTF-16 columns. */
-function location(diagnostic: SourceAdapterDiagnostic, snapshot: SourceSnapshot): Pick<Rollup.RollupLog, 'loc' | 'frame'> {
+function location(
+  diagnostic: SourceAdapterDiagnostic,
+  snapshot: SourceSnapshot
+): Pick<Rollup.RollupLog, 'loc' | 'frame'> {
   const range = diagnostic.range;
   if (diagnostic.id !== snapshot.id || !range) return {};
   const { source } = snapshot;
   const { start, end } = range;
-  const boundary = (offset: number) => Number.isInteger(offset) && offset >= 0 && offset <= source.length &&
-    !(offset > 0 && /[\uD800-\uDBFF]/.test(source[offset - 1]!) && /[\uDC00-\uDFFF]/.test(source[offset] ?? ''));
+  const boundary = (offset: number) =>
+    Number.isInteger(offset) &&
+    offset >= 0 &&
+    offset <= source.length &&
+    !(
+      offset > 0 &&
+      /[\uD800-\uDBFF]/.test(source[offset - 1]!) &&
+      /[\uDC00-\uDFFF]/.test(source[offset] ?? '')
+    );
   if (!boundary(start) || !boundary(end) || end < start) return {};
   const lines = source.split('\n');
   const starts: number[] = [];
@@ -25,7 +35,11 @@ function location(diagnostic: SourceAdapterDiagnostic, snapshot: SourceSnapshot)
   }
   const width = String(Math.min(lines.length, last + 3)).length;
   const frame: string[] = [];
-  for (let index = Math.max(0, first - 2); index <= Math.min(lines.length - 1, last + 2); index += 1) {
+  for (
+    let index = Math.max(0, first - 2);
+    index <= Math.min(lines.length - 1, last + 2);
+    index += 1
+  ) {
     // Bound even large enclosing-rule diagnostics; retain both ends of the selection.
     if (index > first + 3 && index < last - 2) {
       frame.push('…');
@@ -39,14 +53,21 @@ function location(diagnostic: SourceAdapterDiagnostic, snapshot: SourceSnapshot)
     const sliceStart = Math.max(0, Math.min(from, line.length) - 60);
     const prefix = sliceStart > 0 ? '…' : '';
     const display = line.slice(sliceStart, sliceStart + 160);
-    frame.push(`${String(index + 1).padStart(width)} | ${prefix}${display}${sliceStart + 160 < line.length ? '…' : ''}`);
+    frame.push(
+      `${String(index + 1).padStart(width)} | ${prefix}${display}${sliceStart + 160 < line.length ? '…' : ''}`
+    );
     if (index >= first && index <= last) {
       // One caret denotes an insertion point, including EOF; it does not widen range.
       const padding = rawLine.slice(sliceStart, from).replace(/[^\t]/g, ' ');
-      frame.push(`${' '.repeat(width)} | ${' '.repeat(prefix.length)}${padding}${'^'.repeat(Math.max(1, Math.min(to - from, 160 - padding.length)))}`);
+      frame.push(
+        `${' '.repeat(width)} | ${' '.repeat(prefix.length)}${padding}${'^'.repeat(Math.max(1, Math.min(to - from, 160 - padding.length)))}`
+      );
     }
   }
-  return { loc: { file: snapshot.id, line: first + 1, column: start - starts[first]! }, frame: frame.join('\n') };
+  return {
+    loc: { file: snapshot.id, line: first + 1, column: start - starts[first]! },
+    frame: frame.join('\n')
+  };
 }
 
 export function reportDiagnostics(
@@ -62,7 +83,8 @@ export function reportDiagnostics(
       // Presentation is best-effort; a formatter failure must not replace the diagnostic.
     }
     const log: Rollup.RollupLog = {
-      ...diagnostic, message: `[${diagnostic.code}] ${diagnostic.message}`,
+      ...diagnostic,
+      message: `[${diagnostic.code}] ${diagnostic.message}`,
       // Already formatted against its owning CSS, not the active importing JSX/map.
       ...(presentation.loc ? { plugin: 'gss-l', pluginCode: diagnostic.code, ...presentation } : {})
     };

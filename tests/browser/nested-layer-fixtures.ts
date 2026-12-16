@@ -48,21 +48,27 @@ function fixture(reverseSource: boolean, reverseConfig: boolean): NestedLayerFix
     ? ['framework.utilities', 'framework.base']
     : ['framework.base', 'framework.utilities'];
   const source = (reverseSource ? [...sourceGroups].reverse() : sourceGroups).join('\n');
-  const expected = reverseConfig ? {
-    color: 'rgb(255, 0, 0)',
-    'background-color': 'rgb(0, 0, 255)',
-    'border-top-color': 'rgb(0, 128, 0)',
-    'outline-color': 'rgb(0, 0, 255)'
-  } : {
-    color: 'rgb(0, 0, 255)',
-    'background-color': 'rgb(255, 0, 0)',
-    'border-top-color': 'rgb(0, 128, 0)',
-    'outline-color': 'rgb(255, 0, 0)'
-  };
-  const referenceSource = (reverseSource ? [...referenceGroups].reverse() : referenceGroups).join('\n');
-  const referenceCss = `${reverseConfig
-    ? '@layer framework.utilities, framework.base;'
-    : '@layer framework.base, framework.utilities;'}\n\n${referenceSource}`;
+  const expected = reverseConfig
+    ? {
+        color: 'rgb(255, 0, 0)',
+        'background-color': 'rgb(0, 0, 255)',
+        'border-top-color': 'rgb(0, 128, 0)',
+        'outline-color': 'rgb(0, 0, 255)'
+      }
+    : {
+        color: 'rgb(0, 0, 255)',
+        'background-color': 'rgb(255, 0, 0)',
+        'border-top-color': 'rgb(0, 128, 0)',
+        'outline-color': 'rgb(255, 0, 0)'
+      };
+  const referenceSource = (reverseSource ? [...referenceGroups].reverse() : referenceGroups).join(
+    '\n'
+  );
+  const referenceCss = `${
+    reverseConfig
+      ? '@layer framework.utilities, framework.base;'
+      : '@layer framework.base, framework.utilities;'
+  }\n\n${referenceSource}`;
   return {
     name: `nested-layers-${reverseSource ? 'reverse' : 'forward'}-source-${reverseConfig ? 'reverse' : 'forward'}-config`,
     config: { layers },
@@ -73,6 +79,7 @@ function fixture(reverseSource: boolean, reverseConfig: boolean): NestedLayerFix
 }
 
 export const nestedLayerFixtures: readonly NestedLayerFixture[] = [
-  ...[false, true].flatMap((reverseSource) => [false, true].map((reverseConfig) =>
-    fixture(reverseSource, reverseConfig)))
+  ...[false, true].flatMap((reverseSource) =>
+    [false, true].map((reverseConfig) => fixture(reverseSource, reverseConfig))
+  )
 ];

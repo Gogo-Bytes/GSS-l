@@ -139,6 +139,4 @@ export type ParsedFontFaceResource = {
 };
 
 export type ParsedGlobalResource =
-  | ParsedPropertyRegistration
-  | ParsedKeyframesRegistration
-  | ParsedFontFaceResource;
+  ParsedPropertyRegistration | ParsedKeyframesRegistration | ParsedFontFaceResource;

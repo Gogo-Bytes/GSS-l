@@ -59,9 +59,7 @@ export function react(): GssSourceAdapter {
       // O(1) lexical pre-filter avoids parsing ASTs for 90%+ of files without .gss references.
       if (!source.includes('.gss')) return [];
       const ast = parseReactSource(id, source);
-      return [
-        ...new Set(ast.program.body.filter(isRuntimeGssImport).map((n) => n.source.value))
-      ];
+      return [...new Set(ast.program.body.filter(isRuntimeGssImport).map((n) => n.source.value))];
     },
     transform: transformReactGssUsage
   };

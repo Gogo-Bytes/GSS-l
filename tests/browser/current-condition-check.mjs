@@ -40,24 +40,41 @@ export async function checkCurrentConditions(browser) {
   // A weaker predicate for only one competitor must not change the order of the tie.
   const weaker = '.a:focus {color:green}';
   for (const reverse of [false, true]) {
-    const source = base + weaker + (reverse ? on + focus : focus + on) + '.zone:hover .leaf {color:silver}';
+    const source =
+      base + weaker + (reverse ? on + focus : focus + on) + '.zone:hover .leaf {color:silver}';
     const session = createGssCompilerSession({ projectRoot: '/p' });
     const update = session.replaceStylesheet({ id: '/p/A.gss', source });
     assert.deepEqual(update.diagnostics, []);
     assert.equal(update.module.compilationMode, 'atomic');
     const { a, other } = session.getScopeSchema('/p/A.gss').exports;
-    assert.ok(a.selfClassName.split(' ').includes(other.selfClassName), 'The two subjects actually share the base atom');
-    for (const [css, active, inactive] of [[source, 'a', 'other'], [session.finalize().css, a.selfClassName, other.selfClassName]]) {
+    assert.ok(
+      a.selfClassName.split(' ').includes(other.selfClassName),
+      'The two subjects actually share the base atom'
+    );
+    for (const [css, active, inactive] of [
+      [source, 'a', 'other'],
+      [session.finalize().css, a.selfClassName, other.selfClassName]
+    ]) {
       const page = await browser.newPage();
       try {
-        await page.setContent(`<style>${css}</style><button data-on class="${active}">A</button><button data-on class="${inactive}">B</button>`);
+        await page.setContent(
+          `<style>${css}</style><button data-on class="${active}">A</button><button data-on class="${inactive}">B</button>`
+        );
         const [first, second] = await page.locator('button').all();
-        const color = el => el.evaluate(node => node.ownerDocument.defaultView.getComputedStyle(node).color);
-        await first.hover(); assert.equal(await color(first), 'rgb(255, 0, 0)');
-        await first.focus(); assert.equal(await color(first), reverse ? 'rgb(0, 0, 255)' : 'rgb(255, 0, 0)');
-        await first.evaluate(node => node.removeAttribute('data-on')); assert.equal(await color(first), 'rgb(0, 0, 255)');
-        await second.hover(); await second.focus(); assert.equal(await color(second), 'rgb(0, 0, 0)');
-      } finally { await page.close(); }
+        const color = (el) =>
+          el.evaluate((node) => node.ownerDocument.defaultView.getComputedStyle(node).color);
+        await first.hover();
+        assert.equal(await color(first), 'rgb(255, 0, 0)');
+        await first.focus();
+        assert.equal(await color(first), reverse ? 'rgb(0, 0, 255)' : 'rgb(255, 0, 0)');
+        await first.evaluate((node) => node.removeAttribute('data-on'));
+        assert.equal(await color(first), 'rgb(0, 0, 255)');
+        await second.hover();
+        await second.focus();
+        assert.equal(await color(second), 'rgb(0, 0, 0)');
+      } finally {
+        await page.close();
+      }
     }
   }
 }
@@ -65,7 +82,8 @@ export async function checkCurrentConditions(browser) {
 async function checkLocalClassWeight(browser) {
   const page = await browser.newPage();
   try {
-    const red = 'rgb(255, 0, 0)', blue = 'rgb(0, 0, 255)';
+    const red = 'rgb(255, 0, 0)',
+      blue = 'rgb(0, 0, 255)';
     const tests = [
       ['*.a{color:red}.a{color:blue}', blue],
       ['div.a{color:red}.a{color:blue}', red],
@@ -92,28 +110,43 @@ async function checkLocalClassWeight(browser) {
         const a = native ? 'a' : names.a.selfClassName;
         const leaf = kind === 'marker' ? names.d : names.a.targets.d;
         const d = native ? 'd other' : [leaf?.selfClassName, names.other?.selfClassName].join(' ');
-        const body = kind === 'marker' ? `<div><p id="target" class="${d}"></p></div>`
-          : kind ? `<p id="target" class="${d}"><span></span></p>` : '';
+        const body =
+          kind === 'marker'
+            ? `<div><p id="target" class="${d}"></p></div>`
+            : kind
+              ? `<p id="target" class="${d}"><span></span></p>`
+              : '';
         const css = native ? source : session.finalize().css;
         await page.setContent(`<style>${css}</style><div class="${a}">${body}</div>`);
-        const actual = await page.locator(kind ? '#target' : 'div').evaluate(
-          (node, pseudo) => node.ownerDocument.defaultView.getComputedStyle(node, pseudo).color,
-          source.includes('::before') ? '::before' : null
-        );
+        const actual = await page
+          .locator(kind ? '#target' : 'div')
+          .evaluate(
+            (node, pseudo) => node.ownerDocument.defaultView.getComputedStyle(node, pseudo).color,
+            source.includes('::before') ? '::before' : null
+          );
         assert.equal(actual, expected, `${source} → ${css}`);
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkImportsLayersAndScope(browser) {
   const page = await browser.newPage();
   try {
-    const red = 'rgb(255, 0, 0)', blue = 'rgb(0, 0, 255)', green = 'rgb(0, 128, 0)';
+    const red = 'rgb(255, 0, 0)',
+      blue = 'rgb(0, 0, 255)',
+      green = 'rgb(0, 128, 0)';
     const order = '@layer 基础, 主题;';
     const theme = '@import "data:text/css,%5Bdata-x%5D%7Bcolor%3Ared%7D" layer(主题);';
-    for (const [header, expected] of [[order + theme, red], [theme + order, blue]]) {
-      const source = header + `
+    for (const [header, expected] of [
+      [order + theme, red],
+      [theme + order, blue]
+    ]) {
+      const source =
+        header +
+        `
         @layer 基础 { .card { color: blue } }
         .panel { @scope (&) to (& .stop) {
           --tone: green;
@@ -127,18 +160,23 @@ async function checkImportsLayersAndScope(browser) {
       assert.deepEqual(update.diagnostics, []);
       const names = update.module.scopeSchema.exports;
       for (const native of [true, false]) {
-        const cls = key => native ? key : names[key].selfClassName;
+        const cls = (key) => (native ? key : names[key].selfClassName);
         await page.setContent(`<style>${native ? source : session.finalize().css}</style>
           <div class="${cls('card')}" data-x>import</div>
           <section class="${cls('panel')}"><span class="${cls('label')}">inside</span>
             <div class="${cls('stop')}"><span class="${cls('label')}">limited</span></div>
           </section>`);
-        const colors = await page.locator('[data-x], section, span').evaluateAll(nodes =>
-          nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
+        const colors = await page
+          .locator('[data-x], section, span')
+          .evaluateAll((nodes) =>
+            nodes.map((node) => node.ownerDocument.defaultView.getComputedStyle(node).color)
+          );
         assert.deepEqual(colors, [expected, blue, green, blue], `${header}, native=${native}`);
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkLocalClassPriority(browser) {
@@ -160,16 +198,25 @@ async function checkLocalClassPriority(browser) {
         <span class="${first}" data-x>A</span><span class="${last}" data-x>B</span>
         <span data-x>Global only</span><span class="${first}" data-x data-y>Stronger</span>
         <span class="${first}" data-x data-z>Important</span>`);
-      return page.locator('span').evaluateAll(nodes =>
-        nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
+      return page
+        .locator('span')
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.ownerDocument.defaultView.getComputedStyle(node).color)
+        );
     };
     // Only the first tie changes. A stronger selector and !important still win.
-    const red = 'rgb(255, 0, 0)', blue = 'rgb(0, 0, 255)';
+    const red = 'rgb(255, 0, 0)',
+      blue = 'rgb(0, 0, 255)';
     const controls = [blue, 'rgb(0, 128, 0)', 'rgb(128, 0, 128)'];
     assert.deepEqual(await colors(source, 'a', 'b'), [blue, red, ...controls]);
-    assert.deepEqual(await colors(session.finalize().css, a.selfClassName, b.selfClassName),
-      [red, red, ...controls]);
-  } finally { await page.close(); }
+    assert.deepEqual(await colors(session.finalize().css, a.selfClassName, b.selfClassName), [
+      red,
+      red,
+      ...controls
+    ]);
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkAnonymousLayers(browser) {
@@ -191,24 +238,40 @@ async function checkAnonymousLayers(browser) {
     assert.deepEqual(result.diagnostics, []);
     const { card, active } = result.module.scopeSchema.exports;
     const target = card.selfClassName + ' ' + active.selfClassName;
-    for (const [css, classes] of [[source, 'card active'], [session.finalize().css, target]]) {
+    for (const [css, classes] of [
+      [source, 'card active'],
+      [session.finalize().css, target]
+    ]) {
       await page.setContent(`<style>${css}</style>
         <span class="${classes}">middle</span><span class="${classes}" data-x>last</span>`);
-      const colors = await page.locator('span').evaluateAll(nodes => nodes.map(node => {
-        const style = node.ownerDocument.defaultView.getComputedStyle(node);
-        return [style.color, style.backgroundColor];
-      }));
-      assert.deepEqual(colors, [['rgb(0, 0, 255)', 'rgb(0, 0, 255)'], ['rgb(0, 128, 0)', 'rgb(0, 0, 255)']], css);
+      const colors = await page.locator('span').evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const style = node.ownerDocument.defaultView.getComputedStyle(node);
+          return [style.color, style.backgroundColor];
+        })
+      );
+      assert.deepEqual(
+        colors,
+        [
+          ['rgb(0, 0, 255)', 'rgb(0, 0, 255)'],
+          ['rgb(0, 128, 0)', 'rgb(0, 0, 255)']
+        ],
+        css
+      );
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkStaticLayerOrderAndResets(browser) {
   const page = await browser.newPage();
   try {
-    const red = 'rgb(255, 0, 0)', blue = 'rgb(0, 0, 255)';
+    const red = 'rgb(255, 0, 0)',
+      blue = 'rgb(0, 0, 255)';
     const render = async (source, config) => {
-      let css = source, classes = 'card';
+      let css = source,
+        classes = 'card';
       if (config) {
         const session = createGssCompilerSession({ projectRoot: '/p', ...config });
         const result = session.replaceStylesheet({ id: '/p/Layers.gss', source });
@@ -218,16 +281,21 @@ async function checkStaticLayerOrderAndResets(browser) {
       }
       await page.setContent(`<style>${css}</style><div class="${classes}"></div>`);
     };
-    const style = () => page.locator('div').evaluate(node => {
-      const s = node.ownerDocument.defaultView.getComputedStyle(node);
-      return [s.color, s.paddingTop];
-    });
+    const style = () =>
+      page.locator('div').evaluate((node) => {
+        const s = node.ownerDocument.defaultView.getComputedStyle(node);
+        return [s.color, s.paddingTop];
+      });
 
     // The media query gates padding. Only native CSS also changes the order of b and a.
     const layers = `@media (max-width: 600px) { @layer b { .card { padding: 2px } } }
       @layer a { .card { color: red } }
       @layer b { .card { color: blue } }`;
-    for (const [config, narrow, wide] of [[null, red, blue], [{}, red, red], [{ layers: ['a', 'b'] }, blue, blue]]) {
+    for (const [config, narrow, wide] of [
+      [null, red, blue],
+      [{}, red, red],
+      [{ layers: ['a', 'b'] }, blue, blue]
+    ]) {
       await render(layers, config);
       await page.setViewportSize({ width: 500, height: 480 });
       assert.deepEqual(await style(), [narrow, '2px']);
@@ -247,7 +315,9 @@ async function checkStaticLayerOrderAndResets(browser) {
       await render(source, {});
       assert.equal((await style())[0], expected, source);
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkScopeMarkers(browser) {
@@ -265,30 +335,48 @@ async function checkScopeMarkers(browser) {
     await page.setContent(`<style>body { color: black }${source}\n${session.finalize().css}</style>
       ${markup('panel', 'stop', 'card')}
       ${markup(panel.selfClassName, stop.selfClassName, card.selfClassName)}`);
-    const colors = await page.locator('span').evaluateAll(nodes =>
-      nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
+    const colors = await page
+      .locator('span')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.ownerDocument.defaultView.getComputedStyle(node).color)
+      );
     const expected = ['rgb(0, 0, 255)', 'rgb(0, 0, 0)', 'rgb(0, 0, 0)'];
     assert.deepEqual(colors, [...expected, ...expected]);
 
     // Chromium 145 drops bare declarations under a group inside @scope.
     // Compare against the explicit zero-specificity equivalent on both sides of the threshold.
-    const nested = declarations => `@scope (.panel) { @media all { @supports (display: grid) {
+    const nested = (declarations) => `@scope (.panel) { @media all { @supports (display: grid) {
       @container box (width > 200px) { :scope { color: blue } ${declarations} }
     } } }`;
-    const update = session.replaceStylesheet({ id: '/p/Scope.gss', source: nested('color: red; padding: 3px') });
+    const update = session.replaceStylesheet({
+      id: '/p/Scope.gss',
+      source: nested('color: red; padding: 3px')
+    });
     assert.deepEqual(update.diagnostics, []);
     const marker = update.module.scopeSchema.exports.panel.selfClassName;
     const reference = nested(':where(:scope) { color: red; padding: 3px }');
     await page.setContent(`<style>body { color: black }${reference}\n${session.finalize().css}</style>
       <main style="container:box / inline-size"><div class="panel"></div><div class="${marker}"></div></main>`);
-    for (const [width, value] of [[300, ['rgb(0, 0, 255)', '3px']], [180, ['rgb(0, 0, 0)', '0px']]]) {
-      await page.locator('main').evaluate((el, w) => { el.style.width = w + 'px'; }, width);
-      assert.deepEqual(await page.locator('div').evaluateAll(nodes => nodes.map(node => {
-        const style = node.ownerDocument.defaultView.getComputedStyle(node);
-        return [style.color, style.paddingTop];
-      })), [value, value]);
+    for (const [width, value] of [
+      [300, ['rgb(0, 0, 255)', '3px']],
+      [180, ['rgb(0, 0, 0)', '0px']]
+    ]) {
+      await page.locator('main').evaluate((el, w) => {
+        el.style.width = w + 'px';
+      }, width);
+      assert.deepEqual(
+        await page.locator('div').evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const style = node.ownerDocument.defaultView.getComputedStyle(node);
+            return [style.color, style.paddingTop];
+          })
+        ),
+        [value, value]
+      );
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkModuleOrderIndependence(browser) {
@@ -296,14 +384,18 @@ async function checkModuleOrderIndependence(browser) {
   try {
     const cases = [
       {
-        target: 'button', tag: 'button',
+        target: 'button',
+        tag: 'button',
         source: '.button { color: red } button.button { color: blue }',
         unrelated: '.card .title { color: red } .card .title:hover { color: orange }'
       },
       {
-        target: 'card', tag: 'div',
-        source: '.card { display: block } @media (min-width: 640px) { .card { color: red } } @media (min-width: 1024px) { .card { color: blue } }',
-        unrelated: '@media (min-width: 1200px) and (orientation: landscape) { .extra { opacity: .8 } }'
+        target: 'card',
+        tag: 'div',
+        source:
+          '.card { display: block } @media (min-width: 640px) { .card { color: red } } @media (min-width: 1024px) { .card { color: blue } }',
+        unrelated:
+          '@media (min-width: 1200px) and (orientation: landscape) { .extra { opacity: .8 } }'
       }
     ];
     for (const { target, tag, source, unrelated } of cases) {
@@ -313,11 +405,14 @@ async function checkModuleOrderIndependence(browser) {
         const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
         for (const mod of modules) assert.deepEqual(session.replaceStylesheet(mod).diagnostics, []);
         const classes = session.getScopeSchema(main.id).exports[target].selfClassName;
-        const native = modules.map(mod => mod.source).join('\n');
+        const native = modules.map((mod) => mod.source).join('\n');
         await page.setContent(`<style>${native}\n${session.finalize().css}</style>
           <${tag} class="${target}">native</${tag}><${tag} class="${classes}">compiled</${tag}>`);
-        const colors = await page.locator(tag).evaluateAll(nodes =>
-          nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
+        const colors = await page
+          .locator(tag)
+          .evaluateAll((nodes) =>
+            nodes.map((node) => node.ownerDocument.defaultView.getComputedStyle(node).color)
+          );
         assert.deepEqual(colors, ['rgb(0, 0, 255)', 'rgb(0, 0, 255)'], native);
       }
     }
@@ -337,12 +432,17 @@ async function checkModuleOrderIndependence(browser) {
           <section style="container-type:size;width:1240px;height:400px">
             <p class="card">native</p><p class="${classes}">compiled</p>
           </section>`);
-        const colors = await page.locator('p').evaluateAll(nodes =>
-          nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
+        const colors = await page
+          .locator('p')
+          .evaluateAll((nodes) =>
+            nodes.map((node) => node.ownerDocument.defaultView.getComputedStyle(node).color)
+          );
         assert.deepEqual(colors, [expected, expected], source);
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 export async function checkExternalEscapedOpacity(browser) {
@@ -350,108 +450,212 @@ export async function checkExternalEscapedOpacity(browser) {
   try {
     const escaped = String.raw`opac\69ty`;
     for (const stages of [undefined, [{ chrome: '120' }]]) {
-      const session = createGssCompilerSession({ projectRoot: '/p', ...(stages && { compatibilityTargetStages: stages }) });
-      const active = body => `.card:global(.active){${body}}`, local = '.card[data-on]{opacity:.8}';
+      const session = createGssCompilerSession({
+        projectRoot: '/p',
+        ...(stages && { compatibilityTargetStages: stages })
+      });
+      const active = (body) => `.card:global(.active){${body}}`,
+        local = '.card[data-on]{opacity:.8}';
       for (const [source, expected, inactive = '1'] of [
-        [active(`${escaped}:.4`), '0.4'], [active(`${escaped}:var(--fade);opacity:.8`), '0.8'],
-        [active(`opacity:.8;${escaped}:var(--fade)`), '0.4'], [active(`${escaped}:var(--fade)!important;opacity:.8`), '0.4'],
-        [active(`opacity:.8;${escaped}:var(--missing)`), '1'], [active(`opacity:.8;${escaped}:not-a-number`), '0.8'],
-        [local + active(`${escaped}:.4`), '0.4', '0.8'], [active(`${escaped}:.4`) + local, '0.8', '0.8']
+        [active(`${escaped}:.4`), '0.4'],
+        [active(`${escaped}:var(--fade);opacity:.8`), '0.8'],
+        [active(`opacity:.8;${escaped}:var(--fade)`), '0.4'],
+        [active(`${escaped}:var(--fade)!important;opacity:.8`), '0.4'],
+        [active(`opacity:.8;${escaped}:var(--missing)`), '1'],
+        [active(`opacity:.8;${escaped}:not-a-number`), '0.8'],
+        [local + active(`${escaped}:.4`), '0.4', '0.8'],
+        [active(`${escaped}:.4`) + local, '0.8', '0.8']
       ]) {
         const result = session.replaceStylesheet({ id: '/p/Card.gss', source });
         assert.deepEqual(result.diagnostics, [], source);
         const card = result.module.scopeSchema.exports.card.selfClassName;
-        const native = source.replaceAll('.card', '.native').replaceAll(':global(.active)', '.active');
-        await page.setContent(`<style>section{--fade:.4}${native}${session.finalize().css}</style>` +
-          `<section><b class="native" data-on></b><b class="${card}" data-on></b><i class="active"></i></section>`);
+        const native = source
+          .replaceAll('.card', '.native')
+          .replaceAll(':global(.active)', '.active');
+        await page.setContent(
+          `<style>section{--fade:.4}${native}${session.finalize().css}</style>` +
+            `<section><b class="native" data-on></b><b class="${card}" data-on></b><i class="active"></i></section>`
+        );
         for (const where of ['parent', 'card', 'none']) {
           const readings = await page.locator('section').evaluate((parent, where) => {
             parent.classList.toggle('active', where === 'parent');
-            for (const card of parent.querySelectorAll('b')) card.classList.toggle('active', where === 'card');
-            return [...parent.children].map(el => el.ownerDocument.defaultView.getComputedStyle(el).opacity);
+            for (const card of parent.querySelectorAll('b'))
+              card.classList.toggle('active', where === 'card');
+            return [...parent.children].map(
+              (el) => el.ownerDocument.defaultView.getComputedStyle(el).opacity
+            );
           }, where);
           const opacity = where === 'card' ? expected : inactive;
           assert.deepEqual(readings, [opacity, opacity, '1'], `${source}: ${where}`);
         }
       }
-      for (const [name, width] of [[escaped, '40px'], ['opacity', '40px']]) {
-        const result = session.replaceStylesheet({ id: '/p/Local.gss', source: `.unused{${name}:.4}.note{width:40px;inline-size:80px}` });
+      for (const [name, width] of [
+        [escaped, '40px'],
+        ['opacity', '40px']
+      ]) {
+        const result = session.replaceStylesheet({
+          id: '/p/Local.gss',
+          source: `.unused{${name}:.4}.note{width:40px;inline-size:80px}`
+        });
         assert.equal(result.module?.compilationMode, 'atomic');
-        await page.setContent(`<style>${session.finalize().css}</style><div class="${result.module.scopeSchema.exports.note.selfClassName}"></div>`);
-        assert.equal(await page.locator('div').evaluate(el => el.ownerDocument.defaultView.getComputedStyle(el).width), width);
+        await page.setContent(
+          `<style>${session.finalize().css}</style><div class="${result.module.scopeSchema.exports.note.selfClassName}"></div>`
+        );
+        assert.equal(
+          await page
+            .locator('div')
+            .evaluate((el) => el.ownerDocument.defaultView.getComputedStyle(el).width),
+          width
+        );
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkExternalOrder(browser) {
   const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
-  const update = session.replaceStylesheet({ id: '/p/Row.gss', source: '.row:global(.active){order:-1}' });
+  const update = session.replaceStylesheet({
+    id: '/p/Row.gss',
+    source: '.row:global(.active){order:-1}'
+  });
   assert.deepEqual(update.diagnostics, []);
   const page = await browser.newPage();
   try {
     const row = update.module.scopeSchema.exports.row.selfClassName;
-    await page.setContent(`<style>section{display:flex}b{flex:0 0 40px}.native.active{order:-1}${session.finalize().css}</style>` +
-      ['native', row].map(cls => `<section><b>A</b><b class="${cls}">B</b></section>`).join(''));
+    await page.setContent(
+      `<style>section{display:flex}b{flex:0 0 40px}.native.active{order:-1}${session.finalize().css}</style>` +
+        ['native', row].map((cls) => `<section><b>A</b><b class="${cls}">B</b></section>`).join('')
+    );
     for (const target of ['parent', 'row', 'none']) {
-      const layout = await page.locator('section').evaluateAll((parents, target) => parents.map(parent => {
-        const [a, b] = parent.children;
-        parent.classList.toggle('active', target === 'parent'); b.classList.toggle('active', target === 'row');
-        return [parent.textContent, b.ownerDocument.defaultView.getComputedStyle(b).order,
-          b.getBoundingClientRect().left - a.getBoundingClientRect().left];
-      }), target);
+      const layout = await page.locator('section').evaluateAll(
+        (parents, target) =>
+          parents.map((parent) => {
+            const [a, b] = parent.children;
+            parent.classList.toggle('active', target === 'parent');
+            b.classList.toggle('active', target === 'row');
+            return [
+              parent.textContent,
+              b.ownerDocument.defaultView.getComputedStyle(b).order,
+              b.getBoundingClientRect().left - a.getBoundingClientRect().left
+            ];
+          }),
+        target
+      );
       const expected = target === 'row' ? ['AB', '-1', -40] : ['AB', '0', 40];
       assert.deepEqual(layout, [expected, expected], target);
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 export async function checkStyleRuleLists(browser) {
   const page = await browser.newPage();
   try {
-    const base = '.card{opacity:.8}', independent = '.other{opacity:.5}';
+    const base = '.card{opacity:.8}',
+      independent = '.other{opacity:.5}';
     const check = async (source, expected, preserved) => {
       const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
-      const result = session.replaceStylesheet({ id: '/p/Card.gss', source: source + independent +
-        (preserved ? '.badge{border-inline-start:3px solid red}' : '') });
+      const result = session.replaceStylesheet({
+        id: '/p/Card.gss',
+        source:
+          source + independent + (preserved ? '.badge{border-inline-start:3px solid red}' : '')
+      });
       assert.equal(result.module?.compilationMode, 'atomic');
-      assert.deepEqual(result.diagnostics.map(d => d.code), []);
+      assert.deepEqual(
+        result.diagnostics.map((d) => d.code),
+        []
+      );
       const scopes = result.module.scopeSchema.exports;
-      for (const [css, cls] of [[source + independent, name => name], [session.finalize().css, name => scopes[name].selfClassName]]) {
-        await page.setContent(`<style>${css}</style>` + ['card', 'item', 'other'].map(name =>
-          `<div class="${cls(name)}" data-mode="ON"></div>`).join(''));
-        assert.deepEqual(await page.locator('div').evaluateAll(els => els.map(e => e.ownerDocument.defaultView.getComputedStyle(e).opacity)),
-          [...expected, '0.5'], `${result.module.compilationMode}: ${source}`);
+      for (const [css, cls] of [
+        [source + independent, (name) => name],
+        [session.finalize().css, (name) => scopes[name].selfClassName]
+      ]) {
+        await page.setContent(
+          `<style>${css}</style>` +
+            ['card', 'item', 'other']
+              .map((name) => `<div class="${cls(name)}" data-mode="ON"></div>`)
+              .join('')
+        );
+        assert.deepEqual(
+          await page
+            .locator('div')
+            .evaluateAll((els) =>
+              els.map((e) => e.ownerDocument.defaultView.getComputedStyle(e).opacity)
+            ),
+          [...expected, '0.5'],
+          `${result.module.compilationMode}: ${source}`
+        );
       }
     };
     for (const preserved of [false, true]) {
-      const unsupported = '.item[data-mode="on" s]', supported = '.item[data-mode="on" i]';
+      const unsupported = '.item[data-mode="on" s]',
+        supported = '.item[data-mode="on" i]';
       for (const list of [`.card,${unsupported}`, `${unsupported},.card`]) {
         await check(`${list}{opacity:.5}`, ['1', '1'], preserved);
         await check(`${base}${list}{opacity:.5}`, ['0.8', '1'], preserved);
       }
       await check(`${base}.card{opacity:.5}${unsupported}{opacity:.5}`, ['0.5', '1'], preserved);
-      await check(`${base}.card,${unsupported}{opacity:var(--fade,.5)!important}`, ['0.8', '1'], preserved);
-      await check(`${base}.card,${supported}{opacity:var(--missing)!important}`, ['1', '1'], preserved);
+      await check(
+        `${base}.card,${unsupported}{opacity:var(--fade,.5)!important}`,
+        ['0.8', '1'],
+        preserved
+      );
+      await check(
+        `${base}.card,${supported}{opacity:var(--missing)!important}`,
+        ['1', '1'],
+        preserved
+      );
       await check(`${base}.card,.item,.123{opacity:.5}`, ['0.8', '1'], preserved);
       await check(String.raw`${base}.card,.item,.\31 23{opacity:.5}`, ['0.5', '0.5'], preserved);
       await check(`${base}.card,.item,{opacity:.5}`, ['0.8', '1'], preserved);
       // A nested forgiving list drops only its invalid option; :not() does not.
-      await check(`${base}.card,.item:is([data-mode="on" s],[data-mode="ON"]){opacity:.5}`, ['0.5', '0.5'], preserved);
-      await check(`${base}.card,.item:not([data-mode="on" s]){opacity:.5}`, ['0.8', '1'], preserved);
+      await check(
+        `${base}.card,.item:is([data-mode="on" s],[data-mode="ON"]){opacity:.5}`,
+        ['0.5', '0.5'],
+        preserved
+      );
+      await check(
+        `${base}.card,.item:not([data-mode="on" s]){opacity:.5}`,
+        ['0.8', '1'],
+        preserved
+      );
       await check(`${base}.card,${supported}{opacity:.5}`, ['0.5', '0.5'], preserved);
       // The stronger item branch cannot raise the card branch above the later .card rule.
       await check(`.card,${supported}{opacity:.5}${base}`, ['0.8', '0.5'], preserved);
     }
     for (const flag of ['i', 's']) {
-      const attr = `[data-mode="on" ${flag}]`, expected = flag === 'i' ? '0.5' : '0.8';
+      const attr = `[data-mode="on" ${flag}]`,
+        expected = flag === 'i' ? '0.5' : '0.8';
       for (const [branch, other, body, pseudo] of [
-        ['.p > .leaf', `.item${attr}`, cls => `<b class="${cls('p')}"><i class="${cls('p.leaf')}"></i></b>`],
-        ['.p[x] .leaf', `.item${attr}`, cls => `<b class="${cls('p')}" x><i class="${cls('p.leaf')}"></i></b>`],
-        ['.card::before', `.item${attr}`, cls => `<i class="${cls('card')}"></i>`, '::before'],
-        ['.card:has(> .child)', `.item${attr}`, cls => `<i class="${cls('card')}"><b class="${cls('child')}"></b></i>`],
-        ['.card:global(.active)', `.host :global(${attr})`, cls => `<i class="${cls('card')} active"></i>`],
-        ['.host :global(.active)', `.other :global(${attr})`, cls => `<b class="${cls('host')}"><i class="active"></i></b>`]
+        [
+          '.p > .leaf',
+          `.item${attr}`,
+          (cls) => `<b class="${cls('p')}"><i class="${cls('p.leaf')}"></i></b>`
+        ],
+        [
+          '.p[x] .leaf',
+          `.item${attr}`,
+          (cls) => `<b class="${cls('p')}" x><i class="${cls('p.leaf')}"></i></b>`
+        ],
+        ['.card::before', `.item${attr}`, (cls) => `<i class="${cls('card')}"></i>`, '::before'],
+        [
+          '.card:has(> .child)',
+          `.item${attr}`,
+          (cls) => `<i class="${cls('card')}"><b class="${cls('child')}"></b></i>`
+        ],
+        [
+          '.card:global(.active)',
+          `.host :global(${attr})`,
+          (cls) => `<i class="${cls('card')} active"></i>`
+        ],
+        [
+          '.host :global(.active)',
+          `.other :global(${attr})`,
+          (cls) => `<b class="${cls('host')}"><i class="active"></i></b>`
+        ]
       ]) {
         const source = `${branch}{opacity:.8}${branch},${other}{opacity:.5}`;
         const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
@@ -459,19 +663,38 @@ export async function checkStyleRuleLists(browser) {
         assert.deepEqual(result.diagnostics, [], source);
         const scopes = result.module.scopeSchema.exports;
         const native = source.replaceAll(/:global\(([^()]+)\)/g, '$1');
-        for (const [css, cls] of [[native, path => path.split('.').at(-1)], [session.finalize().css, path =>
-          path.split('.').reduce((node, name) => node.targets[name], { targets: scopes }).selfClassName]]) {
+        for (const [css, cls] of [
+          [native, (path) => path.split('.').at(-1)],
+          [
+            session.finalize().css,
+            (path) =>
+              path.split('.').reduce((node, name) => node.targets[name], { targets: scopes })
+                .selfClassName
+          ]
+        ]) {
           await page.setContent(`<style>${css}</style>${body(cls)}`);
-          assert.equal(await page.locator('i').evaluate((node, pseudo) =>
-            node.ownerDocument.defaultView.getComputedStyle(node, pseudo).opacity, pseudo), expected, source);
+          assert.equal(
+            await page
+              .locator('i')
+              .evaluate(
+                (node, pseudo) =>
+                  node.ownerDocument.defaultView.getComputedStyle(node, pseudo).opacity,
+                pseudo
+              ),
+            expected,
+            source
+          );
         }
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkSvgGeometry(browser) {
-  const source = '.dot:global(.active){cx:12px;cy:10px;r:var(--radius)}' +
+  const source =
+    '.dot:global(.active){cx:12px;cy:10px;r:var(--radius)}' +
     '.box:global(.active){x:4px;y:6px;rx:5px;ry:3px}.line:global(.active){d:path("M0 0 H18")}';
   const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
   const result = session.replaceStylesheet({ id: '/p/Svg.gss', source });
@@ -480,38 +703,77 @@ async function checkSvgGeometry(browser) {
   const { dot, box, line } = result.module.scopeSchema.exports;
   const page = await browser.newPage();
   try {
-    for (const [css, circle, rect, path] of [[source.replaceAll(':global(.active)', '.active'), 'dot', 'box', 'line'],
-      [session.finalize().css, dot.selfClassName, box.selfClassName, line.selfClassName]]) {
+    for (const [css, circle, rect, path] of [
+      [source.replaceAll(':global(.active)', '.active'), 'dot', 'box', 'line'],
+      [session.finalize().css, dot.selfClassName, box.selfClassName, line.selfClassName]
+    ]) {
       await page.setContent(`<style>${css}</style><svg style="--radius:5px"><circle cx="2" cy="2" r="1" class="${circle}"/>
         <rect x="0" y="0" width="20" height="12" class="${rect}"/><path d="M0 0 H4" class="${path}"/></svg>`);
       for (const active of [true, false]) {
         const actual = await page.locator('svg').evaluate((svg, active) => {
           const [circle, rect, path] = svg.children;
           for (const shape of svg.children) shape.classList.toggle('active', active);
-          const { x, y, width, height } = circle.getBBox(), bounds = rect.getBBox();
-          const point = svg.createSVGPoint(); point.x = bounds.x + 0.2; point.y = bounds.y + 0.2;
+          const { x, y, width, height } = circle.getBBox(),
+            bounds = rect.getBBox();
+          const point = svg.createSVGPoint();
+          point.x = bounds.x + 0.2;
+          point.y = bounds.y + 0.2;
           const style = svg.ownerDocument.defaultView.getComputedStyle(rect);
-          return [x, y, width, height, bounds.x, bounds.y, style.rx, style.ry, rect.isPointInFill(point), path.getTotalLength()];
+          return [
+            x,
+            y,
+            width,
+            height,
+            bounds.x,
+            bounds.y,
+            style.rx,
+            style.ry,
+            rect.isPointInFill(point),
+            path.getTotalLength()
+          ];
         }, active);
-        assert.deepEqual(actual, active ? [7, 5, 10, 10, 4, 6, '5px', '3px', false, 18] : [1, 1, 2, 2, 0, 0, 'auto', 'auto', true, 4]);
+        assert.deepEqual(
+          actual,
+          active
+            ? [7, 5, 10, 10, 4, 6, '5px', '3px', false, 18]
+            : [1, 1, 2, 2, 0, 0, 'auto', 'auto', true, 4]
+        );
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkCompoundMarkers(browser) {
   const page = await browser.newPage();
   const check = async (css, subject, flag, path = '', padding = '0px') => {
-    await page.setContent(`<style>${css}</style>` + [subject, flag, `${subject} ${flag}`, path].map(c => `<i class="${c}"></i>`).join('') +
-      `<span class="${subject}"><i class="${flag}"></i></span>`);
-    assert.deepEqual(await page.locator('i').evaluateAll(nodes => nodes.map(el => { const s = el.ownerDocument.defaultView.getComputedStyle(el);
-      return [s.opacity, s.paddingTop]; })), [['1','0px'], ['1','0px'], ['0.5','0px'], ['1',padding], ['1','0px']]);
+    await page.setContent(
+      `<style>${css}</style>` +
+        [subject, flag, `${subject} ${flag}`, path].map((c) => `<i class="${c}"></i>`).join('') +
+        `<span class="${subject}"><i class="${flag}"></i></span>`
+    );
+    assert.deepEqual(
+      await page.locator('i').evaluateAll((nodes) =>
+        nodes.map((el) => {
+          const s = el.ownerDocument.defaultView.getComputedStyle(el);
+          return [s.opacity, s.paddingTop];
+        })
+      ),
+      [
+        ['1', '0px'],
+        ['1', '0px'],
+        ['0.5', '0px'],
+        ['1', padding],
+        ['1', '0px']
+      ]
+    );
   };
   try {
     for (const selector of ['.button.active', '.button:is(.active)']) {
       const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
       const source = `${selector}{opacity:.5}`;
-      const compile = source => {
+      const compile = (source) => {
         const update = session.replaceStylesheet({ id: '/p/A.gss', source });
         assert.deepEqual(update.diagnostics, []);
         return update.module.scopeSchema.exports;
@@ -519,132 +781,251 @@ async function checkCompoundMarkers(browser) {
       const simple = compile(source);
       assert.deepEqual(simple.button.targets, {});
       assert.deepEqual(Object.keys(simple).sort(), ['active', 'button']);
-      assert.equal(session.finalize().manifest.rules[0].selector, `.${simple.button.selfClassName}:is(.${simple.active.selfClassName})`);
+      assert.equal(
+        session.finalize().manifest.rules[0].selector,
+        `.${simple.button.selfClassName}:is(.${simple.active.selfClassName})`
+      );
       const { button, active } = compile(source + '.button .active{padding:8px}');
-      const b = button.selfClassName, a = active.selfClassName, deep = button.targets.active.selfClassName;
+      const b = button.selfClassName,
+        a = active.selfClassName,
+        deep = button.targets.active.selfClassName;
       const native = `${selector}{opacity:.5}.deep{padding:8px}`; // JSX explicitly selects the ownership path.
       await check(native, 'button', 'active', 'deep', '8px');
       await check(session.finalize().css, b, a, deep, '8px');
 
-      const fallback = session.replaceStylesheet({ id: '/p/A.gss', source: source + '.badge{border-inline-start:3px solid red}' });
+      const fallback = session.replaceStylesheet({
+        id: '/p/A.gss',
+        source: source + '.badge{border-inline-start:3px solid red}'
+      });
       assert.equal(fallback.module?.compilationMode, 'atomic');
-      assert.deepEqual(fallback.diagnostics.map(d => d.code), []);
+      assert.deepEqual(
+        fallback.diagnostics.map((d) => d.code),
+        []
+      );
       const scopes = fallback.module.scopeSchema.exports;
       assert.deepEqual(Object.keys(scopes).sort(), ['active', 'badge', 'button']);
       assert.deepEqual(scopes.button.targets, {});
       await check(source, 'button', 'active');
       await check(session.finalize().css, scopes.button.selfClassName, scopes.active.selfClassName);
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkHasListAgainstSibling(browser) {
   const page = await browser.newPage();
   try {
-    const observed = '.root .card:has(.a,.b:checked){opacity:.5}', sibling = '.root[ready] + .card{opacity:.75}';
+    const observed = '.root .card:has(.a,.b:checked){opacity:.5}',
+      sibling = '.root[ready] + .card{opacity:.75}';
     for (const source of [observed + sibling, sibling + observed]) {
       const session = createGssCompilerSession({ projectRoot: '/p' });
       const result = session.replaceStylesheet({ id: '/p/A.gss', source });
       assert.deepEqual(result.diagnostics, []);
       const { root, a } = result.module.scopeSchema.exports;
-      for (const [css, anchor, card, child] of [[source, 'root', 'card', 'a'],
-        [session.finalize().css, root.selfClassName, root.targets.card.selfClassName, a.selfClassName]]) {
+      for (const [css, anchor, card, child] of [
+        [source, 'root', 'card', 'a'],
+        [
+          session.finalize().css,
+          root.selfClassName,
+          root.targets.card.selfClassName,
+          a.selfClassName
+        ]
+      ]) {
         // Only the weaker list branch (.a) ever matches. The unchecked branch still sets specificity.
-        await page.setContent(`<style>${css}</style>` + [[true, true], [false, true], [true, false], [false, false]]
-          .map(([ready, hasChild]) => `<section class="${anchor}"><i class="${anchor}" ${ready ? 'ready' : ''}></i>` +
-            `<article class="${card}">${hasChild ? `<b class="${child}"></b>` : ''}</article></section>`).join(''));
-        assert.deepEqual(await page.locator('article').evaluateAll(nodes => nodes.map(el =>
-          el.ownerDocument.defaultView.getComputedStyle(el).opacity)), ['0.5', '0.5', '0.75', '1']);
+        await page.setContent(
+          `<style>${css}</style>` +
+            [
+              [true, true],
+              [false, true],
+              [true, false],
+              [false, false]
+            ]
+              .map(
+                ([ready, hasChild]) =>
+                  `<section class="${anchor}"><i class="${anchor}" ${ready ? 'ready' : ''}></i>` +
+                  `<article class="${card}">${hasChild ? `<b class="${child}"></b>` : ''}</article></section>`
+              )
+              .join('')
+        );
+        assert.deepEqual(
+          await page
+            .locator('article')
+            .evaluateAll((nodes) =>
+              nodes.map((el) => el.ownerDocument.defaultView.getComputedStyle(el).opacity)
+            ),
+          ['0.5', '0.5', '0.75', '1']
+        );
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkHasListValidity(browser) {
   const page = await browser.newPage();
   try {
-    const supportsCaseSensitive = await page.evaluate(() => globalThis.CSS.supports('selector([data-kind="yes" s])'));
+    const supportsCaseSensitive = await page.evaluate(() =>
+      globalThis.CSS.supports('selector([data-kind="yes" s])')
+    );
     for (const flag of ['i', 's']) {
       const source = `.box:has(> [data-kind="yes" ${flag}], > [ready]){opacity:.5}`;
       const session = createGssCompilerSession({ projectRoot: '/p' });
       const result = session.replaceStylesheet({ id: '/p/A.gss', source });
       assert.deepEqual(result.diagnostics, []);
       const valid = flag === 'i' || supportsCaseSensitive;
-      for (const [css, box] of [[source, 'box'], [session.finalize().css, result.module.scopeSchema.exports.box.selfClassName]]) {
-        await page.setContent(`<style>${css}</style>` + ['data-kind="yes"', 'ready', 'ready data-kind="yes"', ''].map(attrs =>
-          `<div class="${box}"><i ${attrs}></i></div>`).join(''));
-        const values = await page.locator('div').evaluateAll(nodes => nodes.map(el => el.ownerDocument.defaultView.getComputedStyle(el).opacity));
+      for (const [css, box] of [
+        [source, 'box'],
+        [session.finalize().css, result.module.scopeSchema.exports.box.selfClassName]
+      ]) {
+        await page.setContent(
+          `<style>${css}</style>` +
+            ['data-kind="yes"', 'ready', 'ready data-kind="yes"', '']
+              .map((attrs) => `<div class="${box}"><i ${attrs}></i></div>`)
+              .join('')
+        );
+        const values = await page
+          .locator('div')
+          .evaluateAll((nodes) =>
+            nodes.map((el) => el.ownerDocument.defaultView.getComputedStyle(el).opacity)
+          );
         assert.deepEqual(values, valid ? ['0.5', '0.5', '0.5', '1'] : ['1', '1', '1', '1']);
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkNativeAttributeSubjects(browser) {
-  const source = '.box:has(> [data-kind^="warn" i]){opacity:.5}.box :global([data-kind~="ready" i]){outline-style:solid}';
+  const source =
+    '.box:has(> [data-kind^="warn" i]){opacity:.5}.box :global([data-kind~="ready" i]){outline-style:solid}';
   const session = createGssCompilerSession({ projectRoot: '/p' });
   const result = session.replaceStylesheet({ id: '/p/A.gss', source });
   assert.deepEqual(result.diagnostics, []);
   assert.deepEqual(Object.keys(result.module.scopeSchema.exports), ['box']);
   const page = await browser.newPage();
   try {
-    for (const [css, box] of [[source.replace(':global([data-kind~="ready" i])', '[data-kind~="ready" i]'), 'box'],
-      [session.finalize().css, result.module.scopeSchema.exports.box.selfClassName]]) {
-      await page.setContent(`<style>${css}</style><div class="${box}"><i></i></div><i data-kind="ready"></i>`);
-      for (const [kind, opacity, outline] of [['WARN READY', '0.5', 'solid'], ['warn', '0.5', 'none'],
-        ['Ready', '1', 'solid'], ['already', '1', 'none']]) {
-        await page.locator('div > i').evaluate((el, value) => el.setAttribute('data-kind', value), kind);
-        assert.deepEqual(await page.locator('div, i').evaluateAll(nodes => nodes.map(el => {
-          const style = el.ownerDocument.defaultView.getComputedStyle(el);
-          return [style.opacity, style.outlineStyle];
-        })), [[opacity, 'none'], ['1', outline], ['1', 'none']]);
+    for (const [css, box] of [
+      [source.replace(':global([data-kind~="ready" i])', '[data-kind~="ready" i]'), 'box'],
+      [session.finalize().css, result.module.scopeSchema.exports.box.selfClassName]
+    ]) {
+      await page.setContent(
+        `<style>${css}</style><div class="${box}"><i></i></div><i data-kind="ready"></i>`
+      );
+      for (const [kind, opacity, outline] of [
+        ['WARN READY', '0.5', 'solid'],
+        ['warn', '0.5', 'none'],
+        ['Ready', '1', 'solid'],
+        ['already', '1', 'none']
+      ]) {
+        await page
+          .locator('div > i')
+          .evaluate((el, value) => el.setAttribute('data-kind', value), kind);
+        assert.deepEqual(
+          await page.locator('div, i').evaluateAll((nodes) =>
+            nodes.map((el) => {
+              const style = el.ownerDocument.defaultView.getComputedStyle(el);
+              return [style.opacity, style.outlineStyle];
+            })
+          ),
+          [
+            [opacity, 'none'],
+            ['1', outline],
+            ['1', 'none']
+          ]
+        );
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkTextEmphasis(browser) {
   const page = await browser.newPage();
   try {
-    const shorthand = 'text-emphasis:var(--mark)', longhand = 'text-emphasis-color:blue';
-    for (const [declarations, expectedColor] of [[`${shorthand};${longhand}`, 'rgb(0, 0, 255)'],
-      [`${longhand};${shorthand}`, 'rgb(255, 0, 0)'], [`${longhand}!important;${shorthand}`, 'rgb(0, 0, 255)']]) {
+    const shorthand = 'text-emphasis:var(--mark)',
+      longhand = 'text-emphasis-color:blue';
+    for (const [declarations, expectedColor] of [
+      [`${shorthand};${longhand}`, 'rgb(0, 0, 255)'],
+      [`${longhand};${shorthand}`, 'rgb(255, 0, 0)'],
+      [`${longhand}!important;${shorthand}`, 'rgb(0, 0, 255)']
+    ]) {
       const source = `.text{text-emphasis-position:under left;${declarations}}`;
       const session = createGssCompilerSession({ projectRoot: '/p' });
       const result = session.replaceStylesheet({ id: '/p/E.gss', source });
       assert.deepEqual(result.diagnostics, []);
       assert.equal(result.module.compilationMode, 'atomic');
-      for (const [css, scope] of [[source, 'text'], [session.finalize().css, result.module.scopeSchema.exports.text.selfClassName]]) {
-        await page.setContent(`<style>${css}</style><p class="${scope}" style="--mark:dot red">text</p>`);
-        assert.deepEqual(await page.locator('p').evaluate(el => { const s = el.ownerDocument.defaultView.getComputedStyle(el);
-          return [s.textEmphasisColor, s.textEmphasisStyle, s.textEmphasisPosition]; }), [expectedColor, 'dot', 'under left']);
+      for (const [css, scope] of [
+        [source, 'text'],
+        [session.finalize().css, result.module.scopeSchema.exports.text.selfClassName]
+      ]) {
+        await page.setContent(
+          `<style>${css}</style><p class="${scope}" style="--mark:dot red">text</p>`
+        );
+        assert.deepEqual(
+          await page.locator('p').evaluate((el) => {
+            const s = el.ownerDocument.defaultView.getComputedStyle(el);
+            return [s.textEmphasisColor, s.textEmphasisStyle, s.textEmphasisPosition];
+          }),
+          [expectedColor, 'dot', 'under left']
+        );
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkLanguageDirection(browser) {
   const page = await browser.newPage();
   try {
-    const lang = '.panel:LANG(zh) > .text{color:red}', dir = '.panel > .text:DIR(rtl){color:blue}';
+    const lang = '.panel:LANG(zh) > .text{color:red}',
+      dir = '.panel > .text:DIR(rtl){color:blue}';
     for (const langLast of [false, true]) {
       const source = langLast ? dir + lang : lang + dir;
       const session = createGssCompilerSession({ projectRoot: '/p' });
       const result = session.replaceStylesheet({ id: '/p/D.gss', source });
       assert.deepEqual(result.diagnostics, []);
       const { panel } = result.module.scopeSchema.exports;
-      for (const [css, parent, child] of [[source, 'panel', 'text'], [session.finalize().css, panel.selfClassName, panel.targets.text.selfClassName]]) {
-        await page.setContent(`<style>span{color:green}${css}</style><article><div class="${parent}"><span class="${child}">text</span></div></article>`);
-        const actual = await page.locator('span').evaluate(el => {
+      for (const [css, parent, child] of [
+        [source, 'panel', 'text'],
+        [session.finalize().css, panel.selfClassName, panel.targets.text.selfClassName]
+      ]) {
+        await page.setContent(
+          `<style>span{color:green}${css}</style><article><div class="${parent}"><span class="${child}">text</span></div></article>`
+        );
+        const actual = await page.locator('span').evaluate((el) => {
           const read = () => el.ownerDocument.defaultView.getComputedStyle(el).color;
-          const outer = el.closest('article'); outer.lang = 'en'; outer.dir = 'ltr';
-          const values = [read()]; outer.lang = 'zh-Hant'; values.push(read()); outer.dir = 'rtl'; values.push(read());
-          outer.lang = 'en'; values.push(read()); el.lang = 'zh'; el.dir = 'ltr'; values.push(read()); return values;
+          const outer = el.closest('article');
+          outer.lang = 'en';
+          outer.dir = 'ltr';
+          const values = [read()];
+          outer.lang = 'zh-Hant';
+          values.push(read());
+          outer.dir = 'rtl';
+          values.push(read());
+          outer.lang = 'en';
+          values.push(read());
+          el.lang = 'zh';
+          el.dir = 'ltr';
+          values.push(read());
+          return values;
         });
-        assert.deepEqual(actual, ['rgb(0, 128, 0)', 'rgb(255, 0, 0)', langLast ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)', 'rgb(0, 0, 255)', 'rgb(0, 128, 0)']);
+        assert.deepEqual(actual, [
+          'rgb(0, 128, 0)',
+          'rgb(255, 0, 0)',
+          langLast ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)',
+          'rgb(0, 0, 255)',
+          'rgb(0, 128, 0)'
+        ]);
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkConditionedPrefix(browser) {
@@ -655,57 +1036,122 @@ async function checkConditionedPrefix(browser) {
       const session = createGssCompilerSession({ projectRoot: '/p' });
       const update = session.replaceStylesheet({ id: '/p/Chain.gss', source });
       assert.deepEqual(update.diagnostics, []);
-      const { a, active } = update.module.scopeSchema.exports, mid = a.targets.gap.targets.mid;
+      const { a, active } = update.module.scopeSchema.exports,
+        mid = a.targets.gap.targets.mid;
       const native = `.a:is([x]) .m[y] ${edge} .b:is(.active){color:blue}`;
-      for (const [css, parent, middle, target, flag] of [[native, 'a', 'm', 'b', 'active'],
-        [session.finalize().css, a.selfClassName, mid.selfClassName, mid.targets.b.selfClassName, active.selfClassName]]) {
-        for (const [x, y, enabled, gap, hit] of [[true, true, true, false, true], [false, true, true, false, false],
-          [true, false, true, false, false], [true, true, false, false, false], [true, true, true, true, edge === ' ']]) {
+      for (const [css, parent, middle, target, flag] of [
+        [native, 'a', 'm', 'b', 'active'],
+        [
+          session.finalize().css,
+          a.selfClassName,
+          mid.selfClassName,
+          mid.targets.b.selfClassName,
+          active.selfClassName
+        ]
+      ]) {
+        for (const [x, y, enabled, gap, hit] of [
+          [true, true, true, false, true],
+          [false, true, true, false, false],
+          [true, false, true, false, false],
+          [true, true, false, false, false],
+          [true, true, true, true, edge === ' ']
+        ]) {
           const leaf = `<i class="${target} ${enabled ? flag : ''}"></i>`;
-          await page.setContent(`<style>i{color:red}${css}</style><div class="${parent}" ${x ? 'x' : ''}><div class="${middle}" ${y ? 'y' : ''}>${gap ? `<div>${leaf}</div>` : leaf}</div></div>`);
-          assert.equal(await page.locator('i').evaluate(el => el.ownerDocument.defaultView.getComputedStyle(el).color), hit ? 'rgb(0, 0, 255)' : 'rgb(255, 0, 0)');
+          await page.setContent(
+            `<style>i{color:red}${css}</style><div class="${parent}" ${x ? 'x' : ''}><div class="${middle}" ${y ? 'y' : ''}>${gap ? `<div>${leaf}</div>` : leaf}</div></div>`
+          );
+          assert.equal(
+            await page
+              .locator('i')
+              .evaluate((el) => el.ownerDocument.defaultView.getComputedStyle(el).color),
+            hit ? 'rgb(0, 0, 255)' : 'rgb(255, 0, 0)'
+          );
         }
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkExclusiveWitnesses(browser) {
   const page = await browser.newPage();
-  const red = 'rgb(255, 0, 0)', blue = 'rgb(0, 0, 255)';
+  const red = 'rgb(255, 0, 0)',
+    blue = 'rgb(0, 0, 255)';
   try {
     for (const [left, right, html] of [
-      ['.a[type=button] + .b', '.a[type=BUTTON] + .b', '<button type=button class=a></button><i class=b></i>'],
-      ['.a[data-mode=on] .b', '.a[data-mode=off] .b', '<div class=a data-mode=on><div class=a data-mode=off><i class=b></i></div></div>']
-    ]) for (const reverse of [false, true]) {
-      const rules = [`${left}{color:red}`, `${right}{color:blue}`];
-      const source = (reverse ? rules.reverse() : rules).join('');
-      await page.setContent(`<style>${source}</style>${html}`);
-      assert.deepEqual(await page.locator('i').evaluate((el, selectors) => [
-        ...selectors.map(s => el.matches(s)), el.ownerDocument.defaultView.getComputedStyle(el).color
-      ], [left, right]), [true, true, reverse ? red : blue]);
-      const session = createGssCompilerSession({ projectRoot: '/p' });
-      const update = session.replaceStylesheet({ id: '/p/S.gss', source });
-      assert.deepEqual(update.diagnostics, []);
-      const a = update.module.scopeSchema.exports.a;
-      assert.equal(new Set(a.selfClassName.split(' ')).size, 2);
-      assert.equal(new Set(a.targets.b.selfClassName.split(' ')).size, 2);
-      const marked = html.replaceAll('class=a', `class="${a.selfClassName}"`).replace('class=b', `class="${a.targets.b.selfClassName}"`);
-      await page.setContent(`<style>${session.finalize().css}</style>${marked}`);
-      assert.equal(await page.locator('i').evaluate(el => el.ownerDocument.defaultView.getComputedStyle(el).color), reverse ? red : blue);
-    }
+      [
+        '.a[type=button] + .b',
+        '.a[type=BUTTON] + .b',
+        '<button type=button class=a></button><i class=b></i>'
+      ],
+      [
+        '.a[data-mode=on] .b',
+        '.a[data-mode=off] .b',
+        '<div class=a data-mode=on><div class=a data-mode=off><i class=b></i></div></div>'
+      ]
+    ])
+      for (const reverse of [false, true]) {
+        const rules = [`${left}{color:red}`, `${right}{color:blue}`];
+        const source = (reverse ? rules.reverse() : rules).join('');
+        await page.setContent(`<style>${source}</style>${html}`);
+        assert.deepEqual(
+          await page
+            .locator('i')
+            .evaluate(
+              (el, selectors) => [
+                ...selectors.map((s) => el.matches(s)),
+                el.ownerDocument.defaultView.getComputedStyle(el).color
+              ],
+              [left, right]
+            ),
+          [true, true, reverse ? red : blue]
+        );
+        const session = createGssCompilerSession({ projectRoot: '/p' });
+        const update = session.replaceStylesheet({ id: '/p/S.gss', source });
+        assert.deepEqual(update.diagnostics, []);
+        const a = update.module.scopeSchema.exports.a;
+        assert.equal(new Set(a.selfClassName.split(' ')).size, 2);
+        assert.equal(new Set(a.targets.b.selfClassName.split(' ')).size, 2);
+        const marked = html
+          .replaceAll('class=a', `class="${a.selfClassName}"`)
+          .replace('class=b', `class="${a.targets.b.selfClassName}"`);
+        await page.setContent(`<style>${session.finalize().css}</style>${marked}`);
+        assert.equal(
+          await page
+            .locator('i')
+            .evaluate((el) => el.ownerDocument.defaultView.getComputedStyle(el).color),
+          reverse ? red : blue
+        );
+      }
     // A weaker rule refining only one side of the tie must not lift its equal-strength competitor.
     for (const reverse of [false, true]) {
-      const on = '.a[data-mode=on][x] .b{color:red}', off = '.a[data-mode=off][y] .b{color:blue}';
+      const on = '.a[data-mode=on][x] .b{color:red}',
+        off = '.a[data-mode=off][y] .b{color:blue}';
       const source = '.a[x] .b{color:orange}' + (reverse ? off + on : on + off);
       const session = createGssCompilerSession({ projectRoot: '/p' });
       const update = session.replaceStylesheet({ id: '/p/Nested.gss', source });
       assert.deepEqual(update.diagnostics, []);
       const a = update.module.scopeSchema.exports.a;
-      for (const [css, parent, target] of [[source, 'a', 'b'], [session.finalize().css, a.selfClassName, a.targets.b.selfClassName]]) {
-        for (const [outer, inner, expected] of [[true, true, reverse ? red : blue], [true, false, red], [false, true, blue], [false, false, 'rgb(0, 128, 0)']]) {
-          await page.setContent(`<style>i{color:green}${css}</style><div class="${parent}" ${outer ? 'data-mode=on x' : ''}><div class="${parent}" ${inner ? 'data-mode=off y' : ''}><i class="${target}"></i></div></div>`);
-          assert.equal(await page.locator('i').evaluate(el => el.ownerDocument.defaultView.getComputedStyle(el).color), expected);
+      for (const [css, parent, target] of [
+        [source, 'a', 'b'],
+        [session.finalize().css, a.selfClassName, a.targets.b.selfClassName]
+      ]) {
+        for (const [outer, inner, expected] of [
+          [true, true, reverse ? red : blue],
+          [true, false, red],
+          [false, true, blue],
+          [false, false, 'rgb(0, 128, 0)']
+        ]) {
+          await page.setContent(
+            `<style>i{color:green}${css}</style><div class="${parent}" ${outer ? 'data-mode=on x' : ''}><div class="${parent}" ${inner ? 'data-mode=off y' : ''}><i class="${target}"></i></div></div>`
+          );
+          assert.equal(
+            await page
+              .locator('i')
+              .evaluate((el) => el.ownerDocument.defaultView.getComputedStyle(el).color),
+            expected
+          );
         }
       }
     }
@@ -714,15 +1160,29 @@ async function checkExclusiveWitnesses(browser) {
     const update = session.replaceStylesheet({ id: '/p/S.gss', source });
     assert.deepEqual(update.diagnostics, []);
     const { a } = update.module.scopeSchema.exports;
-    for (const [css, parent, child] of [[source, 'a', 'b'], [session.finalize().css, a.selfClassName, a.targets.b.selfClassName]]) {
-      await page.setContent(`<style>${css}</style><div x y class="${parent}"><i class="${child}"></i></div>`);
-      for (const [mode, expected] of [['A', red], ['a', blue]]) {
-        assert.equal(await page.locator('i').evaluate((el, value) => {
-          el.dataset.mode = value; return el.ownerDocument.defaultView.getComputedStyle(el).color;
-        }, mode), expected);
+    for (const [css, parent, child] of [
+      [source, 'a', 'b'],
+      [session.finalize().css, a.selfClassName, a.targets.b.selfClassName]
+    ]) {
+      await page.setContent(
+        `<style>${css}</style><div x y class="${parent}"><i class="${child}"></i></div>`
+      );
+      for (const [mode, expected] of [
+        ['A', red],
+        ['a', blue]
+      ]) {
+        assert.equal(
+          await page.locator('i').evaluate((el, value) => {
+            el.dataset.mode = value;
+            return el.ownerDocument.defaultView.getComputedStyle(el).color;
+          }, mode),
+          expected
+        );
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkStructuralEdgePositions(browser) {
@@ -731,24 +1191,42 @@ async function checkStructuralEdgePositions(browser) {
     for (const reverse of [false, true]) {
       const rules = ['.p > .m .b{color:red!important}', '.p .m > .b{color:blue}'];
       const session = createGssCompilerSession({ projectRoot: '/p' });
-      const update = session.replaceStylesheet({ id: '/p/Edges.gss', source: (reverse ? rules.reverse() : rules).join('') });
+      const update = session.replaceStylesheet({
+        id: '/p/Edges.gss',
+        source: (reverse ? rules.reverse() : rules).join('')
+      });
       assert.deepEqual(update.diagnostics, []);
-      const { p } = update.module.scopeSchema.exports, m = p.targets.m, b = m.targets.b;
+      const { p } = update.module.scopeSchema.exports,
+        m = p.targets.m,
+        b = m.targets.b;
       // The second rule binds m > b; p is an ownership prefix, not a required ancestor.
       const refs = ['.p > .m .b{color:red!important}', '.m.m > .b{color:blue}'];
-      for (const [css, parent, middle, target] of [[(reverse ? refs.reverse() : refs).join(''), 'p', 'm', 'b'],
-        [session.finalize().css, p.selfClassName, m.selfClassName, b.selfClassName]]) {
-        const leaf = `<button class="${target}"></button>`, wrap = html => `<div>${html}</div>`;
+      for (const [css, parent, middle, target] of [
+        [(reverse ? refs.reverse() : refs).join(''), 'p', 'm', 'b'],
+        [session.finalize().css, p.selfClassName, m.selfClassName, b.selfClassName]
+      ]) {
+        const leaf = `<button class="${target}"></button>`,
+          wrap = (html) => `<div>${html}</div>`;
         const container = (name, html) => `<section class="${name}">${html}</section>`;
-        for (const [html, expected] of [[container(middle, leaf), 'rgb(0, 0, 255)'],
+        for (const [html, expected] of [
+          [container(middle, leaf), 'rgb(0, 0, 255)'],
           [container(parent, container(middle, wrap(leaf))), 'rgb(255, 0, 0)'],
-          [container(parent, container(middle, leaf)), 'rgb(255, 0, 0)'], [container(middle, wrap(leaf)), 'rgb(0, 128, 0)']]) {
+          [container(parent, container(middle, leaf)), 'rgb(255, 0, 0)'],
+          [container(middle, wrap(leaf)), 'rgb(0, 128, 0)']
+        ]) {
           await page.setContent(`<style>button{color:green}${css}</style>${html}`);
-          assert.equal(await page.locator('button').evaluate(el => el.ownerDocument.defaultView.getComputedStyle(el).color), expected);
+          assert.equal(
+            await page
+              .locator('button')
+              .evaluate((el) => el.ownerDocument.defaultView.getComputedStyle(el).color),
+            expected
+          );
         }
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkChildConditions(browser) {
@@ -758,61 +1236,117 @@ async function checkChildConditions(browser) {
       const rules = (base, deep) => {
         const whenFocused = `.panel[data-open] > .${deep}:focus`;
         const colors = blueLast ? ['green', 'blue'] : ['blue', 'green'];
-        return `.${base}{color:red}` + colors.map(color => `${whenFocused}{color:${color}}`).join('') +
-          `.panel[data-open] > .${deep}[data-mode^="warn" i]{color:${colors[1]}}`;
+        return (
+          `.${base}{color:red}` +
+          colors.map((color) => `${whenFocused}{color:${color}}`).join('') +
+          `.panel[data-open] > .${deep}[data-mode^="warn" i]{color:${colors[1]}}`
+        );
       };
       const session = createGssCompilerSession({ projectRoot: '/p' });
-      const update = session.replaceStylesheet({ id: '/p/C.gss', source: rules('button', 'button') });
+      const update = session.replaceStylesheet({
+        id: '/p/C.gss',
+        source: rules('button', 'button')
+      });
       assert.deepEqual(update.diagnostics, []);
       const { panel, button } = update.module.scopeSchema.exports;
-      for (const [css, parent, deep, shallow] of [[rules('button', 'owned'), 'panel', 'button owned', 'button'],
-        [session.finalize().css, panel.selfClassName, panel.targets.button.selfClassName, button.selfClassName]]) {
-        await page.setContent(`<style>${css}</style><section data-open class="${parent}"><button class="${deep}">child</button></section>`);
+      for (const [css, parent, deep, shallow] of [
+        [rules('button', 'owned'), 'panel', 'button owned', 'button'],
+        [
+          session.finalize().css,
+          panel.selfClassName,
+          panel.targets.button.selfClassName,
+          button.selfClassName
+        ]
+      ]) {
+        await page.setContent(
+          `<style>${css}</style><section data-open class="${parent}"><button class="${deep}">child</button></section>`
+        );
         const readings = await page.locator('button').evaluate((node, shallowClass) => {
           const parent = node.parentElement;
           const color = () => node.ownerDocument.defaultView.getComputedStyle(node).color;
           const colors = [color()];
-          node.focus(); colors.push(color());
-          parent.removeAttribute('data-open'); node.setAttribute('data-open', ''); colors.push(color());
-          parent.setAttribute('data-open', ''); node.blur(); colors.push(color());
-          node.dataset.mode = 'WARNING'; colors.push(color()); delete node.dataset.mode;
-          const wrapper = node.ownerDocument.createElement('div'); wrapper.setAttribute('data-open', '');
-          parent.append(wrapper); wrapper.append(node); node.focus(); colors.push(color());
-          parent.append(node); node.focus(); colors.push(color());
-          node.className = shallowClass; colors.push(color());
+          node.focus();
+          colors.push(color());
+          parent.removeAttribute('data-open');
+          node.setAttribute('data-open', '');
+          colors.push(color());
+          parent.setAttribute('data-open', '');
+          node.blur();
+          colors.push(color());
+          node.dataset.mode = 'WARNING';
+          colors.push(color());
+          delete node.dataset.mode;
+          const wrapper = node.ownerDocument.createElement('div');
+          wrapper.setAttribute('data-open', '');
+          parent.append(wrapper);
+          wrapper.append(node);
+          node.focus();
+          colors.push(color());
+          parent.append(node);
+          node.focus();
+          colors.push(color());
+          node.className = shallowClass;
+          colors.push(color());
           return colors;
         }, shallow);
-        const red = 'rgb(255, 0, 0)', winner = blueLast ? 'rgb(0, 0, 255)' : 'rgb(0, 128, 0)';
+        const red = 'rgb(255, 0, 0)',
+          winner = blueLast ? 'rgb(0, 0, 255)' : 'rgb(0, 128, 0)';
         assert.deepEqual(readings, [red, winner, red, red, winner, red, winner, red]);
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkStructuralShorthandTie(browser) {
   const page = await browser.newPage();
   try {
-    for (const withFunction of [false, true]) for (const redLast of [false, true]) {
-      const red = `.p${withFunction ? ':is([x],[y][z])' : '[x]'} > .b{background-color:red}`;
-      const blue = `.q[v][w]${withFunction ? '[u]' : ''}{background:var(--paint)}`;
-      const source = '.b{background-color:green}' + (redLast ? blue + red : red + blue);
-      const session = createGssCompilerSession({ projectRoot: '/p' });
-      const update = session.replaceStylesheet({ id: '/p/B.gss', source });
-      assert.deepEqual(update.diagnostics, []);
-      const { p, q } = update.module.scopeSchema.exports;
-      for (const [css, parent, target] of [[source, 'p', 'b q'],
-        [session.finalize().css, p.selfClassName, `${p.targets.b.selfClassName} ${q.selfClassName}`]]) {
-        await page.setContent(`<style>${css}</style><section class="${parent}" x style="--paint:blue no-repeat"><span class="${target}" v w u>B</span></section>`);
-        const readings = await page.locator('span').evaluate(el => {
-          const read = () => { const s = el.ownerDocument.defaultView.getComputedStyle(el); return [s.backgroundColor, s.backgroundRepeat]; };
-          const values = [read()]; el.removeAttribute('v'); values.push(read());
-          el.parentElement.removeAttribute('x'); values.push(read()); el.setAttribute('v', ''); values.push(read()); return values;
-        });
-        assert.deepEqual(readings, [[redLast ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)', 'no-repeat'],
-          ['rgb(255, 0, 0)', 'repeat'], ['rgb(0, 128, 0)', 'repeat'], ['rgb(0, 0, 255)', 'no-repeat']]);
+    for (const withFunction of [false, true])
+      for (const redLast of [false, true]) {
+        const red = `.p${withFunction ? ':is([x],[y][z])' : '[x]'} > .b{background-color:red}`;
+        const blue = `.q[v][w]${withFunction ? '[u]' : ''}{background:var(--paint)}`;
+        const source = '.b{background-color:green}' + (redLast ? blue + red : red + blue);
+        const session = createGssCompilerSession({ projectRoot: '/p' });
+        const update = session.replaceStylesheet({ id: '/p/B.gss', source });
+        assert.deepEqual(update.diagnostics, []);
+        const { p, q } = update.module.scopeSchema.exports;
+        for (const [css, parent, target] of [
+          [source, 'p', 'b q'],
+          [
+            session.finalize().css,
+            p.selfClassName,
+            `${p.targets.b.selfClassName} ${q.selfClassName}`
+          ]
+        ]) {
+          await page.setContent(
+            `<style>${css}</style><section class="${parent}" x style="--paint:blue no-repeat"><span class="${target}" v w u>B</span></section>`
+          );
+          const readings = await page.locator('span').evaluate((el) => {
+            const read = () => {
+              const s = el.ownerDocument.defaultView.getComputedStyle(el);
+              return [s.backgroundColor, s.backgroundRepeat];
+            };
+            const values = [read()];
+            el.removeAttribute('v');
+            values.push(read());
+            el.parentElement.removeAttribute('x');
+            values.push(read());
+            el.setAttribute('v', '');
+            values.push(read());
+            return values;
+          });
+          assert.deepEqual(readings, [
+            [redLast ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)', 'no-repeat'],
+            ['rgb(255, 0, 0)', 'repeat'],
+            ['rgb(0, 128, 0)', 'repeat'],
+            ['rgb(0, 0, 255)', 'no-repeat']
+          ]);
+        }
       }
-    }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkWrapAlias(browser) {
@@ -823,174 +1357,313 @@ async function checkWrapAlias(browser) {
       const authored = '.card .text:focus{overflow-wrap:break-word}';
       const native = '.text.text:focus{overflow-wrap:break-word}'; // ownership prefix adds strength, not a required parent
       const session = createGssCompilerSession({ projectRoot: '/p', atomizationFallback: 'error' });
-      const update = session.replaceStylesheet({ id: '/p/Wrap.gss', source: aliasLast ? authored + alias : alias + authored });
+      const update = session.replaceStylesheet({
+        id: '/p/Wrap.gss',
+        source: aliasLast ? authored + alias : alias + authored
+      });
       assert.deepEqual(update.diagnostics, []);
       assert.equal(update.module.compilationMode, 'atomic');
       const { card } = update.module.scopeSchema.exports;
-      for (const [css, parent, text] of [[aliasLast ? native + alias : alias + native, 'card', 'text'],
-        [session.finalize().css, card.selfClassName, card.targets.text.selfClassName]]) {
-        await page.setContent(`<style>${css}</style><section class="${parent}"><span tabindex="0" class="${text}">longword</span></section>`);
-        const readings = await page.locator('span').evaluate(el => {
+      for (const [css, parent, text] of [
+        [aliasLast ? native + alias : alias + native, 'card', 'text'],
+        [session.finalize().css, card.selfClassName, card.targets.text.selfClassName]
+      ]) {
+        await page.setContent(
+          `<style>${css}</style><section class="${parent}"><span tabindex="0" class="${text}">longword</span></section>`
+        );
+        const readings = await page.locator('span').evaluate((el) => {
           const read = () => el.ownerDocument.defaultView.getComputedStyle(el).overflowWrap;
-          const values = [read()]; el.parentElement.setAttribute('data-note', ''); values.push(read());
-          el.focus(); values.push(read()); el.parentElement.removeAttribute('data-note'); values.push(read()); return values;
+          const values = [read()];
+          el.parentElement.setAttribute('data-note', '');
+          values.push(read());
+          el.focus();
+          values.push(read());
+          el.parentElement.removeAttribute('data-note');
+          values.push(read());
+          return values;
         });
-        assert.deepEqual(readings, ['normal', 'anywhere', aliasLast ? 'anywhere' : 'break-word', 'break-word']);
+        assert.deepEqual(readings, [
+          'normal',
+          'anywhere',
+          aliasLast ? 'anywhere' : 'break-word',
+          'break-word'
+        ]);
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkStructuralFunctionComposition(browser) {
   const page = await browser.newPage();
   try {
-    for (const fn of ['is', 'not', 'where']) for (const redLast of [false, true]) {
-      const args = fn === 'not' ? '[q],[y][z]' : '[x],[y][z]';
-      const red = `.p:${fn}(${args}) > .b{color:red}`;
-      const blue = `.q${fn === 'where' ? '[v]' : '[v][w][u]'}{color:blue}`;
-      const source = '.b{color:green}' + (redLast ? blue + red : red + blue);
-      const session = createGssCompilerSession({ projectRoot: '/p' });
-      const update = session.replaceStylesheet({ id: '/p/F.gss', source });
-      assert.deepEqual(update.diagnostics, []);
-      const { p, q } = update.module.scopeSchema.exports;
-      for (const [css, parent, classes] of [[source, 'p', 'b q'],
-        [session.finalize().css, p.selfClassName, `${p.targets.b.selfClassName} ${q.selfClassName}`]]) {
-        await page.setContent(`<style>${css}</style><section class="${parent}" x><span class="${classes}" v w u>B</span></section>`);
-        const readings = await page.locator('span').evaluate(el => {
-          const color = () => el.ownerDocument.defaultView.getComputedStyle(el).color;
-          const values = [color()]; el.removeAttribute('v'); values.push(color());
-          el.parentElement.removeAttribute('x'); el.parentElement.setAttribute('q', ''); values.push(color());
-          el.setAttribute('v', ''); values.push(color()); return values;
-        });
-        assert.deepEqual(readings, [redLast ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)', 'rgb(255, 0, 0)',
-          'rgb(0, 128, 0)', 'rgb(0, 0, 255)'], `${fn}, redLast=${redLast}`);
+    for (const fn of ['is', 'not', 'where'])
+      for (const redLast of [false, true]) {
+        const args = fn === 'not' ? '[q],[y][z]' : '[x],[y][z]';
+        const red = `.p:${fn}(${args}) > .b{color:red}`;
+        const blue = `.q${fn === 'where' ? '[v]' : '[v][w][u]'}{color:blue}`;
+        const source = '.b{color:green}' + (redLast ? blue + red : red + blue);
+        const session = createGssCompilerSession({ projectRoot: '/p' });
+        const update = session.replaceStylesheet({ id: '/p/F.gss', source });
+        assert.deepEqual(update.diagnostics, []);
+        const { p, q } = update.module.scopeSchema.exports;
+        for (const [css, parent, classes] of [
+          [source, 'p', 'b q'],
+          [
+            session.finalize().css,
+            p.selfClassName,
+            `${p.targets.b.selfClassName} ${q.selfClassName}`
+          ]
+        ]) {
+          await page.setContent(
+            `<style>${css}</style><section class="${parent}" x><span class="${classes}" v w u>B</span></section>`
+          );
+          const readings = await page.locator('span').evaluate((el) => {
+            const color = () => el.ownerDocument.defaultView.getComputedStyle(el).color;
+            const values = [color()];
+            el.removeAttribute('v');
+            values.push(color());
+            el.parentElement.removeAttribute('x');
+            el.parentElement.setAttribute('q', '');
+            values.push(color());
+            el.setAttribute('v', '');
+            values.push(color());
+            return values;
+          });
+          assert.deepEqual(
+            readings,
+            [
+              redLast ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)',
+              'rgb(255, 0, 0)',
+              'rgb(0, 128, 0)',
+              'rgb(0, 0, 255)'
+            ],
+            `${fn}, redLast=${redLast}`
+          );
+        }
       }
-    }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkEquivalentStructuralFunctions(browser) {
   const page = await browser.newPage();
   try {
-    const red = 'rgb(255, 0, 0)', blue = 'rgb(0, 0, 255)', green = 'rgb(0, 128, 0)';
+    const red = 'rgb(255, 0, 0)',
+      blue = 'rgb(0, 0, 255)',
+      green = 'rgb(0, 128, 0)';
     for (const fn of [':is([x],[y][z])', ':not([q],[y][z])', ':where([x],[y][z])', ':is([x])']) {
       for (const reverse of [false, true]) {
-        const rules = [`.p${fn}${fn}:focus > .b{color:red}`, `.p${fn}:focus:focus > .b{color:blue}`];
+        const rules = [
+          `.p${fn}${fn}:focus > .b{color:red}`,
+          `.p${fn}:focus:focus > .b{color:blue}`
+        ];
         const source = (reverse ? rules.reverse() : rules).join('');
         const session = createGssCompilerSession({ projectRoot: '/p' });
         const result = session.replaceStylesheet({ id: '/p/F.gss', source });
         assert.deepEqual(result.diagnostics, []);
         const { p } = result.module.scopeSchema.exports;
-        const expected = fn.startsWith(':where') ? blue : fn === ':is([x])' ? (reverse ? red : blue) : red;
-        for (const [css, parent, child] of [[source, 'p', 'b'], [session.finalize().css, p.selfClassName, p.targets.b.selfClassName]]) {
-          await page.setContent(`<style>span{color:green}${css}</style><div tabindex="0" x class="${parent}"><span class="${child}">B</span></div>`);
-          const color = () => page.locator('span').evaluate(el => el.ownerDocument.defaultView.getComputedStyle(el).color);
+        const expected = fn.startsWith(':where')
+          ? blue
+          : fn === ':is([x])'
+            ? reverse
+              ? red
+              : blue
+            : red;
+        for (const [css, parent, child] of [
+          [source, 'p', 'b'],
+          [session.finalize().css, p.selfClassName, p.targets.b.selfClassName]
+        ]) {
+          await page.setContent(
+            `<style>span{color:green}${css}</style><div tabindex="0" x class="${parent}"><span class="${child}">B</span></div>`
+          );
+          const color = () =>
+            page
+              .locator('span')
+              .evaluate((el) => el.ownerDocument.defaultView.getComputedStyle(el).color);
           assert.equal(await color(), green);
           await page.locator('[tabindex]').focus();
           assert.equal(await color(), expected, `${fn}, reverse=${reverse}`);
         }
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkFunctionalCompositionOrder(browser) {
   const page = await browser.newPage();
   try {
-    for (const fn of ['is', 'where', 'not']) for (const redLast of [true, false]) {
-      // Only [x] matches :is, but the unmatched [z][w] branch supplies its specificity.
-      const argument = fn === 'not' ? '[z],[z][w]' : '[x],[z][w]';
-      const red = `.a:${fn}(${argument}){color:red}`, blue = '.b[x][y]{color:blue}';
-      const source = '.b[x]{color:green}' + (redLast ? blue + red : red + blue);
-      const session = createGssCompilerSession({ projectRoot: '/p' });
-      const update = session.replaceStylesheet({ id: '/p/T.gss', source });
-      assert.deepEqual(update.diagnostics, []);
-      assert.equal(update.module.compilationMode, 'atomic');
-      const { a, b } = update.module.scopeSchema.exports;
-      const expected = fn !== 'where' && redLast ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)';
-      for (const [css, classes] of [[source, 'a b'], [session.finalize().css, `${a.selfClassName} ${b.selfClassName}`]]) {
-        await page.setContent(`<style>${css}</style><button x y class="${classes}">both</button>`);
-        assert.equal(await page.locator('button').evaluate(node => node.ownerDocument.defaultView.getComputedStyle(node).color), expected, `${fn}, red last: ${redLast}`);
+    for (const fn of ['is', 'where', 'not'])
+      for (const redLast of [true, false]) {
+        // Only [x] matches :is, but the unmatched [z][w] branch supplies its specificity.
+        const argument = fn === 'not' ? '[z],[z][w]' : '[x],[z][w]';
+        const red = `.a:${fn}(${argument}){color:red}`,
+          blue = '.b[x][y]{color:blue}';
+        const source = '.b[x]{color:green}' + (redLast ? blue + red : red + blue);
+        const session = createGssCompilerSession({ projectRoot: '/p' });
+        const update = session.replaceStylesheet({ id: '/p/T.gss', source });
+        assert.deepEqual(update.diagnostics, []);
+        assert.equal(update.module.compilationMode, 'atomic');
+        const { a, b } = update.module.scopeSchema.exports;
+        const expected = fn !== 'where' && redLast ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)';
+        for (const [css, classes] of [
+          [source, 'a b'],
+          [session.finalize().css, `${a.selfClassName} ${b.selfClassName}`]
+        ]) {
+          await page.setContent(
+            `<style>${css}</style><button x y class="${classes}">both</button>`
+          );
+          assert.equal(
+            await page
+              .locator('button')
+              .evaluate((node) => node.ownerDocument.defaultView.getComputedStyle(node).color),
+            expected,
+            `${fn}, red last: ${redLast}`
+          );
+        }
       }
-    }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkQuotedGlobal(browser) {
   const page = await browser.newPage();
   try {
-    const red = '.b:is([data-label=":global("]){color:red}', blue = '.b:focus{color:blue}';
+    const red = '.b:is([data-label=":global("]){color:red}',
+      blue = '.b:focus{color:blue}';
     for (const redLast of [false, true]) {
       const source = redLast ? blue + red : red + blue;
       const session = createGssCompilerSession({ projectRoot: '/p' });
       const update = session.replaceStylesheet({ id: '/p/Literal.gss', source });
       assert.deepEqual(update.diagnostics, []);
-      for (const [css, classes] of [[source, 'b'], [session.finalize().css, update.module.scopeSchema.exports.b.selfClassName]]) {
-        await page.setContent(`<style>button{color:green}${css}</style><button class="${classes}"></button>`);
-        const readings = await page.locator('button').evaluate(el => {
+      for (const [css, classes] of [
+        [source, 'b'],
+        [session.finalize().css, update.module.scopeSchema.exports.b.selfClassName]
+      ]) {
+        await page.setContent(
+          `<style>button{color:green}${css}</style><button class="${classes}"></button>`
+        );
+        const readings = await page.locator('button').evaluate((el) => {
           const color = () => el.ownerDocument.defaultView.getComputedStyle(el).color;
-          const values = [color()]; el.dataset.label = ':global('; values.push(color());
-          el.focus(); values.push(color()); el.removeAttribute('data-label'); values.push(color()); return values;
+          const values = [color()];
+          el.dataset.label = ':global(';
+          values.push(color());
+          el.focus();
+          values.push(color());
+          el.removeAttribute('data-label');
+          values.push(color());
+          return values;
         });
-        assert.deepEqual(readings, ['rgb(0, 128, 0)', 'rgb(255, 0, 0)', redLast ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)', 'rgb(0, 0, 255)']);
+        assert.deepEqual(readings, [
+          'rgb(0, 128, 0)',
+          'rgb(255, 0, 0)',
+          redLast ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)',
+          'rgb(0, 0, 255)'
+        ]);
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkFunctionalAttributes(browser) {
-  const source = '.button{color:black}.button:is([data-mode^="warn" i],.flag):not(:where([data-tags~="muted" i])){color:red}';
+  const source =
+    '.button{color:black}.button:is([data-mode^="warn" i],.flag):not(:where([data-tags~="muted" i])){color:red}';
   const session = createGssCompilerSession({ projectRoot: '/p' });
   const update = session.replaceStylesheet({ id: '/p/F.gss', source });
   assert.deepEqual(update.diagnostics, []);
   assert.equal(update.module.compilationMode, 'atomic');
   const { button, flag } = update.module.scopeSchema.exports;
-  for (const [css, classes, marker] of [[source, 'button', 'flag'], [session.finalize().css, button.selfClassName, flag.selfClassName]]) {
+  for (const [css, classes, marker] of [
+    [source, 'button', 'flag'],
+    [session.finalize().css, button.selfClassName, flag.selfClassName]
+  ]) {
     const page = await browser.newPage();
     try {
       await page.setContent(`<style>${css}</style><button class="${classes}">A</button>`);
       const readings = await page.locator('button').evaluate((node, local) => {
         const color = () => node.ownerDocument.defaultView.getComputedStyle(node).color;
         const values = [color()];
-        node.dataset.mode = 'WARNING'; values.push(color());
-        node.dataset.tags = 'live MUTED'; values.push(color());
-        delete node.dataset.mode; delete node.dataset.tags; values.push(color());
-        node.classList.add(local); values.push(color());
+        node.dataset.mode = 'WARNING';
+        values.push(color());
+        node.dataset.tags = 'live MUTED';
+        values.push(color());
+        delete node.dataset.mode;
+        delete node.dataset.tags;
+        values.push(color());
+        node.classList.add(local);
+        values.push(color());
         return values;
       }, marker);
-      assert.deepEqual(readings, ['rgb(0, 0, 0)', 'rgb(255, 0, 0)', 'rgb(0, 0, 0)', 'rgb(0, 0, 0)', 'rgb(255, 0, 0)']);
-    } finally { await page.close(); }
+      assert.deepEqual(readings, [
+        'rgb(0, 0, 0)',
+        'rgb(255, 0, 0)',
+        'rgb(0, 0, 0)',
+        'rgb(0, 0, 0)',
+        'rgb(255, 0, 0)'
+      ]);
+    } finally {
+      await page.close();
+    }
   }
 }
 
 async function checkOwnedCurrentConditions(browser) {
-  for (const property of ['color', 'background-color']) for (const deepLast of [true, false]) {
-    const pressed = `.button[aria-pressed=true]{${property}:blue}`;
-    const deep = `.panel .button{${property}:green}`;
-    const source = `.button{padding-top:7px;${property}:black}.button:hover{${property}:red}` +
-      (deepLast ? pressed + deep : deep + pressed) + `.panel .button[data-tone^="LOUD" i]:focus{${property}:purple}`;
-    const session = createGssCompilerSession({ projectRoot: '/p' });
-    const update = session.replaceStylesheet({ id: '/p/B.gss', source });
-    assert.deepEqual(update.diagnostics, []);
-    assert.equal(update.module.compilationMode, 'atomic');
-    const { button, panel } = update.module.scopeSchema.exports;
-    const page = await browser.newPage();
-    try {
-      // Neither button has a panel ancestor. Only the explicit deep scope gets panel declarations.
-      await page.setContent(`<style>${session.finalize().css}</style><button>A</button><button>B</button>`);
-      const [shallow, nested] = await page.locator('button').all();
-      for (const [el, scope] of [[shallow, button], [nested, panel.targets.button]]) {
-        await el.evaluate((node, className) => { node.className = className; }, scope.selfClassName);
-        const read = prop => el.evaluate((node, name) => node.ownerDocument.defaultView.getComputedStyle(node).getPropertyValue(name), prop);
-        assert.equal(await read('padding-top'), '7px');
-        assert.equal(await read(property), el === shallow ? 'rgb(0, 0, 0)' : 'rgb(0, 128, 0)');
-        await el.hover(); await el.evaluate(node => node.setAttribute('aria-pressed', 'true'));
-        assert.equal(await read(property), el === nested && deepLast ? 'rgb(0, 128, 0)' : 'rgb(0, 0, 255)');
-        await el.focus(); await el.evaluate(node => node.setAttribute('data-tone', 'louder'));
-        assert.equal(await read(property), el === nested ? 'rgb(128, 0, 128)' : 'rgb(0, 0, 255)');
+  for (const property of ['color', 'background-color'])
+    for (const deepLast of [true, false]) {
+      const pressed = `.button[aria-pressed=true]{${property}:blue}`;
+      const deep = `.panel .button{${property}:green}`;
+      const source =
+        `.button{padding-top:7px;${property}:black}.button:hover{${property}:red}` +
+        (deepLast ? pressed + deep : deep + pressed) +
+        `.panel .button[data-tone^="LOUD" i]:focus{${property}:purple}`;
+      const session = createGssCompilerSession({ projectRoot: '/p' });
+      const update = session.replaceStylesheet({ id: '/p/B.gss', source });
+      assert.deepEqual(update.diagnostics, []);
+      assert.equal(update.module.compilationMode, 'atomic');
+      const { button, panel } = update.module.scopeSchema.exports;
+      const page = await browser.newPage();
+      try {
+        // Neither button has a panel ancestor. Only the explicit deep scope gets panel declarations.
+        await page.setContent(
+          `<style>${session.finalize().css}</style><button>A</button><button>B</button>`
+        );
+        const [shallow, nested] = await page.locator('button').all();
+        for (const [el, scope] of [
+          [shallow, button],
+          [nested, panel.targets.button]
+        ]) {
+          await el.evaluate((node, className) => {
+            node.className = className;
+          }, scope.selfClassName);
+          const read = (prop) =>
+            el.evaluate(
+              (node, name) =>
+                node.ownerDocument.defaultView.getComputedStyle(node).getPropertyValue(name),
+              prop
+            );
+          assert.equal(await read('padding-top'), '7px');
+          assert.equal(await read(property), el === shallow ? 'rgb(0, 0, 0)' : 'rgb(0, 128, 0)');
+          await el.hover();
+          await el.evaluate((node) => node.setAttribute('aria-pressed', 'true'));
+          assert.equal(
+            await read(property),
+            el === nested && deepLast ? 'rgb(0, 128, 0)' : 'rgb(0, 0, 255)'
+          );
+          await el.focus();
+          await el.evaluate((node) => node.setAttribute('data-tone', 'louder'));
+          assert.equal(await read(property), el === nested ? 'rgb(128, 0, 128)' : 'rgb(0, 0, 255)');
+        }
+      } finally {
+        await page.close();
       }
-    } finally { await page.close(); }
-  }
+    }
 }
 
 async function checkObservedAnchors(browser) {
@@ -1006,9 +1679,11 @@ async function checkObservedAnchors(browser) {
     const update = session.replaceStylesheet({ id: '/p/Card.gss', source });
     assert.deepEqual(update.diagnostics, []);
     const names = update.module.scopeSchema.exports;
-    const black = 'rgb(0, 0, 0)', red = 'rgb(255, 0, 0)', blue = 'rgb(0, 0, 255)';
+    const black = 'rgb(0, 0, 0)',
+      red = 'rgb(255, 0, 0)',
+      blue = 'rgb(0, 0, 255)';
     for (const native of [true, false]) {
-      const cls = key => native ? key : names[key].selfClassName;
+      const cls = (key) => (native ? key : names[key].selfClassName);
       const title = native ? 'title' : names.card.targets.title.selfClassName;
       const css = native ? source.replace(':global(.label)', '.label') : session.finalize().css;
       await page.setContent(`<style>body{color:black;--tone:green}${css}</style>
@@ -1022,21 +1697,29 @@ async function checkObservedAnchors(browser) {
         ['alt', true, true, 'blue', [blue, 'none', '1', '0px']],
         ['', true, true, 'blue', [black, 'none', '1', '0px']]
       ]) {
-        const actual = await page.locator('section').evaluate((node, args) => {
-          const style = el => node.ownerDocument.defaultView.getComputedStyle(el);
-          node.querySelector('i').className = args.flag;
-          node.querySelector('b').className = args.icon;
-          node.querySelector('b').toggleAttribute('ready', args.ready);
-          node.style.setProperty('--Tone', args.tone);
-          const span = style(node.querySelector('span'));
-          return [style(node.querySelector('p')).color,
-            node.ownerDocument.defaultView.getComputedStyle(node, '::before').content,
-            span.opacity, span.paddingLeft];
-        }, { flag: flag && cls(flag), ready, icon: icon ? cls('icon') : '', tone });
+        const actual = await page.locator('section').evaluate(
+          (node, args) => {
+            const style = (el) => node.ownerDocument.defaultView.getComputedStyle(el);
+            node.querySelector('i').className = args.flag;
+            node.querySelector('b').className = args.icon;
+            node.querySelector('b').toggleAttribute('ready', args.ready);
+            node.style.setProperty('--Tone', args.tone);
+            const span = style(node.querySelector('span'));
+            return [
+              style(node.querySelector('p')).color,
+              node.ownerDocument.defaultView.getComputedStyle(node, '::before').content,
+              span.opacity,
+              span.paddingLeft
+            ];
+          },
+          { flag: flag && cls(flag), ready, icon: icon ? cls('icon') : '', tone }
+        );
         assert.deepEqual(actual, expected, css);
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkInterleavedMedia(browser) {
@@ -1044,31 +1727,51 @@ async function checkInterleavedMedia(browser) {
   try {
     const session = createGssCompilerSession({ projectRoot: '/p' });
     const id = '/p/Card.gss';
-    const source = '@media (min-width:640px){.early{color:red}}' +
+    const source =
+      '@media (min-width:640px){.early{color:red}}' +
       '@media (min-width:1024px){.middle{color:blue}}' +
       '@media (min-width:640px){.late{color:red}}';
     assert.ok(session.replaceStylesheet({ id, source }).committed);
     const { early, middle, late } = session.getScopeSchema(id).exports;
-    const names = [early, middle, late].map(node => node.selfClassName);
+    const names = [early, middle, late].map((node) => node.selfClassName);
     assert.equal(new Set(names).size, 3);
-    const elements = Array.from({ length: 8 }, (_, mask) =>
-      '<div class="' + names.filter((_, bit) => mask & (1 << bit)).join(' ') + '"></div>');
-    await page.setContent('<style>body{color:black}' + session.finalize().css + '</style>' + elements.join(''));
+    const elements = Array.from(
+      { length: 8 },
+      (_, mask) =>
+        '<div class="' + names.filter((_, bit) => mask & (1 << bit)).join(' ') + '"></div>'
+    );
+    await page.setContent(
+      '<style>body{color:black}' + session.finalize().css + '</style>' + elements.join('')
+    );
     for (const width of [500, 1280, 800, 1280, 500]) {
       await page.setViewportSize({ width, height: 480 });
-      const actual = await page.locator('div').evaluateAll(nodes => nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
-      assert.deepEqual(actual, elements.map((_, mask) =>
-        width >= 640 && (mask & 4) ? 'rgb(255, 0, 0)' :
-        width >= 1024 && (mask & 2) ? 'rgb(0, 0, 255)' :
-        width >= 640 && (mask & 1) ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 0)'));
+      const actual = await page
+        .locator('div')
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.ownerDocument.defaultView.getComputedStyle(node).color)
+        );
+      assert.deepEqual(
+        actual,
+        elements.map((_, mask) =>
+          width >= 640 && mask & 4
+            ? 'rgb(255, 0, 0)'
+            : width >= 1024 && mask & 2
+              ? 'rgb(0, 0, 255)'
+              : width >= 640 && mask & 1
+                ? 'rgb(255, 0, 0)'
+                : 'rgb(0, 0, 0)'
+        )
+      );
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkConditionalResources(browser) {
   const page = await browser.newPage();
   try {
-    const definition = value => `@keyframes fade{from{opacity:${value}}to{opacity:${value}}}
+    const definition = (value) => `@keyframes fade{from{opacity:${value}}to{opacity:${value}}}
       @property --tone{syntax:"<number>";inherits:false;initial-value:${value}}`;
     const base = definition('.2');
     const narrow = '@media (min-width:640px){' + definition('.4') + '}';
@@ -1083,11 +1786,14 @@ async function checkConditionalResources(browser) {
       const id = '/p/Motion.gss';
       assert.ok(session.replaceStylesheet({ id, source }).committed);
       const cls = session.getScopeSchema(id).exports.card.selfClassName;
-      for (const [css, name] of [[source, 'card'], [session.finalize().css, cls]]) {
+      for (const [css, name] of [
+        [source, 'card'],
+        [session.finalize().css, cls]
+      ]) {
         await page.setContent(`<style>${css}</style><div class="${name}"></div>`);
         for (const i of [0, 1, 2, 1, 0]) {
           await page.setViewportSize({ width: [500, 800, 1280][i], height: 480 });
-          const values = await page.locator('div').evaluate(node => {
+          const values = await page.locator('div').evaluate((node) => {
             const style = node.ownerDocument.defaultView.getComputedStyle(node);
             return [style.opacity, style.getPropertyValue('--tone')];
           });
@@ -1095,5 +1801,7 @@ async function checkConditionalResources(browser) {
         }
       }
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 }

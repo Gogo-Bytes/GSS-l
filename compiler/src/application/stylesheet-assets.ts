@@ -17,13 +17,20 @@ export function collectAssetDependencies(parsed: ParsedStylesheet): readonly str
   const values = [
     ...parsed.rules.flatMap((rule) => rule.declarations.map(({ value }) => value)),
     ...(parsed.globalRules ?? []).flatMap((rule) => rule.declarations.map(({ value }) => value)),
-    ...(parsed.rawAtRules ?? []).filter(rule => !rule.importReference).map(({ css }) => css),
+    ...(parsed.rawAtRules ?? []).filter((rule) => !rule.importReference).map(({ css }) => css),
     ...parsed.resources.flatMap((resource) =>
       resource.kind === 'keyframes'
         ? resource.frames.flatMap((frame) => frame.declarations.map(({ value }) => value))
         : resource.declarations.map(({ value }) => value)
     )
   ];
-  const imports = (parsed.rawAtRules ?? []).flatMap(rule => rule.importReference ? [rule.importReference.url] : []);
-  return [...new Set([...imports, ...values.flatMap((value) => assetOccurrences(value).map(({ url }) => url))])];
+  const imports = (parsed.rawAtRules ?? []).flatMap((rule) =>
+    rule.importReference ? [rule.importReference.url] : []
+  );
+  return [
+    ...new Set([
+      ...imports,
+      ...values.flatMap((value) => assetOccurrences(value).map(({ url }) => url))
+    ])
+  ];
 }

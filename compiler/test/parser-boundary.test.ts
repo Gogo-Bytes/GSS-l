@@ -4,16 +4,27 @@ import { snapshotSemanticView } from './snapshot-semantic-view.js';
 
 describe('parser failures through the public session', () => {
   it.each(['.good, .bad)', '.good, .bad[=x]', '.good, .bad:'])(
-    'rejects malformed selector branch %s without losing the last contribution', (selector) => {
+    'rejects malformed selector branch %s without losing the last contribution',
+    (selector) => {
       const compiler = createGssCompilerSession({ projectRoot: '/private/project' });
       const id = '/private/project/card.gss';
       compiler.replaceStylesheet({ id, source: '.card { color: red; }' });
       const previous = compiler.finalize();
       const schema = compiler.getScopeSchema(id);
       const result = compiler.replaceStylesheet({ id, source: `${selector} { color: blue; }` });
-      expect(result).toMatchObject({ id, committed: false, generation: 1, diagnostics: [{
-        code: 'GSS1001', phase: 'parse', severity: 'error', id
-      }] });
+      expect(result).toMatchObject({
+        id,
+        committed: false,
+        generation: 1,
+        diagnostics: [
+          {
+            code: 'GSS1001',
+            phase: 'parse',
+            severity: 'error',
+            id
+          }
+        ]
+      });
       expect(result.diagnostics[0]!.message).not.toContain('/private');
       expect(result.module).toBeUndefined();
       expect(compiler.finalize()).toEqual(previous);
@@ -25,32 +36,53 @@ describe('parser failures through the public session', () => {
 const bracketUrl = String.raw`u\72l(./a[.svg)`;
 
 it.each([
-  [`.card{${bracketUrl}:red}`, 'GSS1001'], [`.card{bad!:${bracketUrl}}`, 'GSS1001'],
+  [`.card{${bracketUrl}:red}`, 'GSS1001'],
+  [`.card{bad!:${bracketUrl}}`, 'GSS1001'],
   [`.card:is(${bracketUrl}){color:red}`, 'GSS1001'],
   [`background-image:${bracketUrl};`, 'GSS1001'],
   [String.raw`.card{background:u\72l(./bad path[.svg)}`, 'GSS1001']
-] as const)('preserves rejection outside a complete URL token in a declaration value: %s', (other, code) => {
-  const id = '/p/Card.gss', session = createGssCompilerSession({ projectRoot: '/p' });
-  const good = `.card{background-image:${bracketUrl}}`;
-  expect(session.replaceStylesheet({ id, source: good }).committed).toBe(true);
-  const before = session.finalize();
-  for (const source of [other, good + other, other + good]) {
-    expect(session.replaceStylesheet({ id, source })).toMatchObject({ committed: false, generation: 1, diagnostics: [{ code }] });
-    expect(session.finalize()).toEqual(before);
+] as const)(
+  'preserves rejection outside a complete URL token in a declaration value: %s',
+  (other, code) => {
+    const id = '/p/Card.gss',
+      session = createGssCompilerSession({ projectRoot: '/p' });
+    const good = `.card{background-image:${bracketUrl}}`;
+    expect(session.replaceStylesheet({ id, source: good }).committed).toBe(true);
+    const before = session.finalize();
+    for (const source of [other, good + other, other + good]) {
+      expect(session.replaceStylesheet({ id, source })).toMatchObject({
+        committed: false,
+        generation: 1,
+        diagnostics: [{ code }]
+      });
+      expect(session.finalize()).toEqual(before);
+    }
   }
-});
+);
 
 it.each([
-  ['/*unclosed', '/*', 0], ['.b{content:"unclosed', '"', 0], ['.b{x:var(--x}', '(', 1], ['}', '}', 1]
-] as const)('locates %s after two opaque URLs without replacing the previous snapshot', (suffix, point, size) => {
-  const id = '/p/Card.gss', session = createGssCompilerSession({ projectRoot: '/p' });
-  const good = `\uFEFF/*😀*/\r\n.card{background-image:${bracketUrl},${bracketUrl} !important}`;
-  expect(session.replaceStylesheet({ id, source: good }).committed).toBe(true);
-  const before = session.finalize(), source = good + '\r\n' + suffix, start = source.lastIndexOf(point);
-  expect(session.replaceStylesheet({ id, source })).toMatchObject({ committed: false, generation: 1,
-    diagnostics: [{ code: 'GSS1001', range: { start, end: start + size } }] });
-  expect(session.finalize()).toEqual(before);
-});
+  ['/*unclosed', '/*', 0],
+  ['.b{content:"unclosed', '"', 0],
+  ['.b{x:var(--x}', '(', 1],
+  ['}', '}', 1]
+] as const)(
+  'locates %s after two opaque URLs without replacing the previous snapshot',
+  (suffix, point, size) => {
+    const id = '/p/Card.gss',
+      session = createGssCompilerSession({ projectRoot: '/p' });
+    const good = `\uFEFF/*😀*/\r\n.card{background-image:${bracketUrl},${bracketUrl} !important}`;
+    expect(session.replaceStylesheet({ id, source: good }).committed).toBe(true);
+    const before = session.finalize(),
+      source = good + '\r\n' + suffix,
+      start = source.lastIndexOf(point);
+    expect(session.replaceStylesheet({ id, source })).toMatchObject({
+      committed: false,
+      generation: 1,
+      diagnostics: [{ code: 'GSS1001', range: { start, end: start + size } }]
+    });
+    expect(session.finalize()).toEqual(before);
+  }
+);
 
 describe('parser seam output compatibility', () => {
   it.each([
@@ -71,9 +103,13 @@ describe('parser seam output compatibility', () => {
 
   it('ignores standalone notes without changing scopes, nesting, fallbacks or original locations', () => {
     const id = '/project/card.gss';
-    const source = '/* 😀 */\r\n.card { display:block; /* fallback */ display:flex; /* nested */ & .icon { content:"/* literal */" } }\n' +
+    const source =
+      '/* 😀 */\r\n.card { display:block; /* fallback */ display:flex; /* nested */ & .icon { content:"/* literal */" } }\n' +
       '/* between */ @media print { /* inside */ .card { color:blue } }';
-    const compiler = createGssCompilerSession({ projectRoot: '/project', conditions: { media: ['print'] } });
+    const compiler = createGssCompilerSession({
+      projectRoot: '/project',
+      conditions: { media: ['print'] }
+    });
     const plain = source.replace(/\/\* (?:😀|fallback|nested|between|inside) \*\//gu, '');
     const baseline = compiler.replaceStylesheet({ id, source: plain });
     expect(baseline.diagnostics).toEqual([]);
@@ -87,13 +123,15 @@ describe('parser seam output compatibility', () => {
     const snapshot = compiler.finalize();
     expect(snapshot.css).toBe(css);
     expect(snapshot.sourceMap.sourcesContent).toEqual([source]);
-    const color = snapshot.manifest.rules.find(rule => rule.property === 'color')!.origins[0]!.range;
+    const color = snapshot.manifest.rules.find((rule) => rule.property === 'color')!.origins[0]!
+      .range;
     expect(source.slice(color.start, color.end)).toBe('color:blue');
   });
 
   it('keeps keyframes identity independent of frame/declaration source locations', () => {
     const keyframes = '@keyframes pulse { from { width: 1px; } to { width: 2px; } }';
-    const shifted = '@keyframes pulse { /* frames */\r\n from { /* start */ width: /*😀*/ 1px; }\r\n to { width: 2px; }\r\n }';
+    const shifted =
+      '@keyframes pulse { /* frames */\r\n from { /* start */ width: /*😀*/ 1px; }\r\n to { width: 2px; }\r\n }';
     const compile = (root: string, source: string) => {
       const compiler = createGssCompilerSession({ projectRoot: root });
       const result = compiler.replaceStylesheet({ id: `${root}/card.gss`, source });
@@ -114,35 +152,52 @@ describe('parser seam output compatibility', () => {
   });
 
   it('shares identical global resources across Modules despite source offsets and keeps conflicts transactional', () => {
-    const source = '@property --size { syntax: "<length>"; inherits: false; initial-value: 1px; } ' +
+    const source =
+      '@property --size { syntax: "<length>"; inherits: false; initial-value: 1px; } ' +
       '@font-face { font-family: Demo; src: url(demo.woff2); }';
     const compiler = createGssCompilerSession({ projectRoot: '/private/project' });
     const first = '/private/project/a.gss';
     const second = '/private/project/b.gss';
     expect(compiler.replaceStylesheet({ id: first, source }).committed).toBe(true);
-    expect(compiler.replaceStylesheet({ id: second, source: `\r\n${source.replace('1px;', '/*😀*/ 1px;')}` }).committed).toBe(true);
+    expect(
+      compiler.replaceStylesheet({
+        id: second,
+        source: `\r\n${source.replace('1px;', '/*😀*/ 1px;')}`
+      }).committed
+    ).toBe(true);
     const shared = compiler.finalize();
     expect(shared.report.resources).toBe(2);
-    expect(shared.manifest.resources.map(({ sources }) => sources)).toEqual([['a.gss', 'b.gss'], ['a.gss', 'b.gss']]);
+    expect(shared.manifest.resources.map(({ sources }) => sources)).toEqual([
+      ['a.gss', 'b.gss'],
+      ['a.gss', 'b.gss']
+    ]);
     expect(JSON.stringify(shared)).not.toContain('/private');
-    expect(compiler.replaceStylesheet({ id: second, source: source.replace('1px;', '2px;') })).toMatchObject({
-      committed: false, generation: 2, diagnostics: [{ code: 'GSS1301', phase: 'registry', id: second }]
+    expect(
+      compiler.replaceStylesheet({ id: second, source: source.replace('1px;', '2px;') })
+    ).toMatchObject({
+      committed: false,
+      generation: 2,
+      diagnostics: [{ code: 'GSS1301', phase: 'registry', id: second }]
     });
     expect(compiler.finalize()).toEqual(shared);
   });
 });
 
-it.each(['\uFEFF', '\uFFFE'])('keeps public outputs unchanged for a leading %j marker', (marker) => {
-  const source = '.card { & .icon, & .badge { color:red; } } ' +
-    '@keyframes pulse { from { width:1px; } to { width:2px; } }';
-  const compiler = createGssCompilerSession({ projectRoot: '/project' });
-  const baseline = createGssCompilerSession({ projectRoot: '/project' });
-  const id = '/project/card.gss';
-  const expected = baseline.replaceStylesheet({ id, source });
-  expect(expected.committed).toBe(true);
-  expect(compiler.replaceStylesheet({ id, source: marker + source })).toEqual(expected);
-  const shifted = compiler.finalize();
-  const original = baseline.finalize();
-  expect(snapshotSemanticView(shifted)).toEqual(snapshotSemanticView(original));
-  expect(shifted.sourceMap.sourcesContent).toEqual([marker + source]);
-});
+it.each(['\uFEFF', '\uFFFE'])(
+  'keeps public outputs unchanged for a leading %j marker',
+  (marker) => {
+    const source =
+      '.card { & .icon, & .badge { color:red; } } ' +
+      '@keyframes pulse { from { width:1px; } to { width:2px; } }';
+    const compiler = createGssCompilerSession({ projectRoot: '/project' });
+    const baseline = createGssCompilerSession({ projectRoot: '/project' });
+    const id = '/project/card.gss';
+    const expected = baseline.replaceStylesheet({ id, source });
+    expect(expected.committed).toBe(true);
+    expect(compiler.replaceStylesheet({ id, source: marker + source })).toEqual(expected);
+    const shifted = compiler.finalize();
+    const original = baseline.finalize();
+    expect(snapshotSemanticView(shifted)).toEqual(snapshotSemanticView(original));
+    expect(shifted.sourceMap.sourcesContent).toEqual([marker + source]);
+  }
+);

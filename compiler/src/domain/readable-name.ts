@@ -139,7 +139,9 @@ export function createReadableSourceMarker(
     'gss-s',
     `module_${encodeReadableNamePart(moduleId)}`,
     layer ? `layer_${encodeReadableNamePart(layer)}` : undefined,
-    condition && condition !== 'base' ? `condition_${encodeReadableNamePart(condition)}` : undefined,
+    condition && condition !== 'base'
+      ? `condition_${encodeReadableNamePart(condition)}`
+      : undefined,
     `path_${encodePath(path)}`
   ]
     .filter((part): part is string => part !== undefined)
@@ -159,7 +161,9 @@ export function createReadableTargetMarker(identity: ContextualRelationIdentity)
     identity.sourceAttribute
       ? `condition_${encodeReadableNamePart(identity.sourceAttribute)}`
       : undefined,
-    identity.targetSuffix ? `target-test_${encodeReadableNamePart(identity.targetSuffix)}` : undefined,
+    identity.targetSuffix
+      ? `target-test_${encodeReadableNamePart(identity.targetSuffix)}`
+      : undefined,
     identity.witnessKey ? `tests_${encodeReadableNamePart(identity.witnessKey)}` : undefined,
     ...(identity.authoredPath ? [`authored_${encodePath(identity.authoredPath)}`] : []),
     `source_${encodePath(identity.sourcePath)}`,

@@ -13,7 +13,9 @@ export const Card = () => <div className={styles.card} />;`
   };
   expect(adapter.supports(input.id)).toBe(true);
   expect(adapter.supports('/project/Card.gss')).toBe(false);
-  expect(adapter.discoverImports({ id: '/project/Plain.ts', source: 'export const x = 1;' })).toEqual([]);
+  expect(
+    adapter.discoverImports({ id: '/project/Plain.ts', source: 'export const x = 1;' })
+  ).toEqual([]);
   expect(adapter.discoverImports(input)).toEqual(['./Card.gss']);
 
   const result = adapter.transform({

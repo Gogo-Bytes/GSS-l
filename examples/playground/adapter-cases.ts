@@ -33,25 +33,29 @@ const cases: readonly AdapterCase[] = [
   {
     id: 'direct-alias',
     title: 'Immutable direct alias folded to string',
-    source: 'const card = styles.card; const view = <div className={card}><h2 className={card.title} /></div>;',
+    source:
+      'const card = styles.card; const view = <div className={card}><h2 className={card.title} /></div>;',
     contains: 'const card = "'
   },
   {
     id: 'conditional-alias',
     title: 'Conditional branch folded to strings',
-    source: 'const branch = active ? styles.card : styles.panel; const view = <div className={branch} />;',
+    source:
+      'const branch = active ? styles.card : styles.panel; const view = <div className={branch} />;',
     contains: 'active ? "'
   },
   {
     id: 'mixed-alias',
     title: 'Mixed scope and external string branch works cleanly',
-    source: "const branch = active ? styles.card : 'external'; const view = <div className={branch} />;",
+    source:
+      "const branch = active ? styles.card : 'external'; const view = <div className={branch} />;",
     contains: ": 'external'"
   },
   {
     id: 'mutable-string',
     title: 'Mutable string variable reassigned with static paths',
-    source: 'let cls = styles.card; if (active) cls = styles.panel; const view = <div className={cls} />;',
+    source:
+      'let cls = styles.card; if (active) cls = styles.panel; const view = <div className={cls} />;',
     contains: 'let cls = "'
   },
   {
@@ -63,7 +67,8 @@ const cases: readonly AdapterCase[] = [
   {
     id: 'cross-module-warning',
     title: 'Same-element cross-module composition warning',
-    source: "import other from './Other.gss'; const view = <div className={[styles.card, other.badge].join(' ')} />;",
+    source:
+      "import other from './Other.gss'; const view = <div className={[styles.card, other.badge].join(' ')} />;",
     diagnostic: 'GSS2107'
   },
   {

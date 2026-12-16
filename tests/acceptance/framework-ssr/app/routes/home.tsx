@@ -10,13 +10,24 @@ export function loader({ request }: Route.LoaderArgs) {
 }
 export default function Home({ loaderData }: Route.ComponentProps) {
   const [selected, setSelected] = useState(loaderData.selected);
-  return <section data-testid="home">
-    <Child className={styles.title} />
-    <p data-testid="token">{loaderData.token}</p><div data-testid="art" className={styles.art} />
-    <button type="button" aria-pressed={selected} onClick={() => setSelected(!selected)}>Select note</button>
-    <div data-testid="note" className={selected ? `${card.note} ${card.selected}` : card.note}>GSS note</div>
-    <style>{`:where(#reference) .note { inline-size: 40px; width: 80px; }
+  return (
+    <section data-testid="home">
+      <Child className={styles.title} />
+      <p data-testid="token">{loaderData.token}</p>
+      <div data-testid="art" className={styles.art} />
+      <button type="button" aria-pressed={selected} onClick={() => setSelected(!selected)}>
+        Select note
+      </button>
+      <div data-testid="note" className={selected ? `${card.note} ${card.selected}` : card.note}>
+        GSS note
+      </div>
+      <style>{`:where(#reference) .note { inline-size: 40px; width: 80px; }
              :where(#reference) .note.selected { border-radius: 6px; }`}</style>
-    <div id="reference"><div data-testid="native" className={selected ? 'note selected' : 'note'}>Native note</div></div>
-  </section>;
+      <div id="reference">
+        <div data-testid="native" className={selected ? 'note selected' : 'note'}>
+          Native note
+        </div>
+      </div>
+    </section>
+  );
 }

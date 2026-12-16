@@ -31,7 +31,12 @@ export function isAncestorAttributeRule(rule: ParsedStyleRule): boolean {
     rule.relations.every((relation) => relation === 'descendant') &&
     rule.nodes
       .slice(0, -1)
-      .some((node) => node.attributes.length > 0 || Boolean(node.tagPrefix) || Boolean(node.externalQualifiers?.length))
+      .some(
+        (node) =>
+          node.attributes.length > 0 ||
+          Boolean(node.tagPrefix) ||
+          Boolean(node.externalQualifiers?.length)
+      )
   );
 }
 
@@ -40,10 +45,7 @@ export function isObservedRule(rule: Pick<OwnershipShape, 'nodes'>): boolean {
 }
 
 export function isStructuralRuntimeRule(rule: ParsedStyleRule): boolean {
-  return (
-    rule.relations.some((relation) => relation !== 'descendant') &&
-    !isObservedRule(rule)
-  );
+  return rule.relations.some((relation) => relation !== 'descendant') && !isObservedRule(rule);
 }
 
 export function isLocalElementRule(rule: ParsedStyleRule): boolean {
@@ -61,7 +63,12 @@ export function isOwnedCurrentSubject(rule: ParsedStyleRule): boolean {
     !rule.externalCondition &&
     rule.relations.every((r) => r === 'descendant') &&
     rule.nodes.every((node, index) => {
-      if (node.pseudoElement || node.hasConditions.length > 0 || node.tagPrefix || node.externalQualifiers?.length) {
+      if (
+        node.pseudoElement ||
+        node.hasConditions.length > 0 ||
+        node.tagPrefix ||
+        node.externalQualifiers?.length
+      ) {
         return false;
       }
       if (index === rule.nodes.length - 1) {
@@ -96,7 +103,9 @@ export function isCurrentStateRule(rule: ParsedStyleRule): boolean {
     rule.relations.every((relation) => relation === 'descendant') &&
     rule.nodes.at(-1)!.states.length > 0 &&
     rule.nodes.slice(0, -1).every((node) => !hasNodeDomTests(node)) &&
-    rule.nodes.every((node) => node.attributes.length === 0 && !node.tagPrefix && !node.externalQualifiers?.length) &&
+    rule.nodes.every(
+      (node) => node.attributes.length === 0 && !node.tagPrefix && !node.externalQualifiers?.length
+    ) &&
     !isObservedRule(rule) &&
     rule.nodes.every((node) => node.pseudoElement === null)
   );
@@ -107,9 +116,7 @@ export function isPureOwnershipRule(rule: OwnershipShape): boolean {
     rule.relations.every((relation) => relation === 'descendant') &&
     rule.nodes.every(
       (node) =>
-        !hasNodeDomTests(node) &&
-        node.hasConditions.length === 0 &&
-        node.pseudoElement === null
+        !hasNodeDomTests(node) && node.hasConditions.length === 0 && node.pseudoElement === null
     )
   );
 }

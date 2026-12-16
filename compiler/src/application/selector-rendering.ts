@@ -1,7 +1,14 @@
 import selectorParser from 'postcss-selector-parser';
 import { mapScopeSelectors, serializeIdentifier } from '../domain/css-syntax.js';
-import type { ParsedAttributeCondition, ParsedCondition, ParsedSelectorNode } from '../domain/parsed-stylesheet.js';
-import type { ContextualRelationIdentity, ObservedRelationIdentity } from '../domain/readable-name.js';
+import type {
+  ParsedAttributeCondition,
+  ParsedCondition,
+  ParsedSelectorNode
+} from '../domain/parsed-stylesheet.js';
+import type {
+  ContextualRelationIdentity,
+  ObservedRelationIdentity
+} from '../domain/readable-name.js';
 import type { DomWitness } from '../domain/selector-bindings.js';
 import type { NameAllocatorPort } from './name-allocator.js';
 import { ensureScopePath, type MutableScopeNode } from './scope-exports.js';
@@ -66,16 +73,20 @@ export function renderNodeQualifiers(
   const states = renderStateSuffix(node.states, moduleId, nameAllocator, roots, localMarkers);
   // Observations on an anchor (including an external target's owner) must
   // stay on that node. Each group is required, its alternatives form a list.
-  const observations = node.hasConditions.map(({ alternatives }) => {
-    const branches = alternatives.map(observation => {
-      const selector = observation.observedClass
-        ? `.${serializeIdentifier(observation.observedClass)}${observation.observedState ? `:${observation.observedState}` : ''}`
-        : observation.observedResidual!;
-      return renderObservedCombinator(observation.relation) +
-        renderNativeSelector(selector, moduleId, nameAllocator, roots, localMarkers);
-    });
-    return `:has(${branches.join(',')})`;
-  }).join('');
+  const observations = node.hasConditions
+    .map(({ alternatives }) => {
+      const branches = alternatives.map((observation) => {
+        const selector = observation.observedClass
+          ? `.${serializeIdentifier(observation.observedClass)}${observation.observedState ? `:${observation.observedState}` : ''}`
+          : observation.observedResidual!;
+        return (
+          renderObservedCombinator(observation.relation) +
+          renderNativeSelector(selector, moduleId, nameAllocator, roots, localMarkers)
+        );
+      });
+      return `:has(${branches.join(',')})`;
+    })
+    .join('');
   const pseudo = node.pseudoElement ? `::${node.pseudoElement}` : '';
   return {
     prefix,
@@ -94,15 +105,19 @@ export function bindScopeConditions(
     const previous = bound.get(condition);
     if (previous) return previous;
     const markers = new Set<string>();
-    const renderedQuery = mapScopeSelectors(condition.query, selector =>
+    const renderedQuery = mapScopeSelectors(condition.query, (selector) =>
       renderNativeSelector(selector, moduleId, nameAllocator, roots, markers)
     );
-    const result = { ...condition, renderedQuery, ...(markers.size ? { scopeModule: moduleId } : {}) };
+    const result = {
+      ...condition,
+      renderedQuery,
+      ...(markers.size ? { scopeModule: moduleId } : {})
+    };
     bound.set(condition, result);
     return result;
   }
   return <T extends { conditions: readonly ParsedCondition[] }>(rule: T): T =>
-    rule.conditions.some(c => c.kind === 'scope')
+    rule.conditions.some((c) => c.kind === 'scope')
       ? { ...rule, conditions: rule.conditions.map(bind) }
       : rule;
 }

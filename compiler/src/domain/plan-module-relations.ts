@@ -46,7 +46,10 @@ export function planModuleRelations(
   });
 
   const plannedDescendants = hasDescendantConditions
-    ? planDescendantConditions(bindDescendantConditions(descendantRules, declaredPaths), orderedRules)
+    ? planDescendantConditions(
+        bindDescendantConditions(descendantRules, declaredPaths),
+        orderedRules
+      )
     : undefined;
 
   const plannedStructural = planStructuralRelations(
@@ -91,9 +94,10 @@ export function collectModuleOrderCandidates(
   } = plan;
 
   return [
-    ...(plannedDescendants ??
-      planDescendantConditions(bindDescendantConditions(descendantRules, declaredPaths)))
-      .candidates,
+    ...(
+      plannedDescendants ??
+      planDescendantConditions(bindDescendantConditions(descendantRules, declaredPaths))
+    ).candidates,
     ...plannedStructural.instances,
     ...plannedPseudos.candidates,
     ...[...sameNodeAnchors, ...externalAnchors].map(({ rule, targetPath }) => ({

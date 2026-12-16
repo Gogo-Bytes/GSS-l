@@ -8,9 +8,22 @@ export function snapshotSemanticView(snapshot: FinalizedGssSnapshot) {
     manifest: {
       modules: snapshot.manifest.modules,
       moduleDetails: snapshot.manifest.moduleDetails,
-      resources: snapshot.manifest.resources.map(({ kind, name, sources }) => ({ kind, name, sources })),
-      rules: snapshot.manifest.rules.map(({ kind, className, selector, property, value, important, sources }) =>
-        ({ kind, className, selector, property, value, important, sources }))
+      resources: snapshot.manifest.resources.map(({ kind, name, sources }) => ({
+        kind,
+        name,
+        sources
+      })),
+      rules: snapshot.manifest.rules.map(
+        ({ kind, className, selector, property, value, important, sources }) => ({
+          kind,
+          className,
+          selector,
+          property,
+          value,
+          important,
+          sources
+        })
+      )
     },
     report: snapshot.report
   };

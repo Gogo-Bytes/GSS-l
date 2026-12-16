@@ -55,7 +55,7 @@ export function Card() {
 
 ## 接入项目
 
-- **React + Vite：** 在现有 Vite React 插件旁配置 `gss({ adapter: gssReact() })`。构建期静态内联会将 `styles.card.title`、`styles['card-header']` 及局部不可变别名直接替换为类名字符串，生产包零 `.gss` JS 运行时对象。包尚未发布；要在仓库外试用，按 [React TS 模板接入指南](docs/VITE-TEMPLATE-ACCEPTANCE.md) 从本地 tarball 安装。服务端渲染另见 [React Router Framework SSR](docs/FRAMEWORK-SSR-ACCEPTANCE.md)。
+- **React + Vite：** 在现有 Vite React 插件旁配置 `gss({ adapter: gssReact() })`。构建期静态内联会将 `styles.card.title`、`styles['card-header']` 及局部不可变别名直接替换为类名字符串，生产包零 `.gss` JS 运行时对象。包尚未发布，可在仓库内运行 `corepack pnpm vite-template:check` 与 `corepack pnpm framework-ssr:check` 验证模板与 SSR 接入。
 - [Rspack](integrations/rspack/README.md) 和 [webpack](integrations/webpack/README.md) 使用 `gss({ adapter: react() })` 配合 `gssCssMinimizers`。[Rsbuild](integrations/rsbuild/README.md) 使用 `pluginGss({ adapter: react() })`，由插件接入 CSS 处理链。
 - **TypeScript：** 消费项目直接声明开发依赖 `@gss-l/types`，在环境声明文件中添加 `/// <reference types="@gss-l/types/client" />`。已有 Vite 项目也可用 `@gss-l/vite/client`。`styles.xx.xx` 在用户侧纯作字符串使用，不生成逐文件 `.d.ts` 补全；未知静态路径在构建期替换为空串 `""` 并输出终端警告 `GSS2001`，动态计算属性（如 `styles[key]`）报错 `GSS2002`。
 
@@ -80,4 +80,4 @@ export function Card() {
 
 [GitHub Issues](https://github.com/Gogo-Bytes/GSS-l/issues) 跟踪缺陷和后续工作。报告样式问题时，请附上最小 `.gss`、实际使用的 JSX 路径、宿主与版本，以及期望和实际效果。
 
-修改代码前阅读[仓库协作规范](AGENTS.md)。`corepack pnpm verify` 运行 lint、构建、单元测试与类型检查，**不含浏览器验收**；按改动范围选择[验证入口](docs/VALIDATION-EVIDENCE.md)。维护交接见 [HANDOFF](docs/HANDOFF.md)。
+修改代码前阅读[仓库协作规范](AGENTS.md)。`corepack pnpm verify` 运行 lint、构建、单元测试与类型检查，**不含浏览器验收**；浏览器与模板验收脚本见 [package.json](package.json) 与 [STATUS](docs/STATUS.md)。

@@ -2,7 +2,10 @@ import { getOwnershipPath } from '../domain/ownership-path.js';
 import type { ParsedStyleRule } from '../domain/parsed-stylesheet.js';
 import type { DescendantInstance } from '../domain/plan-descendant-conditions.js';
 import { sameStringArray } from '../domain/plan-structural-relations.js';
-import type { ContextualRelationIdentity, PureDeclarationIdentity } from '../domain/readable-name.js';
+import type {
+  ContextualRelationIdentity,
+  PureDeclarationIdentity
+} from '../domain/readable-name.js';
 import { isPseudoElementRule } from '../domain/rule-classification.js';
 import { boundPredicates } from '../domain/selector-bindings.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
@@ -56,10 +59,9 @@ export function emitPseudoRules(
         sourcePath,
         targetPath,
         relations: rule.relations.slice(instance.sourceIndex),
-        witnessKey: [
-          ...boundPredicates(instance),
-          `::${rule.nodes.at(-1)!.pseudoElement!}`
-        ].join('|'),
+        witnessKey: [...boundPredicates(instance), `::${rule.nodes.at(-1)!.pseudoElement!}`].join(
+          '|'
+        ),
         ...(!sameStringArray(authoredPath, targetPath) ? { authoredPath } : {})
       };
       const targetMarker = nameAllocator.createTargetMarker(relationIdentity);
@@ -110,9 +112,7 @@ export function emitPseudoRules(
     const hasExtraTests = Boolean(
       node.attributes.length > 0 || node.tagPrefix || node.externalQualifiers?.length
     );
-    const state = hasExtraTests
-      ? `compound:${prefix}|${suffix}`
-      : node.states.join(':') || 'self';
+    const state = hasExtraTests ? `compound:${prefix}|${suffix}` : node.states.join(':') || 'self';
     const stateMarkers = [...localMarkers];
     const classWeight = witnesses[0]!.classWeight;
 

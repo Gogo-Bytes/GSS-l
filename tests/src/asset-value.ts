@@ -31,12 +31,17 @@ export function referenceImageUrl(value: string): { url?: string } | undefined {
         character = rest[0]!;
         index++;
       }
-    } else if (quote ? character === quote : /[\t\n\r\f ()'"]/.test(character) || body.slice(index, index + 2) === '/*') {
+    } else if (
+      quote
+        ? character === quote
+        : /[\t\n\r\f ()'"]/.test(character) || body.slice(index, index + 2) === '/*'
+    ) {
       return undefined;
     }
     url += character;
   }
-  if (!url || Array.from(url).some((character) => !validCodePoint(character.codePointAt(0)!))) return undefined;
+  if (!url || Array.from(url).some((character) => !validCodePoint(character.codePointAt(0)!)))
+    return undefined;
   return { url };
 }
 
@@ -49,8 +54,9 @@ export function referenceContentValue(value: string): boolean {
   let quote: string | undefined;
   for (const character of value) {
     if (character === '\\') return false;
-    if (quote) { if (character === quote) quote = undefined; }
-    else if (character === '"' || character === "'") quote = character;
+    if (quote) {
+      if (character === quote) quote = undefined;
+    } else if (character === '"' || character === "'") quote = character;
     else if (character === '(' || character === ')') return false;
   }
   return quote === undefined;

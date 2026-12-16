@@ -8,15 +8,8 @@ import type {
 } from '../domain/parsed-stylesheet.js';
 import type { PureDeclarationIdentity } from '../domain/readable-name.js';
 import { declarationSequence } from '../domain/validate-declarations.js';
-import {
-  identifyAssetValue,
-  identifyDeclaration,
-  type AssetBindings
-} from './asset-values.js';
-import type {
-  CompatibilityTransformer,
-  PhysicalDeclaration
-} from './compatibility-transformer.js';
+import { identifyAssetValue, identifyDeclaration, type AssetBindings } from './asset-values.js';
+import type { CompatibilityTransformer, PhysicalDeclaration } from './compatibility-transformer.js';
 
 type DeclarationIdentity = Pick<
   PureDeclarationIdentity,

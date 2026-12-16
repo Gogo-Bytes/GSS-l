@@ -146,7 +146,9 @@ export function parseLayerNames(value: string): string[] {
     if (!name || name.endsWith('.')) {
       const ident = wholeIdentifier(part);
       if (!ident) return [];
-      name += serializeIdentifier(ident.value).replaceAll('\\.', '\\2e ').replaceAll('\\#', '\\23 ');
+      name += serializeIdentifier(ident.value)
+        .replaceAll('\\.', '\\2e ')
+        .replaceAll('\\#', '\\23 ');
     } else if (part === '.' && !spaced) {
       name += '.';
     } else if (token.type === cssToken.Comma) {

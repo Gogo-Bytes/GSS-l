@@ -1,8 +1,16 @@
-import { getOwnershipPath, isSubsequence, matchesOwnedTarget, selectorClassWeight } from './ownership-path.js';
+import {
+  getOwnershipPath,
+  isSubsequence,
+  matchesOwnedTarget,
+  selectorClassWeight
+} from './ownership-path.js';
 import type { ParsedCondition, ParsedStyleRule, SelectorRelation } from './parsed-stylesheet.js';
 import { hasNodeDomTests } from './rule-classification.js';
 
-export type DescendantRule = Pick<ParsedStyleRule, 'nodes' | 'selectorListGuard' | 'extraClassWeight'> & {
+export type DescendantRule = Pick<
+  ParsedStyleRule,
+  'nodes' | 'selectorListGuard' | 'extraClassWeight'
+> & {
   conditions: readonly Pick<ParsedCondition, 'kind' | 'query'>[];
   layer: string | null;
   sourceOrdinal: number;
@@ -35,7 +43,9 @@ export function boundPredicates({ witnesses, rule }: WitnessBinding): string[] {
       ...(node.externalQualifiers ?? []).map((q) => `ext:${q}`),
       ...node.states,
       ...node.attributes.map((a) =>
-        a.operator === 'native' ? a.selector : `${a.attribute}${a.operator ?? ''}${a.operator === '=' ? a.value : ''}`
+        a.operator === 'native'
+          ? a.selector
+          : `${a.attribute}${a.operator ?? ''}${a.operator === '=' ? a.value : ''}`
       )
     ];
     return extras.map((test) => `${w.path.join('/')}::${test}`);
@@ -100,9 +110,7 @@ export function bindDescendantConditions<R extends DescendantRule>(
     targetPath,
     bindings: rules.flatMap((rule) => {
       const sourceIndex = rule.nodes.findIndex(hasNodeDomTests);
-      const ancestors = rule.nodes
-        .slice(0, -1)
-        .flatMap((n, i) => (hasNodeDomTests(n) ? [i] : []));
+      const ancestors = rule.nodes.slice(0, -1).flatMap((n, i) => (hasNodeDomTests(n) ? [i] : []));
       const weight = selectorClassWeight(rule);
       return descendantWitnesses(getOwnershipPath(rule.nodes), targetPath, ancestors, weight).map(
         (witnesses) => {
@@ -146,7 +154,10 @@ export function bindStructuralRelations(
       nodeIndex,
       path: targetPath.slice(0, nodeIndex + 1),
       incoming: i === 0 ? null : rule.relations[nodeIndex - 1]!,
-      classWeight: nodeIndex - (indices[i - 1] ?? -1) + (i === indices.length - 1 ? rule.extraClassWeight ?? 0 : 0)
+      classWeight:
+        nodeIndex -
+        (indices[i - 1] ?? -1) +
+        (i === indices.length - 1 ? (rule.extraClassWeight ?? 0) : 0)
     }));
     const specificity = witnesses.reduce(
       (sum, w) => sum + nodeStrength(rule, w.nodeIndex),

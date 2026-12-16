@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createGssCompilerSession, type GssCompilerConfig, type ReplaceStylesheetInput } from '../src/index.js';
+import {
+  createGssCompilerSession,
+  type GssCompilerConfig,
+  type ReplaceStylesheetInput
+} from '../src/index.js';
 
 const root = '/project';
 const sources = {
@@ -33,7 +37,9 @@ function random(seed: number): () => number {
   };
 }
 
-function withoutGeneration(snapshot: ReturnType<ReturnType<typeof createGssCompilerSession>['finalize']>) {
+function withoutGeneration(
+  snapshot: ReturnType<ReturnType<typeof createGssCompilerSession>['finalize']>
+) {
   return { css: snapshot.css, manifest: snapshot.manifest, report: snapshot.report };
 }
 
@@ -42,13 +48,21 @@ it('keeps Unicode-distinct resource and global pass-through Module order indepen
   const compile = (order: readonly string[]) => {
     const session = createGssCompilerSession({ projectRoot: root });
     for (const id of order) {
-      expect(session.replaceStylesheet({ id: `${root}/${id}`, source:
-        '@keyframes pulse { to { opacity: 1; } } body { margin: 0; } .card { future-paint: red; animation-name: pulse; }' }))
-        .toMatchObject({ committed: true, module: { compilationMode: 'atomic' } });
+      expect(
+        session.replaceStylesheet({
+          id: `${root}/${id}`,
+          source:
+            '@keyframes pulse { to { opacity: 1; } } body { margin: 0; } .card { future-paint: red; animation-name: pulse; }'
+        })
+      ).toMatchObject({ committed: true, module: { compilationMode: 'atomic' } });
     }
     const snapshot = session.finalize();
-    return { css: snapshot.css, sourceMap: snapshot.sourceMap,
-      manifest: snapshot.manifest, report: snapshot.report };
+    return {
+      css: snapshot.css,
+      sourceMap: snapshot.sourceMap,
+      manifest: snapshot.manifest,
+      report: snapshot.report
+    };
   };
   const first = compile(ids);
   expect(first).toEqual(compile([...ids].reverse()));
@@ -59,35 +73,59 @@ it('keeps Unicode-distinct resource and global pass-through Module order indepen
 
 const assetCensus: readonly (readonly Omit<ReplaceStylesheetInput, 'id'>[])[] = [
   [
-    { source: '@font-face { font-family: Bound; src: url("./face.woff2"); } .card { display: flex; }',
-      assetReferences: [{ url: './face.woff2', identity: 'fonts/shared.woff2' }] },
-    { source: '.card { background-image: url("./image.svg"); }',
-      assetReferences: [{ url: './image.svg', identity: 'images/one.svg' }] }
+    {
+      source:
+        '@font-face { font-family: Bound; src: url("./face.woff2"); } .card { display: flex; }',
+      assetReferences: [{ url: './face.woff2', identity: 'fonts/shared.woff2' }]
+    },
+    {
+      source: '.card { background-image: url("./image.svg"); }',
+      assetReferences: [{ url: './image.svg', identity: 'images/one.svg' }]
+    }
   ],
   [
-    { source: '@font-face { font-family: Bound; src: url("../alias.woff2"); } .badge { color: red; }',
-      assetReferences: [{ url: '../alias.woff2', identity: 'fonts/shared.woff2' }] },
-    { source: '@font-face { font-family: Other; src: url("./other.woff2"); } .badge { color: blue; }',
-      assetReferences: [{ url: './other.woff2', identity: 'fonts/other.woff2' }] }
+    {
+      source:
+        '@font-face { font-family: Bound; src: url("../alias.woff2"); } .badge { color: red; }',
+      assetReferences: [{ url: '../alias.woff2', identity: 'fonts/shared.woff2' }]
+    },
+    {
+      source:
+        '@font-face { font-family: Other; src: url("./other.woff2"); } .badge { color: blue; }',
+      assetReferences: [{ url: './other.woff2', identity: 'fonts/other.woff2' }]
+    }
   ],
   [
-    { source: '@keyframes pulse { to { background-image: url("./frame.svg"); } } .motion { animation-name: pulse; }',
-      assetReferences: [{ url: './frame.svg', identity: 'images/frame.svg' }] },
+    {
+      source:
+        '@keyframes pulse { to { background-image: url("./frame.svg"); } } .motion { animation-name: pulse; }',
+      assetReferences: [{ url: './frame.svg', identity: 'images/frame.svg' }]
+    },
     { source: '.motion { opacity: 0.5; }' }
   ],
   [
-    { source: '.fallback { flex-direction: column; background-image: url("./image.svg"); }',
-      assetReferences: [{ url: './image.svg', identity: 'images/one.svg' }] },
+    {
+      source: '.fallback { flex-direction: column; background-image: url("./image.svg"); }',
+      assetReferences: [{ url: './image.svg', identity: 'images/one.svg' }]
+    },
     { source: '.fallback { display: flex; }' }
   ],
   [
-    { source: '@property --tone { syntax: "<color>"; inherits: false; initial-value: red; } .tone { color: var(--tone); }' },
+    {
+      source:
+        '@property --tone { syntax: "<color>"; inherits: false; initial-value: red; } .tone { color: var(--tone); }'
+    },
     { source: '.tone { color: green; }' }
   ],
   [
-    { source: '@property --tone { syntax: "<color>"; inherits: false; initial-value: red; } .theme { color: var(--tone); }' },
-    { source: '.theme { background-image: url("../alias.svg"); }',
-      assetReferences: [{ url: '../alias.svg', identity: 'images/one.svg' }] }
+    {
+      source:
+        '@property --tone { syntax: "<color>"; inherits: false; initial-value: red; } .theme { color: var(--tone); }'
+    },
+    {
+      source: '.theme { background-image: url("../alias.svg"); }',
+      assetReferences: [{ url: '../alias.svg', identity: 'images/one.svg' }]
+    }
   ]
 ];
 
@@ -117,45 +155,80 @@ describe.each(targetCases)('target-aware bound resource census: $name', ({ stage
         expect(session.invalidate(id)).toEqual({ id, changed, generation });
       } else if (action === 1 || action === 2) {
         const previous = session.finalize({ resolveAssetUrl: (identity) => `/one/${identity}` });
-        const failed = session.replaceStylesheet(action === 1
-          ? { id, source: '@property --leak { syntax: "<color>"; inherits: false; initial-value: blue; } ' + invalid }
-          : { id, source: '.bad { background-image: url("bad.svg"); }', assetReferences: [
-            { url: 'bad.svg', identity: 'bad-one.svg' }, { url: 'bad.svg', identity: 'bad-two.svg' }
-          ] });
-        expect(failed).toMatchObject({ committed: false, generation,
-          diagnostics: [{ code: action === 1 ? 'GSS1001' : 'GSS1501' }] });
-        expect(session.finalize({ resolveAssetUrl: (identity) => `/one/${identity}` })).toEqual(previous);
+        const failed = session.replaceStylesheet(
+          action === 1
+            ? {
+                id,
+                source:
+                  '@property --leak { syntax: "<color>"; inherits: false; initial-value: blue; } ' +
+                  invalid
+              }
+            : {
+                id,
+                source: '.bad { background-image: url("bad.svg"); }',
+                assetReferences: [
+                  { url: 'bad.svg', identity: 'bad-one.svg' },
+                  { url: 'bad.svg', identity: 'bad-two.svg' }
+                ]
+              }
+        );
+        expect(failed).toMatchObject({
+          committed: false,
+          generation,
+          diagnostics: [{ code: action === 1 ? 'GSS1001' : 'GSS1501' }]
+        });
+        expect(session.finalize({ resolveAssetUrl: (identity) => `/one/${identity}` })).toEqual(
+          previous
+        );
       } else {
         const variant = (next() >>> 16) % 2;
         const input = assetCensus[slot]![variant]!;
         visited.add(`${slot}:${variant}`);
-        expect(session.replaceStylesheet({ id, ...input })).toMatchObject({ committed: true, generation: ++generation });
+        expect(session.replaceStylesheet({ id, ...input })).toMatchObject({
+          committed: true,
+          generation: ++generation
+        });
         live.set(slot, input);
       }
 
       // Reverse order is deliberately different from the mutation-history census.
       const clean = createGssCompilerSession(config);
       for (const [slot, input] of [...live].sort(([a], [b]) => b - a)) {
-        expect(clean.replaceStylesheet({ id: `${root}/${slot}.gss`, ...input }).committed).toBe(true);
+        expect(clean.replaceStylesheet({ id: `${root}/${slot}.gss`, ...input }).committed).toBe(
+          true
+        );
       }
       for (const deployment of ['one', 'two']) {
         const resolved: string[] = [];
-        const snapshot = session.finalize({ resolveAssetUrl: (identity) => {
-          resolved.push(identity);
-          return `/${deployment}/${identity}`;
-        } });
+        const snapshot = session.finalize({
+          resolveAssetUrl: (identity) => {
+            resolved.push(identity);
+            return `/${deployment}/${identity}`;
+          }
+        });
         expect(snapshot.generation).toBe(generation);
-        expect(withoutGeneration(snapshot)).toEqual(withoutGeneration(clean.finalize({
-          resolveAssetUrl: (identity) => `/${deployment}/${identity}`
-        })));
-        const assets = [...new Set([...live.values()].flatMap((input) =>
-          (input.assetReferences ?? []).map(({ identity }) => identity)))].sort();
+        expect(withoutGeneration(snapshot)).toEqual(
+          withoutGeneration(
+            clean.finalize({
+              resolveAssetUrl: (identity) => `/${deployment}/${identity}`
+            })
+          )
+        );
+        const assets = [
+          ...new Set(
+            [...live.values()].flatMap((input) =>
+              (input.assetReferences ?? []).map(({ identity }) => identity)
+            )
+          )
+        ].sort();
         expect(resolved.sort()).toEqual(assets);
         expect(snapshot.css).not.toContain('--leak');
         expect(snapshot.css).not.toContain('bad-one.svg');
       }
       for (const [slot] of live) {
-        expect(session.getScopeSchema(`${root}/${slot}.gss`)).toEqual(clean.getScopeSchema(`${root}/${slot}.gss`));
+        expect(session.getScopeSchema(`${root}/${slot}.gss`)).toEqual(
+          clean.getScopeSchema(`${root}/${slot}.gss`)
+        );
       }
     }
     expect([...actions].sort()).toEqual([0, 1, 2, 3, 4]);
@@ -167,57 +240,74 @@ describe.each(targetCases)('target-aware bound resource census: $name', ({ stage
 });
 
 describe('full-census snapshot convergence through the public session', () => {
-  it.each([1, 7, 19, 37, 101, 4099])('rebuilds the same live set after seeded mutation history %i', (seed) => {
-    const next = random(seed);
-    const session = createGssCompilerSession({ projectRoot: root });
-    const live = new Map<ModuleId, string>();
-    const visited = new Set<ModuleId>();
-    const actions = new Set<number>();
-    let generation = 0;
+  it.each([1, 7, 19, 37, 101, 4099])(
+    'rebuilds the same live set after seeded mutation history %i',
+    (seed) => {
+      const next = random(seed);
+      const session = createGssCompilerSession({ projectRoot: root });
+      const live = new Map<ModuleId, string>();
+      const visited = new Set<ModuleId>();
+      const actions = new Set<number>();
+      let generation = 0;
 
-    for (let step = 0; step < 36; step++) {
-      const name = ids[(next() >>> 16) % ids.length]!;
-      const id = `${root}/${name}`;
-      const action = (next() >>> 16) % 5;
-      visited.add(name);
-      actions.add(action);
-      if (action === 0) {
-        const result = session.invalidate(id);
-        const changed = live.delete(name);
-        if (changed) generation++;
-        expect(result).toMatchObject({ changed, generation });
-      } else {
-        const source = action === 1 ? invalid : sources[name][(next() >>> 16) % sources[name].length]!;
-        const result = session.replaceStylesheet({ id, source });
-        if (source === invalid) {
-          expect(result).toMatchObject({ committed: false, generation, diagnostics: [{ code: 'GSS1001' }] });
+      for (let step = 0; step < 36; step++) {
+        const name = ids[(next() >>> 16) % ids.length]!;
+        const id = `${root}/${name}`;
+        const action = (next() >>> 16) % 5;
+        visited.add(name);
+        actions.add(action);
+        if (action === 0) {
+          const result = session.invalidate(id);
+          const changed = live.delete(name);
+          if (changed) generation++;
+          expect(result).toMatchObject({ changed, generation });
         } else {
-          expect(result).toMatchObject({
-            committed: true,
-            diagnostics: []
-          });
-          live.set(name, source);
-          generation++;
-          expect(result.generation).toBe(generation);
+          const source =
+            action === 1 ? invalid : sources[name][(next() >>> 16) % sources[name].length]!;
+          const result = session.replaceStylesheet({ id, source });
+          if (source === invalid) {
+            expect(result).toMatchObject({
+              committed: false,
+              generation,
+              diagnostics: [{ code: 'GSS1001' }]
+            });
+          } else {
+            expect(result).toMatchObject({
+              committed: true,
+              diagnostics: []
+            });
+            live.set(name, source);
+            generation++;
+            expect(result.generation).toBe(generation);
+          }
         }
-      }
 
-      const clean = createGssCompilerSession({ projectRoot: root });
-      for (const [moduleId, source] of [...live].sort(([left], [right]) => left.localeCompare(right))) {
-        expect(clean.replaceStylesheet({ id: `${root}/${moduleId}`, source }).committed).toBe(true);
+        const clean = createGssCompilerSession({ projectRoot: root });
+        for (const [moduleId, source] of [...live].sort(([left], [right]) =>
+          left.localeCompare(right)
+        )) {
+          expect(clean.replaceStylesheet({ id: `${root}/${moduleId}`, source }).committed).toBe(
+            true
+          );
+        }
+        const snapshot = session.finalize();
+        expect(snapshot.generation).toBe(generation);
+        expect(withoutGeneration(snapshot)).toEqual(withoutGeneration(clean.finalize()));
+        expect(snapshot.manifest.modules).toEqual([...live.keys()].sort());
+        const fontOwners = ['a.gss', 'b.gss'].filter((moduleId) =>
+          live.get(moduleId as ModuleId)?.includes('@font-face')
+        );
+        expect(
+          snapshot.manifest.resources.filter(({ kind }) => kind === 'font-face')
+        ).toMatchObject(
+          fontOwners.length
+            ? [{ kind: 'font-face', name: 'Example|normal|normal|normal|all', sources: fontOwners }]
+            : []
+        );
+        expect((snapshot.css.match(/@font-face/g) ?? []).length).toBe(fontOwners.length ? 1 : 0);
       }
-      const snapshot = session.finalize();
-      expect(snapshot.generation).toBe(generation);
-      expect(withoutGeneration(snapshot)).toEqual(withoutGeneration(clean.finalize()));
-      expect(snapshot.manifest.modules).toEqual([...live.keys()].sort());
-      const fontOwners = ['a.gss', 'b.gss'].filter((moduleId) =>
-        live.get(moduleId as ModuleId)?.includes('@font-face'));
-      expect(snapshot.manifest.resources.filter(({ kind }) => kind === 'font-face')).toMatchObject(
-        fontOwners.length ? [{ kind: 'font-face', name: 'Example|normal|normal|normal|all', sources: fontOwners }] : []
-      );
-      expect((snapshot.css.match(/@font-face/g) ?? []).length).toBe(fontOwners.length ? 1 : 0);
+      expect([...visited].sort()).toEqual(ids);
+      expect([...actions].sort()).toEqual([0, 1, 2, 3, 4]);
     }
-    expect([...visited].sort()).toEqual(ids);
-    expect([...actions].sort()).toEqual([0, 1, 2, 3, 4]);
-  });
+  );
 });

@@ -4,7 +4,14 @@ import postcssNesting from 'postcss-nesting';
 import PreviousMap from 'postcss/lib/previous-map';
 import selectorParser from 'postcss-selector-parser';
 import type { ParsedStylesheet } from '../application/css-parser-port.js';
-import { asciiLowercase, importReference, mapScopeSelectors, resourceIdentifier, trimCssWhitespace, wholeIdentifier } from '../domain/css-syntax.js';
+import {
+  asciiLowercase,
+  importReference,
+  mapScopeSelectors,
+  resourceIdentifier,
+  trimCssWhitespace,
+  wholeIdentifier
+} from '../domain/css-syntax.js';
 import { encodeReadableNamePart } from '../domain/readable-name.js';
 import type {
   ParsedCondition,
@@ -25,7 +32,10 @@ import {
   parsePropertyRegistration,
   type SourceSpanReader
 } from './postcss-resource-parser.js';
-import { collectExternalClassesAndCheckLocal, parseRuleBranches } from './postcss-selector-parser.js';
+import {
+  collectExternalClassesAndCheckLocal,
+  parseRuleBranches
+} from './postcss-selector-parser.js';
 
 const wrapperConditionKinds = new Set<ParsedCondition['kind']>([
   'media',
@@ -91,10 +101,7 @@ function syntaxErrorRange(error: CssSyntaxError, source: string): GssSourceRange
     const text = lines[line - 1];
     if (text === undefined || column > text.length + 1) return undefined;
     const position =
-      bom +
-      lines.slice(0, line - 1).reduce((size, part) => size + part.length + 1, 0) +
-      column -
-      1;
+      bom + lines.slice(0, line - 1).reduce((size, part) => size + part.length + 1, 0) + column - 1;
     if (
       /[\uD800-\uDBFF]/.test(source.charAt(position - 1)) &&
       /[\uDC00-\uDFFF]/.test(source.charAt(position))
@@ -188,14 +195,19 @@ function validateAuthoredSelectors(
  * resolves against that parent. In the limit and body, & means the scope root. */
 function normalizeScopes(root: postcss.Root) {
   const scopes: postcss.AtRule[] = [];
-  root.walkAtRules('scope', node => { scopes.push(node); });
+  root.walkAtRules('scope', (node) => {
+    scopes.push(node);
+  });
   for (const scope of scopes) {
     const parent = scope.parent;
     if (parent?.type === 'rule') {
       scope.params = mapScopeSelectors(scope.params, (selector, isStart) => {
         if (!isStart) return selector;
         const start = postcss.rule({ selector, source: scope.source! });
-        return resolveNestedSelector(selectorParser().astSync(start), selectorParser().astSync(parent)).toString();
+        return resolveNestedSelector(
+          selectorParser().astSync(start),
+          selectorParser().astSync(parent)
+        ).toString();
       });
       // Split around each nested group, preserving the order and original sources.
       const rest = parent.nodes.slice(parent.index(scope) + 1);
@@ -214,8 +226,11 @@ function wrapScopeDeclarations(group: postcss.AtRule) {
   for (const child of [...(group.nodes ?? [])]) {
     if (child.type !== 'decl') {
       run = undefined;
-      if (child.type === 'atrule' && child.name !== 'scope' &&
-          (child.name === 'layer' || isSupportedConditionKind(child.name))) {
+      if (
+        child.type === 'atrule' &&
+        child.name !== 'scope' &&
+        (child.name === 'layer' || isSupportedConditionKind(child.name))
+      ) {
         wrapScopeDeclarations(child);
       }
       continue;
@@ -228,7 +243,11 @@ function wrapScopeDeclarations(group: postcss.AtRule) {
   }
 }
 
-function parseAndNormalizeStylesheet(id: string, source: string, moduleId: string): ParsedStylesheet {
+function parseAndNormalizeStylesheet(
+  id: string,
+  source: string,
+  moduleId: string
+): ParsedStylesheet {
   const authored = parseAuthoredStylesheet(id, source);
   const originalSpans = new WeakMap<postcss.Source, SourceSpan>();
 
@@ -239,10 +258,14 @@ function parseAndNormalizeStylesheet(id: string, source: string, moduleId: strin
       return;
     }
     if (node.type === 'atrule') {
-      const lower = asciiLowercase(node.name.includes('\\') ? wholeIdentifier(node.name)?.value ?? node.name : node.name);
+      const lower = asciiLowercase(
+        node.name.includes('\\') ? (wholeIdentifier(node.name)?.value ?? node.name) : node.name
+      );
       if (
         isSupportedConditionKind(lower) ||
-        ['layer', 'keyframes', 'property', 'font-face', 'charset', 'namespace', 'import'].includes(lower)
+        ['layer', 'keyframes', 'property', 'font-face', 'charset', 'namespace', 'import'].includes(
+          lower
+        )
       ) {
         node.name = lower;
       }
@@ -255,8 +278,7 @@ function parseAndNormalizeStylesheet(id: string, source: string, moduleId: strin
     originalSpans.set(origin, {
       sourceId: id,
       start: origin.start.offset + inputOffset,
-      end:
-        (node.type === 'decl' ? declarationSource(node).end : origin.end.offset) + inputOffset
+      end: (node.type === 'decl' ? declarationSource(node).end : origin.end.offset) + inputOffset
     });
   });
 
@@ -301,16 +323,24 @@ function parseAndNormalizeStylesheet(id: string, source: string, moduleId: strin
   ) => {
     // PostCSS writes a statement's semicolon via its parent, not node.toString().
     const css = node.toString() + (node.nodes ? '' : ';');
-    const reference = node.name === 'import' && node.parent?.type === 'root' && !node.nodes
-      ? importReference(css) : undefined;
-    const kind = node.name === 'property' ? 'property'
-      : node.name === 'keyframes' || asciiLowercase(node.name).endsWith('-keyframes') ? 'keyframes' : undefined;
+    const reference =
+      node.name === 'import' && node.parent?.type === 'root' && !node.nodes
+        ? importReference(css)
+        : undefined;
+    const kind =
+      node.name === 'property'
+        ? 'property'
+        : node.name === 'keyframes' || asciiLowercase(node.name).endsWith('-keyframes')
+          ? 'keyframes'
+          : undefined;
     const name = kind && resourceIdentifier(node.params);
     rawAtRules.push({
       ...(kind && name ? { definition: { kind, name } } : {}),
       source: spanOf(node),
       css,
-      ...(reference ? { importReference: { ...reference, precedingLayers: pendingLayerNames.splice(0) } } : {}),
+      ...(reference
+        ? { importReference: { ...reference, precedingLayers: pendingLayerNames.splice(0) } }
+        : {}),
       conditions,
       layer,
       sourceOrdinal: sourceOrdinal++
@@ -387,7 +417,7 @@ function parseAndNormalizeStylesheet(id: string, source: string, moduleId: strin
             // Selector offsets are relative to each list, so report the
             // enclosing at-rule just as we report a malformed style rule.
             try {
-              mapScopeSelectors(node.params, selector => {
+              mapScopeSelectors(node.params, (selector) => {
                 const input = postcss.rule({ selector, source: node.source! });
                 const parsed = selectorParser().astSync(input);
                 for (const branch of parsed.nodes) {
@@ -396,7 +426,8 @@ function parseAndNormalizeStylesheet(id: string, source: string, moduleId: strin
                 return selector;
               });
             } catch (error) {
-              if (!(error instanceof CssSyntaxError) || !syntaxErrorRange(error, source)) throw error;
+              if (!(error instanceof CssSyntaxError) || !syntaxErrorRange(error, source))
+                throw error;
               const { start, end } = spanOf(node);
               return syntaxFailure(id, { start, end });
             }

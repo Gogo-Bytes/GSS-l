@@ -13,7 +13,9 @@ export function groupRulesByCondition(
   return groups;
 }
 
-export function ruleCondition(rule: Pick<ParsedStyleRule, 'conditions' | 'selectorListGuard'>): string {
+export function ruleCondition(
+  rule: Pick<ParsedStyleRule, 'conditions' | 'selectorListGuard'>
+): string {
   const chain = canonicalCondition(rule.conditions);
   return rule.selectorListGuard ? `${chain}\x1e${rule.selectorListGuard}` : chain;
 }
@@ -27,7 +29,11 @@ export function selectorListBranch(
 
 export function canonicalCondition(conditions: readonly ParsedCondition[]): string {
   if (conditions.length === 0) return 'base';
-  return conditions.map(({ kind, query, scopeModule }) =>
-    scopeModule === undefined ? `${kind}:${query}` : `${kind}:local:${JSON.stringify([scopeModule, query])}`
-  ).join('&&');
+  return conditions
+    .map(({ kind, query, scopeModule }) =>
+      scopeModule === undefined
+        ? `${kind}:${query}`
+        : `${kind}:local:${JSON.stringify([scopeModule, query])}`
+    )
+    .join('&&');
 }

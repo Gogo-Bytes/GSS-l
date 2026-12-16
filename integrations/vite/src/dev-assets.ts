@@ -15,32 +15,56 @@ export function createDevAssetOwner(server: ViteDevServer) {
     // Install after Vite's host/CORS/base middleware, before its HTML transform middleware.
     install() {
       server.middlewares.use((request, response, next) => {
-        const pathname = new URL(request.originalUrl ?? request.url ?? '/', 'http://gss.invalid').pathname;
+        const pathname = new URL(request.originalUrl ?? request.url ?? '/', 'http://gss.invalid')
+          .pathname;
         if (!pathname.startsWith(prefix)) return next();
         const token = pathname.slice(prefix.length).split('/')[0]!;
-        const asset = disposed ? undefined : current.get(token) ?? previous.get(token);
-        if (!asset) { response.statusCode = 404; response.end(); return; }
-        if (!isFileLoadingAllowed(server.config, asset.path)) { response.statusCode = 403; response.end(); return; }
-        if (request.method !== 'GET' && request.method !== 'HEAD') {
-          response.statusCode = 405; response.end(); return;
+        const asset = disposed ? undefined : (current.get(token) ?? previous.get(token));
+        if (!asset) {
+          response.statusCode = 404;
+          response.end();
+          return;
         }
-        send(request, response, Buffer.from(asset.contents, 'base64'), lookup(asset.name) ?? 'application/octet-stream', {
-          etag: `"${token}"`, cacheControl: 'no-cache',
-          headers: { ...server.config.server.headers, 'X-Content-Type-Options': 'nosniff' }
-        });
+        if (!isFileLoadingAllowed(server.config, asset.path)) {
+          response.statusCode = 403;
+          response.end();
+          return;
+        }
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+          response.statusCode = 405;
+          response.end();
+          return;
+        }
+        send(
+          request,
+          response,
+          Buffer.from(asset.contents, 'base64'),
+          lookup(asset.name) ?? 'application/octet-stream',
+          {
+            etag: `"${token}"`,
+            cacheControl: 'no-cache',
+            headers: { ...server.config.server.headers, 'X-Content-Type-Options': 'nosniff' }
+          }
+        );
       });
     },
     resolve(assets: Iterable<StylesheetAsset[]>) {
       const next = new Map<string, StylesheetAsset>();
       const urls = new Map<string, string>();
-      for (const contribution of assets) for (const asset of contribution) {
-        const token = createHash('sha256').update(JSON.stringify([asset.identity, asset.path, asset.contents])).digest('hex');
-        next.set(token, asset);
-        const fragmentAt = asset.suffix.indexOf('#');
-        const query = fragmentAt < 0 ? asset.suffix : asset.suffix.slice(0, fragmentAt);
-        const fragment = fragmentAt < 0 ? '' : asset.suffix.slice(fragmentAt);
-        urls.set(asset.identity, `${prefix}${token}/${encodeURIComponent(asset.name)}${query}${query ? '&' : '?'}gss-v=${token}${fragment}`);
-      }
+      for (const contribution of assets)
+        for (const asset of contribution) {
+          const token = createHash('sha256')
+            .update(JSON.stringify([asset.identity, asset.path, asset.contents]))
+            .digest('hex');
+          next.set(token, asset);
+          const fragmentAt = asset.suffix.indexOf('#');
+          const query = fragmentAt < 0 ? asset.suffix : asset.suffix.slice(0, fragmentAt);
+          const fragment = fragmentAt < 0 ? '' : asset.suffix.slice(fragmentAt);
+          urls.set(
+            asset.identity,
+            `${prefix}${token}/${encodeURIComponent(asset.name)}${query}${query ? '&' : '?'}gss-v=${token}${fragment}`
+          );
+        }
       if (next.size !== current.size || [...next.keys()].some((key) => !current.has(key))) {
         previous = current;
         current = next;

@@ -11,7 +11,11 @@ export function reachableModuleIds(context: Rollup.PluginContext): string[] {
     if (!info || info.isExternal) continue;
     visited.add(id);
     // Rolldown (Vite 8) exposes static/lazy edges but not Rollup's implicit-load field.
-    pending.push(...info.importedIds, ...info.dynamicallyImportedIds, ...(info.implicitlyLoadedBefore ?? []));
+    pending.push(
+      ...info.importedIds,
+      ...info.dynamicallyImportedIds,
+      ...(info.implicitlyLoadedBefore ?? [])
+    );
   }
   return [...visited].sort();
 }

@@ -3,9 +3,9 @@ import traverseModule, { type NodePath, type TraverseOptions } from '@babel/trav
 import * as t from '@babel/types';
 import type { ReactGssDiagnostic, ReactScopeNodeSchema, ReactScopeSchema } from './index.js';
 
-export const traverse = (
-  typeof traverseModule === 'function' ? traverseModule : traverseModule.default
-) as unknown as (node: t.Node, options?: TraverseOptions) => void;
+export const traverse = (typeof traverseModule === 'function'
+  ? traverseModule
+  : traverseModule.default) as unknown as (node: t.Node, options?: TraverseOptions) => void;
 
 export type ImportedStyleModule = {
   importDecl: t.ImportDeclaration;
@@ -34,9 +34,7 @@ export function parseReactSource(id: string, source: string) {
 
 export function isRuntimeGssImport(node: t.Node): node is t.ImportDeclaration {
   return (
-    t.isImportDeclaration(node) &&
-    node.importKind !== 'type' &&
-    node.source.value.endsWith('.gss')
+    t.isImportDeclaration(node) && node.importKind !== 'type' && node.source.value.endsWith('.gss')
   );
 }
 

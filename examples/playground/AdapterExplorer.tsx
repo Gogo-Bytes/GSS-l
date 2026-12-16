@@ -72,7 +72,10 @@ export default function AdapterExplorer() {
           构建期直接将静态路径替换为类名字符串字面量，并将样式导入降维为纯 CSS 依赖边。
         </p>
         <p className="scope-note" data-testid="adapter-mixing-note">
-          同一 DOM 元素组合多个 GSS Module 的 class / scope 不提供跨 Module 优先级保证；静态检测到的组合仅发出非阻塞 warning（GSS2107）。未知静态路径替换为空串并发出非阻塞 warning（GSS2001）；动态下标（如 styles[key]）报错（GSS2002）。
+          同一 DOM 元素组合多个 GSS Module 的 class / scope 不提供跨 Module
+          优先级保证；静态检测到的组合仅发出非阻塞
+          warning（GSS2107）。未知静态路径替换为空串并发出非阻塞 warning（GSS2001）；动态下标（如
+          styles[key]）报错（GSS2002）。
         </p>
       </div>
       <div data-testid="adapter-diagnostics">

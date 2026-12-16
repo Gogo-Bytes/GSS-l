@@ -1,21 +1,36 @@
 // Display labels only. Capability inputs and expectations remain in their fixtures.
 const families: Record<string, string> = {
   'ownership, states, conditions, assets and animations': '基础、状态与资源',
-  'contextual boundary': '上下文与作用域', 'structural relations': '结构关系',
-  'property-effect resets': '属性重置', 'has specificity': ':has() 优先级',
-  'type-only has lists': ':has() 类型选择器', 'Compiler registered conditional keyframes': '条件关键帧',
-  'has list identity': '观察列表与标识', 'Compiler nested layers': '嵌套层叠层',
-  'interleaved ownership and runtime edges': '路径与运行时关系', 'Compiler layer specificity': '层叠与优先级',
-  'external targets': '外部目标', 'owned external conditions': '外部类名条件',
+  'contextual boundary': '上下文与作用域',
+  'structural relations': '结构关系',
+  'property-effect resets': '属性重置',
+  'has specificity': ':has() 优先级',
+  'type-only has lists': ':has() 类型选择器',
+  'Compiler registered conditional keyframes': '条件关键帧',
+  'has list identity': '观察列表与标识',
+  'Compiler nested layers': '嵌套层叠层',
+  'interleaved ownership and runtime edges': '路径与运行时关系',
+  'Compiler layer specificity': '层叠与优先级',
+  'external targets': '外部目标',
+  'owned external conditions': '外部类名条件',
   'external observations and functional conditions': '外部观察与函数条件',
-  'Compiler compatibility stages': '兼容转换', 'custom-property inheritance': '自定义属性继承',
-  'keyword animation names': '动画名称', 'readable identity isolation': '标识隔离',
+  'Compiler compatibility stages': '兼容转换',
+  'custom-property inheritance': '自定义属性继承',
+  'keyword animation names': '动画名称',
+  'readable identity isolation': '标识隔离',
   'external tag and attribute targets': '外部标签与属性目标',
-  'selector syntax': '选择器基础', 'pseudo states': '伪状态', 'pseudo-elements': '伪元素',
-  'runtime relations': '运行时关系', 'functional selectors': '函数选择器',
-  'external integration': '外部集成', 'Compiler configuration': '独立 Compiler 配置',
-  'session and output': '会话与输出', declarations: '声明与层叠',
-  'property-effect inventory': '属性效果分类', resources: '资源', 'safety boundaries': '安全边界'
+  'selector syntax': '选择器基础',
+  'pseudo states': '伪状态',
+  'pseudo-elements': '伪元素',
+  'runtime relations': '运行时关系',
+  'functional selectors': '函数选择器',
+  'external integration': '外部集成',
+  'Compiler configuration': '独立 Compiler 配置',
+  'session and output': '会话与输出',
+  declarations: '声明与层叠',
+  'property-effect inventory': '属性效果分类',
+  resources: '资源',
+  'safety boundaries': '安全边界'
 };
 export const familyLabel = (family: string) => families[family] ?? family;
 
@@ -80,28 +95,57 @@ export function fixtureTitle(fixture: { name: string; family: string }) {
   const name = fixture.name;
   if (exact[name]) return exact[name];
   const order = /(?:reverse|reversed)(?:$|-)/.test(name) ? '逆序' : '正序';
-  if (/^(registered-(media|supports|container)|native-layers|nested-layers|cross-layer-specificity)-/.test(name)) {
-    const category = name.startsWith('registered-') ? `已注册 ${name.split('-')[1]} 条件`
-      : name.startsWith('native-') ? '原生层叠层' : name.startsWith('nested-') ? '嵌套层叠层' : '跨层选择器优先级';
+  if (
+    /^(registered-(media|supports|container)|native-layers|nested-layers|cross-layer-specificity)-/.test(
+      name
+    )
+  ) {
+    const category = name.startsWith('registered-')
+      ? `已注册 ${name.split('-')[1]} 条件`
+      : name.startsWith('native-')
+        ? '原生层叠层'
+        : name.startsWith('nested-')
+          ? '嵌套层叠层'
+          : '跨层选择器优先级';
     return `${category} · 源码${/(?:reverse|reversed)-source/.test(name) ? '逆序' : '正序'} / 配置${/(?:reverse|reversed)-config/.test(name) ? '逆序' : '正序'}`;
   }
   if (name.startsWith('layer-registered-media-')) return `层叠层中的已注册 media 条件 · ${order}`;
-  if (name.startsWith('keyframes-distinct-names-')) return `不同动画名分别引用各自的关键帧 · ${order}`;
-  if (name.startsWith('pseudo-authored-priority-')) return `伪元素声明优先级 · ${order} / ${name.endsWith('important') ? 'important' : '普通声明'}`;
+  if (name.startsWith('keyframes-distinct-names-'))
+    return `不同动画名分别引用各自的关键帧 · ${order}`;
+  if (name.startsWith('pseudo-authored-priority-'))
+    return `伪元素声明优先级 · ${order} / ${name.endsWith('important') ? 'important' : '普通声明'}`;
   if (name.startsWith('descendant-cascade-')) return `后代样式的层叠 · ${order}`;
-  if (name.startsWith('observed-boundary-')) return `${name.includes('-checked-') ? ':has(:checked)' : ':has() 类名观察'} 边界 · ${name.includes('-without-') ? '无附加条件' : '带无关条件'}`;
-  if (name.startsWith('child-boundary-')) return `子元素关系边界 · ${name.includes('-without-') ? '无附加条件' : name.includes('-with-') ? '带无关条件' : `${order} / ${name.endsWith('importance') ? 'important' : '选择器优先级'}`}`;
-  if (name.startsWith('structural-sibling-')) return `兄弟关系${name.includes('-state-') ? '与状态' : name.includes('-attribute-') ? '与属性' : '基础匹配'} · ${order}`;
-  if (name.startsWith('structural-unrelated-shared-effect-')) return `无关结构共享属性效果 · ${name.endsWith('single-Module') ? '单一 Module' : order}`;
-  if (name.startsWith('structural-equal-specificity-intersection-')) return `等优先级结构条件的交集 · ${order}`;
-  if (name.startsWith('has-selector-list-shared-branch-')) return `:has() 列表共享分支 · ${name.includes('-reversed-list-') ? '规则逆序' : '规则正序'} / ${name.includes('-weaker-') ? '弱项在前' : '强项在前'}`;
-  if (name.startsWith('has-selector-list-specificity-')) return `:has() 列表的选择器优先级 · ${order}`;
-  if (name === 'has-conjunction-membership-and-repeated-specificity') return '连续 :has() 的匹配与重复权重';
+  if (name.startsWith('observed-boundary-'))
+    return `${name.includes('-checked-') ? ':has(:checked)' : ':has() 类名观察'} 边界 · ${name.includes('-without-') ? '无附加条件' : '带无关条件'}`;
+  if (name.startsWith('child-boundary-'))
+    return `子元素关系边界 · ${name.includes('-without-') ? '无附加条件' : name.includes('-with-') ? '带无关条件' : `${order} / ${name.endsWith('importance') ? 'important' : '选择器优先级'}`}`;
+  if (name.startsWith('structural-sibling-'))
+    return `兄弟关系${name.includes('-state-') ? '与状态' : name.includes('-attribute-') ? '与属性' : '基础匹配'} · ${order}`;
+  if (name.startsWith('structural-unrelated-shared-effect-'))
+    return `无关结构共享属性效果 · ${name.endsWith('single-Module') ? '单一 Module' : order}`;
+  if (name.startsWith('structural-equal-specificity-intersection-'))
+    return `等优先级结构条件的交集 · ${order}`;
+  if (name.startsWith('has-selector-list-shared-branch-'))
+    return `:has() 列表共享分支 · ${name.includes('-reversed-list-') ? '规则逆序' : '规则正序'} / ${name.includes('-weaker-') ? '弱项在前' : '强项在前'}`;
+  if (name.startsWith('has-selector-list-specificity-'))
+    return `:has() 列表的选择器优先级 · ${order}`;
+  if (name === 'has-conjunction-membership-and-repeated-specificity')
+    return '连续 :has() 的匹配与重复权重';
   if (name.startsWith('has-type-only-list-')) return `:has() 的纯类型列表 · ${order}`;
   if (name.startsWith('interleaved-owned-descendant-')) {
-    const shape = name.includes('-general-root-') ? '一般兄弟起点' : name.includes('-general-prefix-') ? '一般兄弟前缀'
-      : name.includes('-child-root-') ? '子元素起点' : name.includes('-child-prefix-') ? '子元素前缀'
-      : name.includes('-deep-') ? '深层后代' : name.includes('-prefix-') ? '路径前缀' : '后代路径';
+    const shape = name.includes('-general-root-')
+      ? '一般兄弟起点'
+      : name.includes('-general-prefix-')
+        ? '一般兄弟前缀'
+        : name.includes('-child-root-')
+          ? '子元素起点'
+          : name.includes('-child-prefix-')
+            ? '子元素前缀'
+            : name.includes('-deep-')
+              ? '深层后代'
+              : name.includes('-prefix-')
+                ? '路径前缀'
+                : '后代路径';
     return `ownership 与 runtime 交错 · ${shape} / ${order}`;
   }
   return `${familyLabel(fixture.family)} · ${name}`;
@@ -141,7 +185,10 @@ export function compilerTitle(entry: { id: string; title: string }) {
   if (entry.id.startsWith('ancestor-')) return `祖先节点 · :${entry.id.slice(9)}`;
   if (entry.id.startsWith('pseudo-')) return `伪元素 · ::${entry.id.slice(7)}`;
   if (entry.id.startsWith('functional-')) return `函数条件 · :${entry.id.slice(11)}()`;
-  if (entry.id.startsWith('relation-')) return ['子元素关系 · >', '相邻兄弟 · +', '后续兄弟 · ~'][Number(entry.id.slice(9))] ?? entry.title;
+  if (entry.id.startsWith('relation-'))
+    return (
+      ['子元素关系 · >', '相邻兄弟 · +', '后续兄弟 · ~'][Number(entry.id.slice(9))] ?? entry.title
+    );
   return compilerNames[entry.id] ?? entry.title;
 }
 export const adapterTitles: Record<string, string> = {

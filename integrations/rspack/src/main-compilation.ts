@@ -1,6 +1,11 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { GssCompilerConfig, GssSourceAdapter, ReplaceStylesheetInput, FinalizeGssOptions } from '@gss-l/compiler';
+import type {
+  GssCompilerConfig,
+  GssSourceAdapter,
+  ReplaceStylesheetInput,
+  FinalizeGssOptions
+} from '@gss-l/compiler';
 import type { Compilation, Compiler, Module } from '@rspack/core';
 import {
   createStylesheetPreparation,
@@ -8,16 +13,23 @@ import {
   prepareCandidateSnapshot,
   StylesheetPreparationError
 } from '@gss-l/integration-preparation';
-import { createSourceLoaderPreparation, SourceDiagnosticError, type GssLoaderContext } from './source-loader.js';
+import {
+  createSourceLoaderPreparation,
+  SourceDiagnosticError,
+  type GssLoaderContext
+} from './source-loader.js';
 import { installPublication } from './publication.js';
 
 /** Internal wiring only; public plugin configuration and stylesheet asset IO are not defined here. */
-export function installMainCompilation(compiler: Compiler, options: {
-  config: GssCompilerConfig;
-  adapter: GssSourceAdapter;
-  read(id: string, compilation: Compilation): Promise<Omit<ReplaceStylesheetInput, 'id'>>;
-  finalize?: FinalizeGssOptions;
-}) {
+export function installMainCompilation(
+  compiler: Compiler,
+  options: {
+    config: GssCompilerConfig;
+    adapter: GssSourceAdapter;
+    read(id: string, compilation: Compilation): Promise<Omit<ReplaceStylesheetInput, 'id'>>;
+    finalize?: FinalizeGssOptions;
+  }
+) {
   const name = 'GssMainCompilation';
   const aggregateId = path.join(compiler.context, '.gss-internal', 'aggregate.css');
   const sourceLoader = fileURLToPath(new URL('./source-loader.js', import.meta.url));
@@ -25,22 +37,37 @@ export function installMainCompilation(compiler: Compiler, options: {
   new compiler.rspack.experiments.VirtualModulesPlugin({ [aggregateId]: '' }).apply(compiler);
   compiler.options.module.rules.push(
     { test: /\.gss$/, type: 'javascript/auto', use: [sourceLoader] },
-    { test: (id: string) => !id.startsWith(aggregateId) && !id.startsWith('data:') && options.adapter.supports(id), enforce: 'pre', use: [sourceLoader] },
-    { test: (id: string) => id === aggregateId, enforce: 'pre', sideEffects: true, use: [aggregateLoader] }
+    {
+      test: (id: string) =>
+        !id.startsWith(aggregateId) && !id.startsWith('data:') && options.adapter.supports(id),
+      enforce: 'pre',
+      use: [sourceLoader]
+    },
+    {
+      test: (id: string) => id === aggregateId,
+      enforce: 'pre',
+      sideEffects: true,
+      use: [aggregateLoader]
+    }
   );
   const publication = installPublication(compiler);
-  const rounds = new WeakMap<Compilation, { prepare: ReturnType<typeof createStylesheetPreparation>; request?: string }>();
-  compiler.hooks.thisCompilation.tap(name, compilation => {
-    const prepare = createStylesheetPreparation(options.config, id => options.read(id, compilation));
+  const rounds = new WeakMap<
+    Compilation,
+    { prepare: ReturnType<typeof createStylesheetPreparation>; request?: string }
+  >();
+  compiler.hooks.thisCompilation.tap(name, (compilation) => {
+    const prepare = createStylesheetPreparation(options.config, (id) =>
+      options.read(id, compilation)
+    );
     rounds.set(compilation, { prepare });
     const prepareSource = createSourceLoaderPreparation(options.adapter, prepare, {
       zeroRuntime: options.config.namingMode === 'production'
     });
-    compiler.rspack.NormalModule.getCompilationHooks(compilation).loader.tap(name, context => {
+    compiler.rspack.NormalModule.getCompilationHooks(compilation).loader.tap(name, (context) => {
       (context as GssLoaderContext).gssPrepareSource = prepareSource;
     });
   });
-  compiler.hooks.finishMake.tapPromise(name, async compilation => {
+  compiler.hooks.finishMake.tapPromise(name, async (compilation) => {
     const round = rounds.get(compilation);
     if (!round) return;
     try {
@@ -57,12 +84,22 @@ export function installMainCompilation(compiler: Compiler, options: {
         const module = queue.pop()!;
         if (seen.has(module.identifier())) continue;
         seen.add(module.identifier());
-        if ('resource' in module && typeof module.resource === 'string' && module.resource.endsWith('.gss')) ids.add(module.resource);
+        if (
+          'resource' in module &&
+          typeof module.resource === 'string' &&
+          module.resource.endsWith('.gss')
+        )
+          ids.add(module.resource);
         for (const connection of compilation.moduleGraph.getOutgoingConnections(module)) {
           if (connection.module) queue.push(connection.module);
         }
       }
-      const candidate = await prepareCandidateSnapshot(options.config, ids, round.prepare, options.finalize);
+      const candidate = await prepareCandidateSnapshot(
+        options.config,
+        ids,
+        round.prepare,
+        options.finalize
+      );
       publication.stage(compilation, candidate);
       const { css, sourceMap } = candidate.snapshot;
       const request = `${aggregateId}?gss=${encodeAggregatePayload({
@@ -76,17 +113,23 @@ export function installMainCompilation(compiler: Compiler, options: {
       // Attach the same aggregate to every current entry; do not partition global ordering by lazy chunk.
       for (const entryName of [...compilation.entries.keys()]) {
         const dependency = compiler.rspack.EntryPlugin.createDependency(request);
-        await new Promise<void>((resolve, reject) => compilation.addEntry(
-          compiler.context, dependency, { name: entryName }, error => error ? reject(error) : resolve()
-        ));
+        await new Promise<void>((resolve, reject) =>
+          compilation.addEntry(compiler.context, dependency, { name: entryName }, (error) =>
+            error ? reject(error) : resolve()
+          )
+        );
       }
     } catch (error) {
-      compilation.errors.push(error instanceof StylesheetPreparationError
-        ? new SourceDiagnosticError(error.diagnostics, error.input)
-        : error instanceof Error ? error : new Error(String(error)));
+      compilation.errors.push(
+        error instanceof StylesheetPreparationError
+          ? new SourceDiagnosticError(error.diagnostics, error.input)
+          : error instanceof Error
+            ? error
+            : new Error(String(error))
+      );
     }
   });
-  compiler.hooks.afterCompile.tap(name, compilation => {
+  compiler.hooks.afterCompile.tap(name, (compilation) => {
     const request = rounds.get(compilation)?.request;
     if (!request) return;
     for (const module of compilation.modules) {

@@ -4,15 +4,24 @@ import { createGssCompilerSession } from '../src/index.js';
 describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
   it('keeps statement terminators and puts all imports before resource and style blocks', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    const a = { id: '/project/A.gss', source:
-      '@import "a.css"; @font-face { font-family: T; src: local(T) } body { margin: 0 }' };
-    const b = { id: '/project/B.gss', source:
-      '@import url(b.css) screen; @import "c.css"; @custom-media --big (width > 10em); @layer { .b { color: red } }' };
+    const a = {
+      id: '/project/A.gss',
+      source: '@import "a.css"; @font-face { font-family: T; src: local(T) } body { margin: 0 }'
+    };
+    const b = {
+      id: '/project/B.gss',
+      source:
+        '@import url(b.css) screen; @import "c.css"; @custom-media --big (width > 10em); @layer { .b { color: red } }'
+    };
     for (const sheet of [b, a]) expect(session.replaceStylesheet(sheet).diagnostics).toEqual([]);
     const { css, manifest } = session.finalize();
     expect(css).toMatch(/^@import "a.css";\s+@import url\(b.css\) screen;\s+@import "c.css";/);
     expect(css).toContain('@custom-media --big (width > 10em);');
-    expect(manifest.preservedRules.slice(0, 3).map(rule => rule.moduleId)).toEqual(['A.gss', 'B.gss', 'B.gss']);
+    expect(manifest.preservedRules.slice(0, 3).map((rule) => rule.moduleId)).toEqual([
+      'A.gss',
+      'B.gss',
+      'B.gss'
+    ]);
     session.invalidate(b.id);
     expect(session.finalize().css).toMatch(/^@import "a.css";\s+@font-face/);
   });
@@ -44,8 +53,10 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     expect(css).toContain(`@scope (.${marker})`);
     expect(css.match(/:where\(:scope\)/g)).toHaveLength(2);
     expect(css.match(/color: \w+/g)).toEqual(['color: red', 'color: blue', 'color: green']);
-    expect(manifest.preservedRules.map(r => r.range.start)).toEqual([
-      source.indexOf('color: red'), source.indexOf(':scope'), source.indexOf('color: green')
+    expect(manifest.preservedRules.map((r) => r.range.start)).toEqual([
+      source.indexOf('color: red'),
+      source.indexOf(':scope'),
+      source.indexOf('color: green')
     ]);
   });
 
@@ -63,17 +74,23 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     expect(css.match(/color: \w+/g)).toEqual(['color: red', 'color: blue', 'color: green']);
     expect(css).toMatch(/@starting-style \{\s+:where\(:scope\) \{\s+opacity: 0;/);
     expect(css).toContain('@property --n { syntax: "<number>"');
-    expect(session.replaceStylesheet({ id, source: '@media all { color: red }' }).diagnostics)
-      .toMatchObject([{ code: 'GSS1001' }]);
+    expect(
+      session.replaceStylesheet({ id, source: '@media all { color: red }' }).diagnostics
+    ).toMatchObject([{ code: 'GSS1001' }]);
   });
 
   it('resolves the parent only in a nested scope start and binds child selectors as usual', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    const source = '.panel { @media all { @scope (&) to (& .stop) { color: red; .card { color: blue } } } }';
+    const source =
+      '.panel { @media all { @scope (&) to (& .stop) { color: red; .card { color: blue } } } }';
     const result = session.replaceStylesheet({ id: '/project/A.gss', source });
     expect(result.diagnostics).toEqual([]);
     const { panel, stop, card } = result.module!.scopeSchema.exports;
-    expect(Object.keys(result.module!.scopeSchema.exports).sort()).toEqual(['card', 'panel', 'stop']);
+    expect(Object.keys(result.module!.scopeSchema.exports).sort()).toEqual([
+      'card',
+      'panel',
+      'stop'
+    ]);
     const { css } = session.finalize();
     expect(css).toContain(`@scope (.${panel!.selfClassName}) to (& .${stop!.selfClassName})`);
     expect(css).toContain('@media all');
@@ -95,8 +112,10 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     expect(snapshot.css.match(/@layer \{/g)).toHaveLength(4);
     expect(snapshot.css).not.toMatch(/@layer [^{]|\.card/);
     expect(snapshot.manifest.preservedRules).toHaveLength(0);
-    expect(new Set(snapshot.manifest.rules.map(r => r.className))).toHaveLength(6);
-    expect(session.replaceStylesheet({ id: a, source: '@layer { .card { broken } }' }).committed).toBe(false);
+    expect(new Set(snapshot.manifest.rules.map((r) => r.className))).toHaveLength(6);
+    expect(
+      session.replaceStylesheet({ id: a, source: '@layer { .card { broken } }' }).committed
+    ).toBe(false);
     expect(session.finalize()).toEqual(snapshot);
     session.replaceStylesheet({ id: b, source });
     expect(session.finalize().css).toBe(snapshot.css);
@@ -119,7 +138,7 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
       assetReferences: [{ url: './tile.png', identity: 'tile' }]
     });
     expect(result.committed).toBe(true);
-    const { css, manifest } = session.finalize({ resolveAssetUrl: id => '/' + id });
+    const { css, manifest } = session.finalize({ resolveAssetUrl: (id) => '/' + id });
     expect(css).toMatch(/@layer theme \{\s*@layer \{/);
     expect(css.match(/@layer \{/g)).toHaveLength(1);
     expect(css).toContain('@layer inner {');
@@ -135,12 +154,14 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
   it('keeps keyframes with identical bound URLs inside their own anonymous layers', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const layer = '@layer { @keyframes spin { to { background-image: url(bg.png) } } }';
-    expect(session.replaceStylesheet({
-      id: '/project/Frames.gss',
-      source: layer + layer,
-      assetReferences: [{ url: 'bg.png', identity: 'tile' }]
-    }).committed).toBe(true);
-    const { css, manifest } = session.finalize({ resolveAssetUrl: id => '/' + id });
+    expect(
+      session.replaceStylesheet({
+        id: '/project/Frames.gss',
+        source: layer + layer,
+        assetReferences: [{ url: 'bg.png', identity: 'tile' }]
+      }).committed
+    ).toBe(true);
+    const { css, manifest } = session.finalize({ resolveAssetUrl: (id) => '/' + id });
     expect(css.match(/@layer \{\s*@keyframes spin/g)).toHaveLength(2);
     expect(manifest.resources).toHaveLength(2);
   });
@@ -163,8 +184,8 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     expect(Object.keys(scopes).sort()).toEqual(['card', 'panel', 'stop']);
     expect(scopes.panel!.targets).toEqual({});
     const { css, manifest } = session.finalize();
-    const display = manifest.rules.find(r => r.property === 'display')!.className;
-    const markers = scopes.panel!.selfClassName.split(' ').filter(name => name !== display);
+    const display = manifest.rules.find((r) => r.property === 'display')!.className;
+    const markers = scopes.panel!.selfClassName.split(' ').filter((name) => name !== display);
     expect(markers).toHaveLength(1);
     const stop = scopes.stop!.selfClassName;
     const wrapper = `@scope (:is(.${markers[0]},.external)[data-key=") .quoted"]) to (.${stop})`;
@@ -177,15 +198,16 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     for (const id of ['/project/A.gss', '/project/B.gss']) {
       const result = session.replaceStylesheet({
         id,
-        source: '@scope (.panel) { .card { color: blue } } @scope (section) { .card { color: red } }'
+        source:
+          '@scope (.panel) { .card { color: blue } } @scope (section) { .card { color: red } }'
       });
       expect(result.module!.scopeSchema.exports.panel?.selfClassName).toBeTruthy();
     }
     const { css, manifest } = session.finalize();
     expect(css).not.toContain('.panel');
-    expect(manifest.rules.filter(r => r.value === 'blue')).toHaveLength(2);
-    expect(manifest.rules.filter(r => r.value === 'red')).toHaveLength(1);
-    for (const rule of manifest.rules.filter(r => r.value === 'blue')) {
+    expect(manifest.rules.filter((r) => r.value === 'blue')).toHaveLength(2);
+    expect(manifest.rules.filter((r) => r.value === 'red')).toHaveLength(1);
+    for (const rule of manifest.rules.filter((r) => r.value === 'blue')) {
       const panel = session.getScopeSchema('/project/' + rule.sources[0])!.exports.panel!;
       expect(css).toContain(`@scope (.${panel.selfClassName}) {\n  .${rule.className} {`);
     }
@@ -199,7 +221,9 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     const source = '  @scope (.panel:) { .card { color: red } }';
     expect(session.replaceStylesheet({ id, source })).toMatchObject({
       committed: false,
-      diagnostics: [{ code: 'GSS1001', phase: 'parse', id, range: { start: 2, end: source.length } }]
+      diagnostics: [
+        { code: 'GSS1001', phase: 'parse', id, range: { start: 2, end: source.length } }
+      ]
     });
     expect(session.finalize()).toEqual(previous);
   });
@@ -224,7 +248,9 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     const snapshot = session.finalize({ resolveAssetUrl: (id) => `/${id}` });
     expect(snapshot.css).toContain(':root {\n  --accent: #0f766e;\n}');
     expect(snapshot.css).toContain('*, *::before, *::after {\n  box-sizing: border-box;\n}');
-    expect(snapshot.css).toContain('body {\n  margin: 0;\n  background-image: url("/assets/bg.svg");\n}');
+    expect(snapshot.css).toContain(
+      'body {\n  margin: 0;\n  background-image: url("/assets/bg.svg");\n}'
+    );
     expect(snapshot.manifest.preservedRules).toHaveLength(3);
     expect(snapshot.manifest.rules).toHaveLength(1);
     expect(Object.keys(result.module!.scopeSchema.exports)).toEqual(['shell']);
@@ -257,11 +283,13 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
     const card = session.replaceStylesheet({
       id: '/project/Card.gss',
-      source: '.card p { margin: 0; line-height: 1.6; } .card > ul > li:first-child { font-weight: 700; }'
+      source:
+        '.card p { margin: 0; line-height: 1.6; } .card > ul > li:first-child { font-weight: 700; }'
     });
     const article = session.replaceStylesheet({
       id: '/project/Article.gss',
-      source: '.article p { margin: 0; line-height: 1.6; } .article > ul > li:first-child { font-weight: 700; }'
+      source:
+        '.article p { margin: 0; line-height: 1.6; } .article > ul > li:first-child { font-weight: 700; }'
     });
     expect(card.committed && article.committed).toBe(true);
     expect(card.diagnostics).toEqual([]);
@@ -282,8 +310,12 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     });
     expect(result).toMatchObject({ committed: true, diagnostics: [] });
     const exports = result.module!.scopeSchema.exports;
-    expect(exports.card!.targets.title!.selfClassName).toBe(exports.panel!.targets.title!.selfClassName);
-    expect(exports.card!.targets.title!.selfClassName).toBe(exports.card!.targets.subtitle!.selfClassName);
+    expect(exports.card!.targets.title!.selfClassName).toBe(
+      exports.panel!.targets.title!.selfClassName
+    );
+    expect(exports.card!.targets.title!.selfClassName).toBe(
+      exports.card!.targets.subtitle!.selfClassName
+    );
   });
 
   it('atomizes unknown, vendor, and future CSS properties directly and deduplicates across modules', () => {
@@ -307,50 +339,69 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     const forward = createGssCompilerSession({ projectRoot: '/project' });
     forward.replaceStylesheet({
       id: '/project/A.gss',
-      source: '.btn:hover { color: red; } .btn:focus { color: blue; } .btn:hover::before { content: "h"; } .btn:focus::before { content: "f"; }'
+      source:
+        '.btn:hover { color: red; } .btn:focus { color: blue; } .btn:hover::before { content: "h"; } .btn:focus::before { content: "f"; }'
     });
     expect(
-      forward.finalize().manifest.rules.filter((r) => r.property === 'color').map((r) => r.value)
+      forward
+        .finalize()
+        .manifest.rules.filter((r) => r.property === 'color')
+        .map((r) => r.value)
     ).toEqual(['red', 'blue']);
     expect(
-      forward.finalize().manifest.rules.filter((r) => r.property === 'content').map((r) => r.value)
+      forward
+        .finalize()
+        .manifest.rules.filter((r) => r.property === 'content')
+        .map((r) => r.value)
     ).toEqual(['"h"', '"f"']);
 
     const reverse = createGssCompilerSession({ projectRoot: '/project' });
     reverse.replaceStylesheet({
       id: '/project/A.gss',
-      source: '.btn:focus { color: blue; } .btn:hover { color: red; } .btn:focus::before { content: "f"; } .btn:hover::before { content: "h"; }'
+      source:
+        '.btn:focus { color: blue; } .btn:hover { color: red; } .btn:focus::before { content: "f"; } .btn:hover::before { content: "h"; }'
     });
     expect(
-      reverse.finalize().manifest.rules.filter((r) => r.property === 'color').map((r) => r.value)
+      reverse
+        .finalize()
+        .manifest.rules.filter((r) => r.property === 'color')
+        .map((r) => r.value)
     ).toEqual(['blue', 'red']);
     expect(
-      reverse.finalize().manifest.rules.filter((r) => r.property === 'content').map((r) => r.value)
+      reverse
+        .finalize()
+        .manifest.rules.filter((r) => r.property === 'content')
+        .map((r) => r.value)
     ).toEqual(['"f"', '"h"']);
   });
 
-  it.each(['media', 'container'])('keeps @%s breakpoints stable when an unrelated compound query is registered first', (kind) => {
-    const card = {
-      id: '/project/Card.gss',
-      source: `.card { display: block }
+  it.each(['media', 'container'])(
+    'keeps @%s breakpoints stable when an unrelated compound query is registered first',
+    (kind) => {
+      const card = {
+        id: '/project/Card.gss',
+        source: `.card { display: block }
         @${kind} (min-width: 640px) { .card { color: red } }
         @${kind} (min-width: 1024px) { .card { color: blue } }`
-    };
-    const other = {
-      id: '/project/Other.gss',
-      source: `@${kind} (min-width: 1200px) and (orientation: landscape) { .extra { opacity: .8 } }`
-    };
-    const compile = (modules: (typeof card)[]) => {
-      const session = createGssCompilerSession({ projectRoot: '/project' });
-      for (const mod of modules) expect(session.replaceStylesheet(mod).committed).toBe(true);
-      return session.finalize();
-    };
-    const forward = compile([card, other]);
-    const reverse = compile([other, card]);
-    const colors = reverse.manifest.rules.filter((r) => r.property === 'color').map((r) => r.value);
-    expect(colors).toEqual(['red', 'blue']);
-    expect(reverse.css).toBe(forward.css);
-  });
+      };
+      const other = {
+        id: '/project/Other.gss',
+        source: `@${kind} (min-width: 1200px) and (orientation: landscape) { .extra { opacity: .8 } }`
+      };
+      const compile = (modules: (typeof card)[]) => {
+        const session = createGssCompilerSession({ projectRoot: '/project' });
+        for (const mod of modules) expect(session.replaceStylesheet(mod).committed).toBe(true);
+        return session.finalize();
+      };
+      const forward = compile([card, other]);
+      const reverse = compile([other, card]);
+      const colors = reverse.manifest.rules
+        .filter((r) => r.property === 'color')
+        .map((r) => r.value);
+      expect(colors).toEqual(['red', 'blue']);
+      expect(reverse.css).toBe(forward.css);
+    }
+  );
 
   it('keeps the authored winner for competing min and max widths without configuration', () => {
     const mobileFirst = createGssCompilerSession({ projectRoot: '/project' });
@@ -395,30 +446,43 @@ describe('module-local media order', () => {
   const c = a.replace('early', 'late');
   const compile = (source: string, media: string[] = []) => {
     const session = createGssCompilerSession({ projectRoot: '/project', conditions: { media } });
-    expect(session.replaceStylesheet({ id, source })).toMatchObject({ committed: true, diagnostics: [] });
+    expect(session.replaceStylesheet({ id, source })).toMatchObject({
+      committed: true,
+      diagnostics: []
+    });
     return session;
   };
   const colors = (session: ReturnType<typeof compile>) =>
-    session.finalize().manifest.rules.filter(r => r.property === 'color').map(r => r.value);
+    session
+      .finalize()
+      .manifest.rules.filter((r) => r.property === 'color')
+      .map((r) => r.value);
 
   it('shares three versions for opposite and interleaved orders and converges after edits', () => {
     const session = compile(a + b + c);
     const names = session.getScopeSchema(id)!.exports;
     expect(names.early!.selfClassName).not.toBe(names.late!.selfClassName);
     expect(colors(session)).toEqual(['red', 'blue', 'red']);
-    const inputs = [a, b, a + b, b + a, b + c].map((source, i) => ({ id: `/project/${i}.gss`, source }));
+    const inputs = [a, b, a + b, b + a, b + c].map((source, i) => ({
+      id: `/project/${i}.gss`,
+      source
+    }));
     for (const input of inputs) expect(session.replaceStylesheet(input).committed).toBe(true);
     expect(colors(session)).toEqual(['red', 'blue', 'red']);
-    expect(session.finalize().manifest.rules.map(r => r.origins.length)).toEqual([3, 5, 3]);
+    expect(session.finalize().manifest.rules.map((r) => r.origins.length)).toEqual([3, 5, 3]);
     const full = session.finalize().css;
     session.invalidate(id);
     expect(session.finalize().css).toBe(full);
-    expect(session.replaceStylesheet({ id, source: a + b.replace('color:blue', 'opacity:.5') + c }).committed).toBe(true);
+    expect(
+      session.replaceStylesheet({ id, source: a + b.replace('color:blue', 'opacity:.5') + c })
+        .committed
+    ).toBe(true);
     const edited = session.getScopeSchema(id)!.exports;
     expect(edited.early!.selfClassName).toBe(edited.late!.selfClassName);
     expect(session.replaceStylesheet({ id, source: a + b + c }).committed).toBe(true);
     const fresh = compile(a + b + c);
-    for (const input of inputs.reverse()) expect(fresh.replaceStylesheet(input).committed).toBe(true);
+    for (const input of inputs.reverse())
+      expect(fresh.replaceStylesheet(input).committed).toBe(true);
     expect(session.finalize().css).toBe(full);
     expect(session.finalize().manifest).toEqual(fresh.finalize().manifest);
     expect(session.getScopeSchema(id)).toEqual(fresh.getScopeSchema(id));
@@ -431,7 +495,7 @@ describe('module-local media order', () => {
     ['@supports (display:grid){' + b + a + '}'],
     [b.replace('.middle', '.early') + a],
     [b.replace('blue', 'blue!important') + a.replace('red', 'red!important')]
-  ])('preserves coactive ties across %s', source => {
+  ])('preserves coactive ties across %s', (source) => {
     expect(colors(compile(source))).toEqual(['blue', 'red']);
   });
 
@@ -443,18 +507,32 @@ describe('module-local media order', () => {
     expect(colors(session)).toEqual(['blue', 'red', 'green']);
     // 16px per em is an ordering estimate, not a proof of exclusion.
     const relative = compile(a + middle.replace('500px', '32em') + c);
-    expect(relative.getScopeSchema(id)!.exports.early!.selfClassName)
-      .not.toBe(relative.getScopeSchema(id)!.exports.late!.selfClassName);
+    expect(relative.getScopeSchema(id)!.exports.early!.selfClassName).not.toBe(
+      relative.getScopeSchema(id)!.exports.late!.selfClassName
+    );
   });
 
   it('keeps explicit media ordering and uses breakpoint order for disjoint writes', () => {
-    expect(colors(compile(b + a, ['(min-width:640px)', '(min-width:1024px)']))).toEqual(['red', 'blue']);
+    expect(colors(compile(b + a, ['(min-width:640px)', '(min-width:1024px)']))).toEqual([
+      'red',
+      'blue'
+    ]);
     expect(colors(compile(b + a.replace('min-width', 'max-width')))).toEqual(['red', 'blue']);
-    expect(colors(compile(b + a.replace('min-width:640', 'max-width:1024')))).toEqual(['blue', 'red']);
+    expect(colors(compile(b + a.replace('min-width:640', 'max-width:1024')))).toEqual([
+      'blue',
+      'red'
+    ]);
   });
 
   it('propagates slots across a shorthand and a longhand', () => {
-    const source = b.replace('color:blue', 'margin-left:3px') + a.replace('color:red', 'margin:var(--gap)') + b.replace('color:blue', 'margin-left:4px').replace('middle', 'last');
-    expect(compile(source).finalize().manifest.rules.map(r => r.value)).toEqual(['3px', 'var(--gap)', '4px']);
+    const source =
+      b.replace('color:blue', 'margin-left:3px') +
+      a.replace('color:red', 'margin:var(--gap)') +
+      b.replace('color:blue', 'margin-left:4px').replace('middle', 'last');
+    expect(
+      compile(source)
+        .finalize()
+        .manifest.rules.map((r) => r.value)
+    ).toEqual(['3px', 'var(--gap)', '4px']);
   });
 });

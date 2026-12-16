@@ -11,20 +11,24 @@ it.each([
   ['//server/share/app', '//server/share/shared/Card.gss', '../shared/Card.gss'],
   ['/workspace/app/./src/..', '/workspace/shared/./Card.gss', '../shared/Card.gss'],
   ['/workspace/app', '../shared/Card.gss', '../shared/Card.gss']
-])('derives a project-relative logical id from root %s and source %s', (projectRoot, id, logicalId) => {
-  const compiler = createGssCompilerSession({ projectRoot });
-  const result = compiler.replaceStylesheet({ id, source: '.card { future-paint: red; }' });
-  expect(result.committed).toBe(true);
-  expect(result.module?.scopeSchema.moduleId).toBe(logicalId);
-  expect(compiler.getScopeSchema(id)).toEqual(result.module?.scopeSchema);
-});
+])(
+  'derives a project-relative logical id from root %s and source %s',
+  (projectRoot, id, logicalId) => {
+    const compiler = createGssCompilerSession({ projectRoot });
+    const result = compiler.replaceStylesheet({ id, source: '.card { future-paint: red; }' });
+    expect(result.committed).toBe(true);
+    expect(result.module?.scopeSchema.moduleId).toBe(logicalId);
+    expect(compiler.getScopeSchema(id)).toEqual(result.module?.scopeSchema);
+  }
+);
 
 it('keeps root-external CSS, JS and manifest identical after relocating the workspace', () => {
   const outputs = ['/checkout/one', '/another/checkout/two'].map((workspace) => {
     const compiler = createGssCompilerSession({ projectRoot: `${workspace}/app` });
     const result = compiler.replaceStylesheet({
       id: `${workspace}/shared/Card.gss`,
-      source: '.card { future-paint: red; animation: spin 1s; } @keyframes spin { to { opacity: 0; } }'
+      source:
+        '.card { future-paint: red; animation: spin 1s; } @keyframes spin { to { opacity: 0; } }'
     });
     expect(result.committed).toBe(true);
     const snapshot = compiler.finalize();
@@ -44,9 +48,12 @@ it.each([
   const previous = compiler.finalize();
   const result = compiler.replaceStylesheet({ id, source: '.card { future-paint: red; }' });
   expect(result.committed).toBe(false);
-  expect(result.diagnostics).toEqual([expect.objectContaining({
-    severity: 'error', reason: 'non-relative-module-identity'
-  })]);
+  expect(result.diagnostics).toEqual([
+    expect.objectContaining({
+      severity: 'error',
+      reason: 'non-relative-module-identity'
+    })
+  ]);
   expect(compiler.finalize()).toEqual(previous);
   expect(compiler.getScopeSchema(id)).toBeUndefined();
 });

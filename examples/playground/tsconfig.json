@@ -11,5 +11,11 @@
     "types": ["vite/client", "node"],
     "noUncheckedIndexedAccess": false
   },
-  "include": ["**/*.ts", "**/*.tsx", "**/*.jsx", "../../tests/browser/**/*.ts", "../../tests/src/**/*.ts"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "**/*.jsx",
+    "../../tests/browser/**/*.ts",
+    "../../tests/src/**/*.ts"
+  ]
 }
