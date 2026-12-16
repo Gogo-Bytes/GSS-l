@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import type { FinalizedGssSnapshot } from '@gss-l/compiler';
-import type { Rollup } from 'vite';
+import type { Plugin, Rollup } from 'vite';
 import { injectCentralStylesheet } from './central-html.js';
 
 export function emitProductionSnapshot(
@@ -105,4 +105,60 @@ export function linkProductionStylesheet(
       : base + encodedPath;
     entry.source = injectCentralStylesheet(html, href);
   }
+}
+
+export function createStylesheetUrlOutputPlugin(
+  getExplicitSnapshot: () => { cssAsset: string; discarded: string[] } | undefined,
+  getStylesheetReference: () => string | undefined
+): Plugin {
+  return {
+    name: 'gss-l:stylesheet-url-output',
+    generateBundle: {
+      order: 'pre',
+      handler(_options, bundle) {
+        const explicitSnapshot = getExplicitSnapshot();
+        if (!explicitSnapshot) {
+          return;
+        }
+        const stylesheetReference = getStylesheetReference();
+        if (stylesheetReference) {
+          const placeholder = this.getFileName(stylesheetReference);
+          const referenceAsset = bundle[placeholder];
+          if (
+            referenceAsset?.type === 'asset' &&
+            referenceAsset.names.every((name) => name === 'gss-url-placeholder') &&
+            referenceAsset.originalFileNames.length === 0
+          ) {
+            delete bundle[placeholder];
+          }
+          for (const entry of Object.values(bundle)) {
+            if (entry.type === 'chunk' && entry.referencedFiles) {
+              entry.referencedFiles = [
+                ...new Set(
+                  entry.referencedFiles.flatMap((file) =>
+                    file !== placeholder
+                      ? [file]
+                      : bundle[placeholder]
+                        ? [file, explicitSnapshot.cssAsset]
+                        : [explicitSnapshot.cssAsset]
+                  )
+                )
+              ];
+            }
+          }
+        }
+        for (const file of explicitSnapshot.discarded) {
+          const entry = bundle[file];
+          if (
+            file !== explicitSnapshot.cssAsset &&
+            entry?.type === 'asset' &&
+            entry.names.every((name) => name === 'gss.css') &&
+            entry.originalFileNames.length === 0
+          ) {
+            delete bundle[file];
+          }
+        }
+      }
+    }
+  };
 }

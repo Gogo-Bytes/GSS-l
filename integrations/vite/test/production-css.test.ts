@@ -14,6 +14,7 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { react } from '@gss-l/react';
 import { gss } from '../src/index.js';
+import { reachableModuleIds } from '../src/production-census.js';
 import { resolveViteCssTargets } from '../src/css-targets.js';
 import { watchOptions } from './watch-options.js';
 
@@ -1029,3 +1030,32 @@ it('revalidates cached JSX against a changed stylesheet schema in watch builds',
   await writeFile(join(root, 'Card.gss'), '.panel { color: blue; }');
   await next;
 }, 15000);
+
+it.each([false, true])(
+  'censuses static/lazy dependencies with implicit-load metadata present=%s',
+  (implicit) => {
+    const graph = new Map([
+      [
+        'entry',
+        {
+          isEntry: true,
+          importedIds: ['static', 'external'],
+          dynamicallyImportedIds: ['lazy'],
+          ...(implicit ? { implicitlyLoadedBefore: ['implicit'] } : {})
+        }
+      ],
+      ['static', { importedIds: ['entry'], dynamicallyImportedIds: [] }],
+      ['lazy', { importedIds: [], dynamicallyImportedIds: [] }],
+      ['implicit', { importedIds: [], dynamicallyImportedIds: [] }],
+      ['external', { isExternal: true, importedIds: [], dynamicallyImportedIds: [] }],
+      ['unreachable', { importedIds: [], dynamicallyImportedIds: [] }]
+    ]);
+    const context = {
+      getModuleIds: () => graph.keys(),
+      getModuleInfo: (id: string) => graph.get(id) ?? null
+    } as unknown as Rollup.PluginContext;
+    expect(reachableModuleIds(context)).toEqual(
+      implicit ? ['entry', 'implicit', 'lazy', 'static'] : ['entry', 'lazy', 'static']
+    );
+  }
+);

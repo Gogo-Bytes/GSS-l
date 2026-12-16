@@ -28,6 +28,7 @@ import {
 import { hasCentralStylesheet } from './central-html.js';
 import { createDevCssOwner } from './dev-css.js';
 import {
+  createStylesheetUrlOutputPlugin,
   emitProductionSnapshot,
   emitProductionMetadata,
   linkProductionStylesheet
@@ -456,6 +457,25 @@ export function gss({ adapter }: GssOptions): Plugin[] {
         return;
       }
       const physicalId = normalizePath(context.file);
+      const collectAffectedImporters = (
+        graph: typeof this.environment.moduleGraph,
+        stylesheetId: string,
+        target: Set<NonNullable<ReturnType<typeof graph.getModuleById>>>
+      ) => {
+        const virtual = graph.getModuleById(toVirtualGssId(stylesheetId));
+        if (virtual) {
+          target.add(virtual);
+        }
+        for (const [sourceId, dependencies] of sourceDependencies) {
+          if (!dependencies.has(stylesheetId)) {
+            continue;
+          }
+          const source = graph.getModuleById(sourceId);
+          if (source) {
+            target.add(source);
+          }
+        }
+      };
       if (!trackedStylesheets.has(physicalId)) {
         const owners = [...assetDependencies]
           .filter(([, paths]) => paths.has(physicalId))
@@ -478,19 +498,7 @@ export function gss({ adapter }: GssOptions): Plugin[] {
           if (before === JSON.stringify(session.getScopeSchema(owner))) {
             continue;
           }
-          const virtual = graph.getModuleById(toVirtualGssId(owner));
-          if (virtual) {
-            changed.add(virtual);
-          }
-          for (const [sourceId, dependencies] of sourceDependencies) {
-            if (!dependencies.has(owner)) {
-              continue;
-            }
-            const source = graph.getModuleById(sourceId);
-            if (source) {
-              changed.add(source);
-            }
-          }
+          collectAffectedImporters(graph, owner, changed);
         }
         for (const module of changed) {
           graph.invalidateModule(module, new Set(), context.timestamp, true);
@@ -500,19 +508,7 @@ export function gss({ adapter }: GssOptions): Plugin[] {
       }
       const graph = this.environment.moduleGraph;
       const modules = new Set(context.modules);
-      const virtual = graph.getModuleById(toVirtualGssId(physicalId));
-      if (virtual) {
-        modules.add(virtual);
-      }
-      for (const [sourceId, dependencies] of sourceDependencies) {
-        if (!dependencies.has(physicalId)) {
-          continue;
-        }
-        const source = graph.getModuleById(sourceId);
-        if (source) {
-          modules.add(source);
-        }
-      }
+      collectAffectedImporters(graph, physicalId, modules);
       if (
         context.type === 'delete' &&
         hasSourceImporter(physicalId) &&
@@ -671,54 +667,9 @@ export function gss({ adapter }: GssOptions): Plugin[] {
   };
   return [
     plugin,
-    {
-      name: 'gss-l:stylesheet-url-output',
-      generateBundle: {
-        order: 'pre',
-        handler(_options, bundle) {
-          if (!explicitSnapshot) {
-            return;
-          }
-          // Remove speculative outputs before native manifests inspect the asset graph.
-          if (stylesheetReference) {
-            const placeholder = this.getFileName(stylesheetReference);
-            const referenceAsset = bundle[placeholder];
-            if (
-              referenceAsset?.type === 'asset' &&
-              referenceAsset.names.every((name) => name === 'gss-url-placeholder') &&
-              referenceAsset.originalFileNames.length === 0
-            ) {
-              delete bundle[placeholder];
-            }
-            for (const entry of Object.values(bundle)) {
-              if (entry.type === 'chunk' && entry.referencedFiles) {
-                entry.referencedFiles = [
-                  ...new Set(
-                    entry.referencedFiles.flatMap((file) =>
-                      file !== placeholder
-                        ? [file]
-                        : bundle[placeholder]
-                          ? [file, explicitSnapshot!.cssAsset]
-                          : [explicitSnapshot!.cssAsset]
-                    )
-                  )
-                ];
-              }
-            }
-          }
-          for (const file of explicitSnapshot.discarded) {
-            const entry = bundle[file];
-            if (
-              file !== explicitSnapshot.cssAsset &&
-              entry?.type === 'asset' &&
-              entry.names.every((name) => name === 'gss.css') &&
-              entry.originalFileNames.length === 0
-            ) {
-              delete bundle[file];
-            }
-          }
-        }
-      }
-    }
+    createStylesheetUrlOutputPlugin(
+      () => explicitSnapshot,
+      () => stylesheetReference
+    )
   ];
 }

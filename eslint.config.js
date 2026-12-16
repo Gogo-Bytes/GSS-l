@@ -101,7 +101,8 @@ export default tseslint.config(
       'types/src/**/*.ts'
     ],
     rules: {
-      'max-depth': ['error', 4]
+      'max-depth': ['error', 4],
+      'max-lines': ['error', { max: 650, skipBlankLines: true, skipComments: true }]
     }
   },
   {
