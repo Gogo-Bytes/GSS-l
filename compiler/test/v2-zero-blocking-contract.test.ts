@@ -352,7 +352,7 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     expect(reverse.css).toBe(forward.css);
   });
 
-  it('sorts zero-config responsive @media breakpoints (mobile-first ascending, desktop-first descending) and @layer statements cleanly', () => {
+  it('keeps the authored winner for competing min and max widths without configuration', () => {
     const mobileFirst = createGssCompilerSession({ projectRoot: '/project' });
     const mfResult = mobileFirst.replaceStylesheet({
       id: '/project/Responsive.gss',
@@ -365,9 +365,9 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     });
     expect(mfResult).toMatchObject({ committed: true, diagnostics: [] });
     expect(mobileFirst.finalize().manifest.rules.map((r) => r.value)).toEqual([
+      '960px',
       '600px',
-      '720px',
-      '960px'
+      '720px'
     ]);
 
     const desktopFirst = createGssCompilerSession({ projectRoot: '/project' });
@@ -381,9 +381,80 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     });
     expect(dfResult).toMatchObject({ committed: true, diagnostics: [] });
     expect(desktopFirst.finalize().manifest.rules.map((r) => r.value)).toEqual([
+      '100%',
       '900px',
-      '700px',
-      '100%'
+      '700px'
     ]);
+  });
+});
+
+describe('module-local media order', () => {
+  const id = '/project/Media.gss';
+  const a = '@media (min-width:640px){.early{color:red}}';
+  const b = '@media (min-width:1024px){.middle{color:blue}}';
+  const c = a.replace('early', 'late');
+  const compile = (source: string, media: string[] = []) => {
+    const session = createGssCompilerSession({ projectRoot: '/project', conditions: { media } });
+    expect(session.replaceStylesheet({ id, source })).toMatchObject({ committed: true, diagnostics: [] });
+    return session;
+  };
+  const colors = (session: ReturnType<typeof compile>) =>
+    session.finalize().manifest.rules.filter(r => r.property === 'color').map(r => r.value);
+
+  it('shares three versions for opposite and interleaved orders and converges after edits', () => {
+    const session = compile(a + b + c);
+    const names = session.getScopeSchema(id)!.exports;
+    expect(names.early!.selfClassName).not.toBe(names.late!.selfClassName);
+    expect(colors(session)).toEqual(['red', 'blue', 'red']);
+    const inputs = [a, b, a + b, b + a, b + c].map((source, i) => ({ id: `/project/${i}.gss`, source }));
+    for (const input of inputs) expect(session.replaceStylesheet(input).committed).toBe(true);
+    expect(colors(session)).toEqual(['red', 'blue', 'red']);
+    expect(session.finalize().manifest.rules.map(r => r.origins.length)).toEqual([3, 5, 3]);
+    const full = session.finalize().css;
+    session.invalidate(id);
+    expect(session.finalize().css).toBe(full);
+    expect(session.replaceStylesheet({ id, source: a + b.replace('color:blue', 'opacity:.5') + c }).committed).toBe(true);
+    const edited = session.getScopeSchema(id)!.exports;
+    expect(edited.early!.selfClassName).toBe(edited.late!.selfClassName);
+    expect(session.replaceStylesheet({ id, source: a + b + c }).committed).toBe(true);
+    const fresh = compile(a + b + c);
+    for (const input of inputs.reverse()) expect(fresh.replaceStylesheet(input).committed).toBe(true);
+    expect(session.finalize().css).toBe(full);
+    expect(session.finalize().manifest).toEqual(fresh.finalize().manifest);
+    expect(session.getScopeSchema(id)).toEqual(fresh.getScopeSchema(id));
+  });
+
+  it.each([
+    [b + '.early{color:red}'],
+    ['@media (future-test: yes){.early{color:blue}}' + a],
+    ['@media screen{' + b + a + '}'],
+    ['@supports (display:grid){' + b + a + '}'],
+    [b.replace('.middle', '.early') + a],
+    [b.replace('blue', 'blue!important') + a.replace('red', 'red!important')]
+  ])('preserves coactive ties across %s', source => {
+    expect(colors(compile(source))).toEqual(['blue', 'red']);
+  });
+
+  it('shares across disjoint conditions even when a later base write connects both', () => {
+    const middle = b.replace('min-width:1024px', 'max-width:500px');
+    const session = compile(a + middle + c + '.last{color:green}');
+    const names = session.getScopeSchema(id)!.exports;
+    expect(names.early!.selfClassName).toBe(names.late!.selfClassName);
+    expect(colors(session)).toEqual(['blue', 'red', 'green']);
+    // 16px per em is an ordering estimate, not a proof of exclusion.
+    const relative = compile(a + middle.replace('500px', '32em') + c);
+    expect(relative.getScopeSchema(id)!.exports.early!.selfClassName)
+      .not.toBe(relative.getScopeSchema(id)!.exports.late!.selfClassName);
+  });
+
+  it('keeps explicit media ordering and uses breakpoint order for disjoint writes', () => {
+    expect(colors(compile(b + a, ['(min-width:640px)', '(min-width:1024px)']))).toEqual(['red', 'blue']);
+    expect(colors(compile(b + a.replace('min-width', 'max-width')))).toEqual(['red', 'blue']);
+    expect(colors(compile(b + a.replace('min-width:640', 'max-width:1024')))).toEqual(['blue', 'red']);
+  });
+
+  it('propagates slots across a shorthand and a longhand', () => {
+    const source = b.replace('color:blue', 'margin-left:3px') + a.replace('color:red', 'margin:var(--gap)') + b.replace('color:blue', 'margin-left:4px').replace('middle', 'last');
+    expect(compile(source).finalize().manifest.rules.map(r => r.value)).toEqual(['3px', 'var(--gap)', '4px']);
   });
 });

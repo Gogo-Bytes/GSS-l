@@ -117,7 +117,7 @@ export function emitOwnershipRules(
             source: declaration.source,
             identity: {
               ...relationIdentity,
-              ...(moduleOrder.get(declaration, instance) ?? {}),
+              ...moduleOrder.get(declaration, instance),
               ...write
             }
           });
@@ -148,7 +148,7 @@ export function emitOwnershipRules(
             condition,
             state: stateKey,
             ...(first.classWeight > 1 ? { classWeight: first.classWeight } : {}),
-            ...(moduleOrder.get(declaration, instance) ?? {}),
+            ...moduleOrder.get(declaration, instance),
             ...(stateMarkers.length > 0 ? { stateMarkers } : {}),
             ...write,
             ...(subjectMarker
@@ -189,7 +189,7 @@ export function emitOwnershipRules(
           condition,
           state: 'self',
           ...(classWeight > 1 ? { classWeight } : {}),
-          ...(moduleOrder.get(declaration, { rule, targetPath: target.path }) ?? {}),
+          ...moduleOrder.get(declaration, { rule, targetPath: target.path }),
           ...write
         };
         const className = nameAllocator.createAtomicName(identity);

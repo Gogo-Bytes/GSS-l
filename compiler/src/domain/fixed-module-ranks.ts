@@ -11,11 +11,23 @@ import {
   type OrderOccurrence as Occurrence
 } from './order-occurrences.js';
 import type { ParsedDeclaration, ParsedStyleRule } from './parsed-stylesheet.js';
-import { sameConditions } from './plan-structural-relations.js';
+import {
+  compareConditionBands,
+  compareConditions,
+  conditionGap,
+  mediaDisjoint,
+  type RuleOrderConfig
+} from './rule-order-planner.js';
 import { hasNodeDomTests } from './rule-classification.js';
 import { semanticOrderHeights } from './semantic-order-heights.js';
 
+type Version = { rank: number; conditions: ParsedStyleRule['conditions'] };
 type DeclarationOrder = { atomRank: number; orderSlot: number };
+
+function overlap(a: Occurrence, b: Occurrence): boolean {
+  return propertiesMayOverlapForModuleOrder(a.propertyKey, b.propertyKey) &&
+    !mediaDisjoint(a.instance.rule.conditions, b.instance.rule.conditions);
+}
 
 /**
  * Project semantic height, fixed property priority and authored occurrence into
@@ -26,25 +38,15 @@ export function planFixedModuleOrder(
   rules: readonly ParsedStyleRule[],
   instances: readonly OrderInstance[],
   preservesWitnessStrength = false,
-  orderedRules?: ReadonlySet<ParsedStyleRule>
+  orderedRules?: ReadonlySet<ParsedStyleRule>,
+  config: RuleOrderConfig = {}
 ) {
   const { occurrences, key } = collectOrderOccurrences(rules, instances);
   const authored = (a: Occurrence, b: Occurrence) =>
     a.instance.rule.sourceOrdinal - b.instance.rule.sourceOrdinal || a.index - b.index;
 
-  const sourceSlots = orderedRules?.size
-    ? new Map(
-        occurrences
-          .filter((o) => orderedRules.has(o.instance.rule))
-          .sort(authored)
-          .map((o, i) => [o, i + 1])
-      )
-    : undefined;
-
   const pending = new Set(occurrences);
   const orders = new Map<string, DeclarationOrder>();
-  const overlap = (a: Occurrence, b: Occurrence) =>
-    propertiesMayOverlapForModuleOrder(a.propertyKey, b.propertyKey);
 
   for (const first of occurrences) {
     if (!pending.delete(first)) continue;
@@ -53,7 +55,9 @@ export function planFixedModuleOrder(
       for (const other of pending) {
         if (
           other.instance.rule.layer !== first.instance.rule.layer ||
-          !sameConditions(other.instance.rule.conditions, first.instance.rule.conditions) ||
+          compareConditionBands(
+            other.instance.rule.conditions, first.instance.rule.conditions, config
+          ) !== 0 ||
           other.instance.rule.nodes.at(-1)?.pseudoElement !==
             first.instance.rule.nodes.at(-1)?.pseudoElement ||
           other.declaration.important !== first.declaration.important ||
@@ -75,6 +79,7 @@ export function planFixedModuleOrder(
       (!mixedCustom || family.every((o) => Boolean(orderedRules?.has(o.instance.rule))));
 
     if (new Set(family.map(({ declaration }) => declaration)).size < 2) {
+      for (const o of family) orders.set(o.key, { atomRank: 1, orderSlot: 1 });
       continue;
     }
 
@@ -127,39 +132,66 @@ export function planFixedModuleOrder(
           propertyOrderPriority(b.declaration.property)) ||
       authored(a, b);
 
-    const slots =
-      orderedSequence && sourceSlots
-        ? family.map((o) => sourceSlots.get(o)!).sort((a, b) => a - b)
-        : undefined;
-
+    // Only an entire source position (all equal branches and bindings) may contract.
     family.sort(compare);
-
-    let orderSlot = 0;
-    const previousByProperty = new Map<string, { occurrence: Occurrence; atomRank: number }>();
-    family.forEach((occurrence, index) => {
-      if (index === 0 || compare(family[index - 1]!, occurrence) !== 0) {
-        orderSlot += 1;
-      }
-      const property = occurrence.propertyKey;
-      const previous = previousByProperty.get(property);
-      const atomRank =
-        previous === undefined
-          ? 1
-          : previous.atomRank + Number(compare(previous.occurrence, occurrence) !== 0);
-      previousByProperty.set(property, { occurrence, atomRank });
-      orders.set(occurrence.key, { atomRank, orderSlot: slots?.[index] ?? orderSlot });
-    });
-
-    if (!orderedSequence && !mixedCustom) {
-      reuseContiguousPureOrders(family, heights, orders);
+    const buckets: Occurrence[][] = [];
+    for (const o of family) {
+      const previous = buckets.at(-1);
+      if (previous && compare(previous[0]!, o) === 0) previous.push(o);
+      else buckets.push([o]);
     }
+    const groups = orderedSequence || mixedCustom
+      ? buckets
+      : mergePureRuns(buckets, heights);
+    assignOrders(groups, orderedSequence, config, orders);
   }
 
   return {
-    get(declaration: ParsedDeclaration, binding: OrderBinding): DeclarationOrder | undefined {
-      return orders.get(key(declaration, binding));
+    get(declaration: ParsedDeclaration, binding: OrderBinding): DeclarationOrder {
+      const order = orders.get(key(declaration, binding));
+      if (!order) throw new Error('Missing module order for bound declaration');
+      return order;
     }
   };
+}
+
+function assignOrders(
+  groups: readonly Occurrence[][],
+  orderedSequence: boolean,
+  config: RuleOrderConfig,
+  orders: Map<string, DeclarationOrder>
+) {
+  // Each group represents one write. Its incoming edges only come from
+  // earlier groups in semantic order, even if the default media order differs.
+  const placed: { write: Occurrence; orderSlot: number; ancestors: Map<string, Version> }[] = [];
+  for (const group of groups) {
+    const write = group[0]!;
+    const conditions = write.instance.rule.conditions;
+    let orderSlot = 1;
+    const ancestors = new Map<string, Version>();
+    for (const previous of placed) {
+      const sameSequence = orderedSequence && previous.write.instance.rule === write.instance.rule;
+      if (!sameSequence && !overlap(previous.write, write)) continue;
+      const gap = conditionGap(previous.write.instance.rule.conditions, conditions, config);
+      orderSlot = Math.max(orderSlot, previous.orderSlot + gap);
+      // Project paths through other properties onto each property's versions.
+      // Only the greatest (rank, K) can constrain a future version.
+      for (const [property, version] of previous.ancestors) {
+        const old = ancestors.get(property);
+        if (!old || version.rank > old.rank || (version.rank === old.rank &&
+          compareConditions(version.conditions, old.conditions, config) > 0)) {
+          ancestors.set(property, version);
+        }
+      }
+    }
+    const predecessor = ancestors.get(write.propertyKey);
+    const atomRank = predecessor
+      ? predecessor.rank + conditionGap(predecessor.conditions, conditions, config)
+      : 1;
+    ancestors.set(write.propertyKey, { rank: atomRank, conditions });
+    placed.push({ write, orderSlot, ancestors });
+    for (const o of group) orders.set(o.key, { atomRank, orderSlot });
+  }
 }
 
 function reusablePureOccurrence({ instance }: Occurrence): boolean {
@@ -182,48 +214,45 @@ function reusablePureOccurrence({ instance }: Occurrence): boolean {
   );
 }
 
-function declarationSignature({ declaration }: Occurrence): string {
-  const fallbackStr = declaration.fallbacks?.map(({ value }) => value).join('\x1e') ?? '';
-  return `${declaration.property}\x1f${fallbackStr}\x1f${declaration.value}\x1f${declaration.important ? '1' : '0'}`;
+function declarationSignature({ declaration: d, instance }: Occurrence): string {
+  const rule = instance.rule;
+  return JSON.stringify([
+    rule.conditions, rule.selectorListGuard, rule.extraClassWeight, d.property, d.authoredProperty,
+    d.fallbacks?.map(({ property, value }) => [property, value]), d.value, d.important
+  ]);
 }
 
-function reuseContiguousPureOrders(
-  family: readonly Occurrence[],
-  heights: ReadonlyMap<Occurrence, number>,
-  orders: Map<string, DeclarationOrder>
-) {
-  const property = family[0]!.declaration.property;
+function mergePureRuns(
+  buckets: Occurrence[][],
+  heights: ReadonlyMap<Occurrence, number>
+): Occurrence[][] {
+  const property = buckets[0]![0]!.declaration.property;
   const isolatedPhysical =
     isPhysicalSingleEffectLonghand(property) &&
-    family.every((occurrence) => occurrence.declaration.property === property);
+    buckets.every(bucket => bucket.every(o => o.declaration.property === property));
 
-  const buckets = new Map<number, Occurrence[]>();
-  for (const occurrence of family) {
-    const orderSlot = orders.get(occurrence.key)!.orderSlot;
-    const bucket = buckets.get(orderSlot) ?? [];
-    bucket.push(occurrence);
-    buckets.set(orderSlot, bucket);
-  }
-
-  let previous: { semantic: string; order: DeclarationOrder } | undefined;
-  for (const bucket of buckets.values()) {
+  const groups: Occurrence[][] = [];
+  const signatures: (string | undefined)[] = [];
+  for (const bucket of buckets) {
     const value = declarationSignature(bucket[0]!);
-    const eligible = bucket.every(
-      (occurrence) =>
-        heights.get(occurrence) === 0 &&
-        reusablePureOccurrence(occurrence) &&
-        (isolatedPhysical || !isPropertyOrderReuseBarrier(occurrence.declaration.property)) &&
-        declarationSignature(occurrence) === value
+    const eligible = bucket.every(o =>
+      heights.get(o) === 0 &&
+      reusablePureOccurrence(o) &&
+      (isolatedPhysical || !isPropertyOrderReuseBarrier(o.declaration.property)) &&
+      declarationSignature(o) === value
     );
-    if (!eligible) {
-      previous = undefined;
-      continue;
+    // Connected families can still contain disjoint pairs. Move a bucket
+    // only across writes with no incident edge, stopping at the first barrier.
+    let i = groups.length - 1;
+    if (eligible) {
+      while (i >= 0 && !overlap(groups[i]![0]!, bucket[0]!)) i--;
     }
-    const representative =
-      previous?.semantic === value ? previous.order : orders.get(bucket[0]!.key)!;
-    for (const occurrence of bucket) {
-      orders.set(occurrence.key, representative);
+    if (eligible && i >= 0 && signatures[i] === value) {
+      groups[i]!.push(...bucket);
+    } else {
+      groups.push(bucket);
+      signatures.push(eligible ? value : undefined);
     }
-    previous = { semantic: value, order: representative };
   }
+  return groups;
 }

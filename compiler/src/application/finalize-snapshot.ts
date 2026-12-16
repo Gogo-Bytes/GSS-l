@@ -7,6 +7,7 @@ import type {
   GssCompilerConfig
 } from '../public-types.js';
 import { renderAssetValue, type AssetUrlResolver } from './asset-values.js';
+import { orderConditionalResources } from './conditional-resources.js';
 import { renderCssWithSourceMap, type CssMapBlock } from './css-source-map.js';
 import type { ModuleContribution } from './module-contribution.js';
 import type { PlannedDeclaration } from './planned-declaration.js';
@@ -158,6 +159,8 @@ export function finalizeSnapshot(
   };
   const globals = orderedGlobalBlocks.map(global => ({
     global,
+    ...(global.definition ? { definition: { ...global.definition,
+      origins: [{ moduleId: global.moduleId, offset: global.source.start }] } } : {}),
     layer: global.layer,
     css: global.renderCss?.(resolve) ?? global.css,
     origin: { moduleId: global.moduleId, offset: global.source.start, declarationOffsets: global.declarationOffsets }
@@ -176,13 +179,19 @@ export function finalizeSnapshot(
     }
     header.push(block);
   }
-  const body = assembleLayerBlocks(effectiveLayers, config.layers, [
+  const definitions = orderConditionalResources([
     ...cssResources.map(({ resource, origins }) => ({
       layer: resource.layer,
+      ...(resource.kind === 'font-face' ? {} : { definition: {
+        kind: resource.kind, name: resource.name, conditions: resource.conditions ?? [], origins
+      } }),
       css: resource.renderCss?.(resolve) ?? resource.css,
       origin: primary(origins)
     })),
-    ...globals.filter(({ global }) => !global.layersBeforeImport),
+    ...globals.filter(({ global }) => !global.layersBeforeImport)
+  ], effectiveOrderConfig);
+  const body = assembleLayerBlocks(effectiveLayers, config.layers, [
+    ...definitions,
     ...orderedRules.map(atom => ({
       atom,
       layer: atom.rule.layer,
@@ -278,7 +287,7 @@ function canonicalRuleDedupKey(rule: PlannedDeclaration): string {
     id.fallbackValues
       ?.map((f) => `${f.property ?? ''}\x1d${f.value}\x1d${f.assetValue ? '1' : '0'}`)
       .join('\x1e') ?? '';
-  const baseWrite = `${id.property}\x1f${id.value}\x1f${id.assetValue ? '1' : '0'}\x1f${fallbacks}\x1f${id.important ? '1' : '0'}\x1f${id.atomRank ?? ''}\x1f${id.orderSlot ?? ''}`;
+  const baseWrite = `${id.property}\x1f${id.value}\x1f${id.assetValue ? '1' : '0'}\x1f${fallbacks}\x1f${id.important ? '1' : '0'}\x1f${id.atomRank ?? 1}\x1f${id.orderSlot ?? 1}`;
 
   if ('subjectPath' in id) {
     return `obs\x1f${id.moduleId}\x1f${id.layer ?? ''}\x1f${id.condition ?? ''}\x1f${id.subjectPath.join('/')}\x1f${rule.selector}\x1f${baseWrite}`;

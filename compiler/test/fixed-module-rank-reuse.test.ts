@@ -1,3 +1,4 @@
+import { createGssCompilerSession as createPublicSession } from '../src/index.js';
 import { expect, it } from 'vitest';
 import { createIdentityViewSession as createGssCompilerSession } from './identity-view-session.js';
 
@@ -10,11 +11,11 @@ function classes(session: ReturnType<typeof compile>, name: string) {
   return session.getScopeSchema('/project/Reuse.gss')!.exports[name]!.selfClassName;
 }
 
-it('shares adjacent identical pure occurrences at the earliest positive rank without renumbering the next competitor', () => {
+it('shares adjacent identical pure occurrences at the canonical first rank before numbering the next competitor', () => {
   const session = compile('.a{color:red}.b{color:red}.c{color:blue}');
   expect(classes(session, 'a')).toBe(classes(session, 'b'));
-  expect(classes(session, 'a')).toContain('--rank_1');
-  expect(classes(session, 'c')).toContain('--rank_3');
+  expect(classes(session, 'a')).not.toContain('--rank_');
+  expect(classes(session, 'c')).toContain('--rank_2');
   const rules = session.finalize().manifest.rules;
   expect(rules.map(({ value }) => value)).toEqual(['red', 'blue']);
   expect(rules[0]!.origins).toHaveLength(2);
@@ -24,9 +25,9 @@ it('retains unlike and interleaved writes and early-only membership', () => {
   const session = compile('.early{color:red}.middle{color:blue}.late{color:red}.last{color:red}.next{color:green}');
   expect(classes(session, 'early')).not.toBe(classes(session, 'late'));
   expect(classes(session, 'late')).toBe(classes(session, 'last'));
-  expect(classes(session, 'early')).toContain('--rank_1');
+  expect(classes(session, 'early')).not.toContain('--rank_');
   expect(classes(session, 'late')).toContain('--rank_3');
-  expect(classes(session, 'next')).toContain('--rank_5');
+  expect(classes(session, 'next')).toContain('--rank_4');
   expect(session.finalize().manifest.rules.map(({ value }) => value)).toEqual(['red', 'blue', 'red', 'green']);
 });
 
@@ -40,7 +41,7 @@ it.each(['.a,.b:hover', '.b:hover,.a', '.a,.b[aria-pressed="true"]', '.b[aria-pr
 it('shares whole pure comma buckets while aggregating all origins', () => {
   const session = compile('.a,.b{color:red}.c,.d{color:red}.e{color:blue}');
   for (const name of ['b', 'c', 'd']) expect(classes(session, name)).toBe(classes(session, 'a'));
-  expect(classes(session, 'e')).toContain('--rank_3');
+  expect(classes(session, 'e')).toContain('--rank_2');
   expect(session.finalize().manifest.rules).toHaveLength(2);
   expect(session.finalize().manifest.rules[0]!.origins).toHaveLength(2);
 });
@@ -74,7 +75,7 @@ const directionalProperties = ['margin', 'padding', 'inset', 'scroll-margin', 's
 ]);
 it.each(directionalProperties.filter((property) => !/^(?:(?:margin|padding|scroll-margin|scroll-padding)-(?:top|right|bottom|left)|top|right|bottom|left)$/.test(property)))('keeps shorthand and logical directional property %s isolated', (property) => {
   const session = compile(`.a{${property}:1px}.b{${property}:1px}`);
-  expect(classes(session, 'a')).toContain('--rank_1');
+  expect(classes(session, 'a')).not.toContain('--rank_');
   expect(classes(session, 'b')).toContain('--rank_2');
   expect(session.finalize().manifest.rules).toHaveLength(2);
 });
@@ -148,7 +149,7 @@ it('does not assume a single authored node has only a single uncomplicated targe
 it('shares identical important writes within their band without crossing a normal competitor', () => {
   const session = compile('.a{color:red!important}.b{color:red!important}.c{color:blue}');
   expect(classes(session, 'a')).toBe(classes(session, 'b'));
-  expect(classes(session, 'a')).toContain('--rank_1');
+  expect(classes(session, 'a')).not.toContain('--rank_');
   expect(session.finalize().manifest.rules.map(({ value, important }) => [value, important])).toEqual([['blue', false], ['red', true]]);
 });
 
@@ -194,12 +195,12 @@ const physicalWrites = [
   ['border-left-style', 'solid', 'dashed'], ['border-left-color', 'red', 'blue'],
   ['overflow-x', 'hidden', 'scroll'], ['overscroll-behavior-y', 'contain', 'none']
 ];
-it.each(physicalWrites)('shares isolated physical %s runs, retains origins and does not renumber competitors', (property, value, other) => {
+it.each(physicalWrites)('shares isolated physical %s runs, retains origins and numbers distinct competitors', (property, value, other) => {
   const session = compile(`.a,.alias{${property}:${value}}.b{${property}:${value}}.c{${property}:${other}}.d{${property}:${value}}`);
   expect(classes(session, 'a')).toBe(classes(session, 'b'));
   expect(classes(session, 'alias')).toBe(classes(session, 'a'));
   expect(classes(session, 'a')).not.toBe(classes(session, 'd'));
-  expect(classes(session, 'c')).toContain('--rank_3--order_3');
+  expect(classes(session, 'c')).toContain('--rank_2--order_2');
   const rules = session.finalize().manifest.rules;
   expect(rules.map(({ value }) => value)).toEqual([value, other, value]);
   expect(rules[0]!.origins).toHaveLength(2);
@@ -275,7 +276,7 @@ for (const [kind, query] of [['media', '(min-width:1px)'], ['supports', '(displa
     expect(classes(session, 'a')).toBe(classes(session, 'b'));
     expect(classes(session, 'alias')).toBe(classes(session, 'a'));
     expect(classes(session, 'a')).not.toBe(classes(session, 'late'));
-    expect(classes(session, 'middle')).toContain('--rank_3--order_3');
+    expect(classes(session, 'middle')).toContain('--rank_2--order_2');
     expect(session.finalize().manifest.rules.map(({ value }) => value)).toEqual([value, other, value]);
     expect(session.finalize().manifest.rules[0]!.origins).toHaveLength(2);
   });
@@ -329,4 +330,41 @@ it('preserves conditional compatibility and unknown-property atomic sharing', ()
     .toMatchObject({ committed: true, module: { compilationMode: 'atomic' }, diagnostics: [] });
   expect(session.finalize().manifest.rules).toHaveLength(2);
   expect(session.finalize().css.match(/margin-left: 1px/g)).toHaveLength(1);
+});
+
+it.each(['development', 'production'] as const)('keeps the first %s atom stable across edits and modules', (namingMode) => {
+  const session = createPublicSession({ projectRoot: '/project', namingMode });
+  const red = '.a{color:red}';
+  const replace = (id: string, source: string) => {
+    expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
+    return session.getScopeSchema(id)!.exports.a!.selfClassName;
+  };
+  const first = replace('/project/A.gss', red);
+  expect(replace('/project/B.gss', red + '.b{color:blue}')).toBe(first);
+  expect(replace('/project/A.gss', red + '.c{color:green}')).toBe(first);
+  expect(replace('/project/A.gss', red)).toBe(first);
+  expect(session.finalize().manifest.rules.map(r => [r.value, r.origins.length])).toEqual([['red', 2], ['blue', 1]]);
+});
+
+it('shares two versions across standalone, pair and repeated writes in either registration order', () => {
+  const modules = ['.a{color:red}', '.a{color:red}.b{color:blue}', '.a{color:red}.c{color:red}.b{color:blue}']
+    .map((source, i) => ({ id: `/project/${i}.gss`, source }));
+  const replay = (inputs: typeof modules) => {
+    const session = createPublicSession({ projectRoot: '/project' });
+    for (const input of inputs) expect(session.replaceStylesheet(input).committed).toBe(true);
+    return session;
+  };
+  const session = replay(modules);
+  const before = session.finalize();
+  expect(before.manifest.rules.map(r => [r.value, r.origins.length])).toEqual([['red', 4], ['blue', 2]]);
+  const reversed = replay([...modules].reverse());
+  expect(reversed.finalize()).toEqual(before);
+  const last = modules[2]!;
+  expect(session.replaceStylesheet({ ...last, source: '.a{' }).committed).toBe(false);
+  expect(session.finalize().css).toBe(before.css);
+  session.invalidate(last.id);
+  expect(session.finalize().css).toBe(before.css);
+  expect(session.replaceStylesheet(last).committed).toBe(true);
+  expect(session.finalize().css).toBe(before.css);
+  for (const { id } of modules) expect(session.getScopeSchema(id)).toEqual(reversed.getScopeSchema(id));
 });

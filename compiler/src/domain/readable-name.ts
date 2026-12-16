@@ -58,6 +58,8 @@ export function createReadableAtomicName(identity: PureDeclarationIdentity): str
       ? 'named-layer_unlayered'
       : `layer_${encodeReadableNamePart(identity.layer ?? 'unlayered')}`;
 
+  // Keep the original standalone spelling for every first-slot atom.
+  const first = (identity.atomRank ?? 1) === 1 && (identity.orderSlot ?? 1) === 1;
   return [
     'gss-a',
     layerSegment,
@@ -71,8 +73,8 @@ export function createReadableAtomicName(identity: PureDeclarationIdentity): str
       ? `fallbacks_${encodeReadableNamePart(JSON.stringify(identity.fallbackValues))}`
       : undefined,
     `importance_${identity.important ? 'important' : 'normal'}`,
-    identity.atomRank === undefined ? undefined : `rank_${identity.atomRank}`,
-    identity.orderSlot === undefined ? undefined : `order_${identity.orderSlot}`,
+    first ? undefined : `rank_${identity.atomRank ?? 1}`,
+    first ? undefined : `order_${identity.orderSlot ?? 1}`,
     ...(identity.ownership
       ? [
           `module_${encodeReadableNamePart(identity.ownership.moduleId)}`,

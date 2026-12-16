@@ -450,8 +450,8 @@ it('numbers each property independently while emitting all equal-height logical 
   expect(rules.map(({ property, value }) => [property, value])).toEqual([
     ['margin-inline-start', '1px'], ['margin-inline-start', '2px'], ['margin-left', '3px']
   ]);
-  expect(rules.map(({ className }) => className.match(/--rank_([0-9]+)/)?.[1])).toEqual(['1', '2', '1']);
-  expect(rules.map(({ className }) => className.match(/--order_([0-9]+)/)?.[1])).toEqual(['1', '2', '3']);
+  expect(rules.map(({ className }) => className.match(/--rank_([0-9]+)/)?.[1] ?? '1')).toEqual(['1', '2', '1']);
+  expect(rules.map(({ className }) => className.match(/--order_([0-9]+)/)?.[1] ?? '1')).toEqual(['1', '2', '3']);
 });
 
 it.each([false, true])('keeps unresolved shorthand order separate from per-property ranks (%s)', (reverse) => {
@@ -459,8 +459,8 @@ it.each([false, true])('keeps unresolved shorthand order separate from per-prope
   const session = compile((reverse ? sources.reverse() : sources).join(''));
   const rules = session.finalize().manifest.rules;
   expect(rules.map(({ property }) => property)).toEqual(reverse ? ['margin-left', 'margin'] : ['margin', 'margin-left']);
-  expect(rules.map(({ className }) => className.match(/--rank_([0-9]+)/)?.[1])).toEqual(['1', '1']);
-  expect(rules.map(({ className }) => className.match(/--order_([0-9]+)/)?.[1])).toEqual(['1', '2']);
+  expect(rules.map(({ className }) => className.match(/--rank_([0-9]+)/)?.[1] ?? '1')).toEqual(['1', '1']);
+  expect(rules.map(({ className }) => className.match(/--order_([0-9]+)/)?.[1] ?? '1')).toEqual(['1', '2']);
 });
 
 for (const family of ['scroll-margin', 'scroll-padding']) {

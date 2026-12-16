@@ -451,3 +451,20 @@ it.each(['background-image', 'future-paint'])('refreshes watched asset bytes des
   const restored = JSON.parse(await readFile(join(root, 'dist/gss-manifest.json'), 'utf8'));
   expect(restored.cssAsset).toBe(first.cssAsset);
 }, 15000);
+
+it('retains interleaved media slots when a lazy chunk shares the first two atoms', async () => {
+  const a = '@media (min-width:640px){.early{color:red}}';
+  const b = '@media (min-width:1024px){.middle{color:blue}}';
+  const root = await fixture({
+    'main.ts': `import s from './Card.gss'; document.body.className = s.middle + ' ' + s.late; import('./lazy');`,
+    'lazy.ts': `import s from './Lazy.gss'; document.body.title = s.early + ' ' + s.middle;`,
+    'Card.gss': a + b + a.replace('early', 'late'),
+    'Lazy.gss': a + b
+  });
+  const output = await bundle(root);
+  expect(output.output.some(item => item.type === 'chunk' && item.isDynamicEntry)).toBe(true);
+  const manifest = JSON.parse(asset(output, 'gss-manifest.json'));
+  const css = asset(output, manifest.cssAsset);
+  expect(css.match(/color: (?:red|blue);/g)).toEqual(['color: red;', 'color: blue;', 'color: red;']);
+  expect(css.match(/@media \(min-width:640px\)/g)).toHaveLength(2);
+});

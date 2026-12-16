@@ -4,7 +4,7 @@ import postcssNesting from 'postcss-nesting';
 import PreviousMap from 'postcss/lib/previous-map';
 import selectorParser from 'postcss-selector-parser';
 import type { ParsedStylesheet } from '../application/css-parser-port.js';
-import { asciiLowercase, importReference, mapScopeSelectors, trimCssWhitespace, wholeIdentifier } from '../domain/css-syntax.js';
+import { asciiLowercase, importReference, mapScopeSelectors, resourceIdentifier, trimCssWhitespace, wholeIdentifier } from '../domain/css-syntax.js';
 import { encodeReadableNamePart } from '../domain/readable-name.js';
 import type {
   ParsedCondition,
@@ -303,7 +303,11 @@ function parseAndNormalizeStylesheet(id: string, source: string, moduleId: strin
     const css = node.toString() + (node.nodes ? '' : ';');
     const reference = node.name === 'import' && node.parent?.type === 'root' && !node.nodes
       ? importReference(css) : undefined;
+    const kind = node.name === 'property' ? 'property'
+      : node.name === 'keyframes' || asciiLowercase(node.name).endsWith('-keyframes') ? 'keyframes' : undefined;
+    const name = kind && resourceIdentifier(node.params);
     rawAtRules.push({
+      ...(kind && name ? { definition: { kind, name } } : {}),
       source: spanOf(node),
       css,
       ...(reference ? { importReference: { ...reference, precedingLayers: pendingLayerNames.splice(0) } } : {}),

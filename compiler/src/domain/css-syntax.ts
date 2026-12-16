@@ -213,6 +213,15 @@ export function wholeIdentifier(text: string) {
   return decodeIdentToken(text, tokens[0]!);
 }
 
+export function resourceIdentifier(text: string): string | undefined {
+  const tokens = cssTokens(text);
+  if (tokens.length !== 1) return undefined;
+  const token = tokens[0]!;
+  if (token.type === TokenType.Ident) return decodeIdentToken(text, token).value;
+  if (token.type === TokenType.String) return decodeCssEscapes(normalizeScalars(text.slice(1, -1)), true);
+  return undefined;
+}
+
 /** Index declaration token boundaries once per stylesheet input. */
 export function indexDeclarationSource(text: string) {
   const tokens = cssTokens(text);

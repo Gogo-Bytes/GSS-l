@@ -1,4 +1,5 @@
 import { planFixedModuleOrder } from '../domain/fixed-module-ranks.js';
+import type { RuleOrderConfig } from '../domain/rule-order-planner.js';
 import type { OwnedTargetBinding } from '../domain/order-occurrences.js';
 import { getOwnershipPath } from '../domain/ownership-path.js';
 import type { ParsedStyleRule } from '../domain/parsed-stylesheet.js';
@@ -19,6 +20,7 @@ import { emitStructuralRules } from './structural-emission.js';
 
 export function emitAtomicRules(input: {
   moduleId: string;
+  config: RuleOrderConfig;
   semanticRules: readonly ParsedStyleRule[];
   localRules: readonly ParsedStyleRule[];
   sameNodeRules: readonly ParsedStyleRule[];
@@ -53,7 +55,8 @@ export function emitAtomicRules(input: {
     semanticRules,
     collectModuleOrderCandidates(input.relationPlan, sameNodeAnchors, externalAnchors),
     plannedDescendants !== undefined,
-    input.relationPlan.orderedRules
+    input.relationPlan.orderedRules,
+    input.config
   );
 
   const context: AtomicEmissionContext = {

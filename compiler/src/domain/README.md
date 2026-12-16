@@ -4,7 +4,7 @@
 
 所有合法 CSS 在本层均无阻断规划为原子规则或纯全局规则：无法证明互斥或胜者时通过 `orderSlot` 保留各自的 atom 和来源顺序，绝不抛出阻断式构建错误（旧版 `GSS1101`/`GSS1204`/`GSS1205`/`GSS1206` 及整模块 `preserved` 回退 `GSS1104` 已废除）。
 
-下表描述现行实现。开发排序逻辑前先读[模块内分级设计](../../../docs/PROPERTY-ORDER-DESIGN.md#rank-plan)。默认 rank 1、安全合并后分级、跨媒体竞争保序已确定为目标，尚未替换下表的旧编号与条件分组行为。
+下表描述现行实现。开发排序逻辑前先读[模块内分级设计](../../../docs/PROPERTY-ORDER-DESIGN.md#rank-plan)。每个声明原子默认 rank 1，安全合并后分级。未配置时，模块内媒体竞争按书写顺序处理，同槽可以保序就不升级。
 
 | 工作 | 现有入口 | 必须区分的语义 |
 | --- | --- | --- |
@@ -19,7 +19,7 @@
 | 排序与剪枝依据 | [atomization-writes.ts](atomization-writes.ts)、[module-order-policy.ts](module-order-policy.ts) | [可能的重置和兼容别名](../../../docs/PROPERTY-ORDER-DESIGN.md#possible-writes)参与排序。纯路径与带条件的规则都用 `localEffectKeys` 判断确定覆盖，保留需要浏览器裁决的 `background-blend-mode`。 |
 | 属性写入与重置 | [property-effects.ts](property-effects.ts)、[box-shorthand-values.ts](box-shorthand-values.ts)、[expand-safe-box.ts](expand-safe-box.ts) | `boxValueSyntax` 分配具体值，`boxExpansions` 决定在当前规则能否替换；effect 登记不自动授权展开；shorthand 与 longhand 对同一 effect 的竞争按原生强度和声明顺序处理；安全展开与保留原声明各有边界；scroll 物理两族与五族逻辑轴展开均要求无其他潜在别名竞争；逻辑轴只写 start/end，方向映射交给浏览器。border-width 仅允许隔离的同规则静态非负 px／零与物理侧宽度竞争，其他 authored 宽度竞争、复杂值及 fallback 保留原路径；静态 em／rem 可用于原五族；静态百分比仅对 margin／padding／inset／scroll-padding 安全展开，负值过滤仍只针对已批准的 padding 路径。 |
 | 胜出和语义关系 | [resolve-target-declarations.ts](resolve-target-declarations.ts)、[semantic-order-heights.ts](semantic-order-heights.ts) | 按 effect 判断部分胜出；已证明的 ownership／结构关系与原生强度都不能被简单属性排序替代。 |
-| 模块内排序和复用 | [fixed-module-ranks.ts](fixed-module-ranks.ts)、[rule-order-planner.ts](rule-order-planner.ts) | rank 保留必要的竞争顺序和 scope membership；相同值不一定可跨竞争者复用。`atomRank` 在同属性内编号，`orderSlot` 保留潜在重叠族的输出投影；二者共同约束身份，最终排序不比较局部 rank。完整竞争组只有同一已登记物理单 effect longhand 时可复用合格连续同值桶；混合属性／逻辑别名／shorthand 及状态／结构屏障仍保留；完整有序条件链相同可共享，不能推理不同查询等价或重排嵌套；后续版本不重编号。 |
-| 方向别名与优先级策略 | [module-order-policy.ts](module-order-policy.ts)、[property-write-relation.ts](property-write-relation.ts)、[validate-declarations.ts](validate-declarations.ts) | 逻辑／物理潜在重叠按等高度固定方向策略（`all` < 逻辑属性 < 物理属性，同优先级简写先于长写）排序；含 `all: unset` 或非相邻重复覆盖的连通属性组进入 `orderedRules` 按源码槽位保序，互不重叠的独立属性不分配 `orderSlot` 以最大化跨文件原子复用。 |
+| 模块内排序和复用 | [fixed-module-ranks.ts](fixed-module-ranks.ts)、[rule-order-planner.ts](rule-order-planner.ts) | rank 保留必要的竞争顺序和 scope membership；相同值不一定可跨竞争者复用。`atomRank` 在同属性内编号，`orderSlot` 保留潜在重叠族的输出投影；二者共同约束身份，最终排序不比较局部 rank。完整竞争组只有同一已登记物理单 effect longhand 时可复用合格连续同值桶；混合属性／逻辑别名／shorthand 及状态／结构屏障仍保留；完整有序条件链相同可共享，不能推理不同查询等价或重排嵌套；合并后的组按必要级差分配版本。 |
+| 方向别名与优先级策略 | [module-order-policy.ts](module-order-policy.ts)、[property-write-relation.ts](property-write-relation.ts)、[validate-declarations.ts](validate-declarations.ts) | 逻辑／物理潜在重叠按等高度固定方向策略（`all` < 逻辑属性 < 物理属性，同优先级简写先于长写）排序；含 `all: unset` 或非相邻重复覆盖的连通属性组进入 `orderedRules` 按源码槽位保序，独立属性使用首槽 `orderSlot = 1` 以最大化跨文件原子复用。 |
 
 实施或修改这些决策时，在 [ARCHITECTURE.md](../../../docs/ARCHITECTURE.md) 与 [PROPERTY-ORDER-DESIGN.md](../../../docs/PROPERTY-ORDER-DESIGN.md) 中同步记录原因、适用范围、反例及验证。

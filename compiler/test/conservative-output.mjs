@@ -48,7 +48,7 @@ export function conservativeFixtureOutput(source) {
         : `.${sourceMarker}${renderAttributeCondition(b.rule.nodes[b.sourceIndex].attributes[0])} ${`.${target}`.repeat(b.rule.nodes.length - 1)}`;
     }
     const block = [...(d.fallbacks ?? []), d].map(v => `${d.property}:${v.value}${d.important ? '!important' : ''};`).join('');
-    return { css: `${selector}{${block}}`, slot: order.get(d, b)?.orderSlot ?? 0 };
+    return { css: `${selector}{${block}}`, slot: order.get(d, b).orderSlot };
   });
   return { css: rows.sort((a, b) => a.slot - b.slot).map(r => r.css).join('\n'),
     classes: path => members.get(JSON.stringify(path)).join(' ') };

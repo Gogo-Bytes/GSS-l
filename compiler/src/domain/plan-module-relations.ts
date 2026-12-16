@@ -105,7 +105,8 @@ export function collectModuleOrderCandidates(
       declarations: rule.declarations
     })),
     ...observedSubjects.flatMap(({ rule, targetPath }) => {
-      const groups = rule.nodes.flatMap((n) => n.hasConditions);
+      // Ancestor observations are rendered as qualifiers, only the subject branches.
+      const groups = rule.nodes.at(-1)!.hasConditions;
       const candidate = {
         rule,
         targetPath,

@@ -111,7 +111,7 @@ export function emitStructuralRules(
       if (!write) continue;
       const identity: ContextualDeclarationIdentity = {
         ...relationIdentity,
-        ...(moduleOrder.get(declaration, instance) ?? {}),
+        ...moduleOrder.get(declaration, instance),
         ...write
       };
       rules.push({

@@ -1,6 +1,6 @@
 import { serializeString } from '../domain/css-syntax.js';
 import { discardInvalidBoxWrites, expandSafeBoxRules } from '../domain/expand-safe-box.js';
-import type { ParsedKeyframesRegistration, SourceSpan } from '../domain/parsed-stylesheet.js';
+import type { ParsedCondition, ParsedKeyframesRegistration, SourceSpan } from '../domain/parsed-stylesheet.js';
 import { planModuleRelations } from '../domain/plan-module-relations.js';
 import { sameConditions } from '../domain/plan-structural-relations.js';
 import { isPureOwnershipRule } from '../domain/rule-classification.js';
@@ -31,6 +31,7 @@ import { bindScopeConditions, renderNativeSelector } from './selector-rendering.
 import { collectAssetDependencies } from './stylesheet-assets.js';
 
 export type PlannedGlobalBlock = {
+  definition?: { kind: 'keyframes' | 'property'; name: string; conditions: readonly ParsedCondition[] };
   moduleId: string;
   /** Only present for an import, even if no layer statement precedes it. */
   layersBeforeImport?: readonly string[];
@@ -211,6 +212,7 @@ export function prepareContribution(
   // Stage 5: Emit atomic rules & pass-through global rules
   const { rules } = emitAtomicRules({
     moduleId,
+    config,
     semanticRules,
     localRules,
     sameNodeRules,
@@ -266,6 +268,7 @@ export function prepareContribution(
     preservedBlocks.push({
       moduleId,
       layer: rawBlock.layer,
+      ...(rawBlock.definition ? { definition: { ...rawBlock.definition, conditions: rawBlock.conditions } } : {}),
       source: rawBlock.source,
       sourceOrdinal: rawBlock.sourceOrdinal,
       declarationOffsets: [],

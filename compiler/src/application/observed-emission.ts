@@ -158,7 +158,7 @@ export function emitObservedRules(
         if (!write) continue;
         const identity: ObservedDeclarationIdentity = {
           ...relationIdentity,
-          ...(moduleOrder.get(declaration, { rule, targetPath, observation }) ?? {}),
+          ...moduleOrder.get(declaration, { rule, targetPath, observation }),
           ...write
         };
         rules.push({

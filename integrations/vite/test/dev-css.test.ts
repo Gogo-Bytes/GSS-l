@@ -423,3 +423,35 @@ it('serves the dev stylesheet without a handoff client when Vite HMR is disabled
   expect(html).toContain('data-gss-dev');
   expect(html).not.toContain('atom-handoff.js');
 });
+
+it('rebinds class versions when a media tie reverses and restores the original snapshot', async () => {
+  const { root, server } = await fixture();
+  const small = '@media (min-width:640px){.card{color:red}}';
+  const large = '@media (min-width:1024px){.card{color:blue}}';
+  await writeFile(join(root, 'Card.tsx'),
+    `import styles from './Card.gss'; export const Card = () => <div className={styles.card} />;`);
+  await writeFile(join(root, 'Card.gss'), small + large);
+  const read = async () => ({
+    code: (await server.transformRequest('/Card.tsx'))!.code,
+    css: (await server.transformRequest('/@gss-l/central.css?direct'))!.code
+  });
+  const initial = await read();
+  const send = vi.spyOn(server.environments.client.hot, 'send');
+  const edit = async (source: string) => {
+    send.mockClear();
+    await writeFile(join(root, 'Card.gss'), source);
+    server.watcher.emit('change', `${root}/Card.gss`);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'update', updates: [expect.objectContaining({ type: 'css-update' })]
+    })));
+    return read();
+  };
+  const reversed = await edit(large + small);
+  expect(reversed.css.match(/color: (?:red|blue);/g)).toEqual(['color: blue;', 'color: red;']);
+  const classList = (code: string) => /className: "([^"]+)"/.exec(code)![1]!.split(' ').sort();
+  expect(classList(reversed.code)).not.toEqual(classList(initial.code));
+  for (const name of classList(reversed.code)) expect(reversed.css).toContain('.' + name + ' {');
+  const restored = await edit(small + large);
+  expect(restored.css).toBe(initial.css);
+  expect(classList(restored.code)).toEqual(classList(initial.code));
+});

@@ -49,7 +49,7 @@ describe('rank closure, isolation and reuse through the public session', () => {
     const classes = session.getScopeSchema('/project/A.gss')!.exports.root!.targets.button!.selfClassName.split(' ');
     const rules = session.finalize().manifest.rules.filter((rule) => classes.includes(rule.className));
     expect(rules.map((rule) => rule.value)).toEqual(['red', 'blue', 'green']);
-    expect(rules.every((rule) => rule.className.includes('--rank_'))).toBe(true);
+    expect(rules.map(r => r.className.match(/--rank_(\d+)/)?.[1] ?? '1')).toEqual(['1', '2', '3']);
     expect(rules.at(-1)!.selector).toBe(`.${rules.at(-1)!.className}.${rules.at(-1)!.className}`);
   });
 

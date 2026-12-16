@@ -9,6 +9,8 @@ export async function checkCurrentConditions(browser) {
   await checkStaticLayerOrderAndResets(browser);
   await checkScopeMarkers(browser);
   await checkModuleOrderIndependence(browser);
+  await checkInterleavedMedia(browser);
+  await checkConditionalResources(browser);
   await checkExternalEscapedOpacity(browser);
   await checkExternalOrder(browser);
   await checkStyleRuleLists(browser);
@@ -323,18 +325,22 @@ async function checkModuleOrderIndependence(browser) {
     for (const kind of ['media', 'container']) {
       const simple = `@${kind} (min-width: 1024px) { .card { color: blue } }`;
       const compound = `@${kind} (min-width: 1200px) and (orientation: landscape) { .card { color: green } }`;
-      const session = createGssCompilerSession({ projectRoot: '/p' });
-      const result = session.replaceStylesheet({ id: '/p/Card.gss', source: compound + simple });
-      assert.deepEqual(result.diagnostics, []);
-      const classes = result.module.scopeSchema.exports.card.selfClassName;
-      // The independent reference spells out the configured convention in CSS order.
-      await page.setContent(`<style>${simple}${compound}\n${session.finalize().css}</style>
-        <section style="container-type:size;width:1240px;height:400px">
-          <p class="card">native</p><p class="${classes}">compiled</p>
-        </section>`);
-      const colors = await page.locator('p').evaluateAll(nodes =>
-        nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
-      assert.deepEqual(colors, ['rgb(0, 128, 0)', 'rgb(0, 128, 0)'], kind);
+      for (const source of [simple + compound, compound + simple]) {
+        const session = createGssCompilerSession({ projectRoot: '/p' });
+        const result = session.replaceStylesheet({ id: '/p/Card.gss', source });
+        assert.deepEqual(result.diagnostics, []);
+        const classes = result.module.scopeSchema.exports.card.selfClassName;
+        // Media preserves authored ties. Container retains simple-before-compound.
+        const reference = kind === 'media' ? source : simple + compound;
+        const expected = reference.endsWith(simple) ? 'rgb(0, 0, 255)' : 'rgb(0, 128, 0)';
+        await page.setContent(`<style>${reference}\n${session.finalize().css}</style>
+          <section style="container-type:size;width:1240px;height:400px">
+            <p class="card">native</p><p class="${classes}">compiled</p>
+          </section>`);
+        const colors = await page.locator('p').evaluateAll(nodes =>
+          nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
+        assert.deepEqual(colors, [expected, expected], source);
+      }
     }
   } finally { await page.close(); }
 }
@@ -1028,6 +1034,65 @@ async function checkObservedAnchors(browser) {
             span.opacity, span.paddingLeft];
         }, { flag: flag && cls(flag), ready, icon: icon ? cls('icon') : '', tone });
         assert.deepEqual(actual, expected, css);
+      }
+    }
+  } finally { await page.close(); }
+}
+
+async function checkInterleavedMedia(browser) {
+  const page = await browser.newPage();
+  try {
+    const session = createGssCompilerSession({ projectRoot: '/p' });
+    const id = '/p/Card.gss';
+    const source = '@media (min-width:640px){.early{color:red}}' +
+      '@media (min-width:1024px){.middle{color:blue}}' +
+      '@media (min-width:640px){.late{color:red}}';
+    assert.ok(session.replaceStylesheet({ id, source }).committed);
+    const { early, middle, late } = session.getScopeSchema(id).exports;
+    const names = [early, middle, late].map(node => node.selfClassName);
+    assert.equal(new Set(names).size, 3);
+    const elements = Array.from({ length: 8 }, (_, mask) =>
+      '<div class="' + names.filter((_, bit) => mask & (1 << bit)).join(' ') + '"></div>');
+    await page.setContent('<style>body{color:black}' + session.finalize().css + '</style>' + elements.join(''));
+    for (const width of [500, 1280, 800, 1280, 500]) {
+      await page.setViewportSize({ width, height: 480 });
+      const actual = await page.locator('div').evaluateAll(nodes => nodes.map(node => node.ownerDocument.defaultView.getComputedStyle(node).color));
+      assert.deepEqual(actual, elements.map((_, mask) =>
+        width >= 640 && (mask & 4) ? 'rgb(255, 0, 0)' :
+        width >= 1024 && (mask & 2) ? 'rgb(0, 0, 255)' :
+        width >= 640 && (mask & 1) ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 0)'));
+    }
+  } finally { await page.close(); }
+}
+
+async function checkConditionalResources(browser) {
+  const page = await browser.newPage();
+  try {
+    const definition = value => `@keyframes fade{from{opacity:${value}}to{opacity:${value}}}
+      @property --tone{syntax:"<number>";inherits:false;initial-value:${value}}`;
+    const base = definition('.2');
+    const narrow = '@media (min-width:640px){' + definition('.4') + '}';
+    const wide = '@media (min-width:1200px) and (orientation:landscape){' + definition('.8') + '}';
+    const session = createGssCompilerSession({ projectRoot: '/p' });
+    for (const [definitions, expected] of [
+      [base + narrow + wide, ['0.2', '0.4', '0.8']],
+      [base + wide + narrow, ['0.2', '0.4', '0.4']],
+      [wide + narrow + base, ['0.2', '0.2', '0.2']]
+    ]) {
+      const source = definitions + '.card{animation:fade 1s both paused}';
+      const id = '/p/Motion.gss';
+      assert.ok(session.replaceStylesheet({ id, source }).committed);
+      const cls = session.getScopeSchema(id).exports.card.selfClassName;
+      for (const [css, name] of [[source, 'card'], [session.finalize().css, cls]]) {
+        await page.setContent(`<style>${css}</style><div class="${name}"></div>`);
+        for (const i of [0, 1, 2, 1, 0]) {
+          await page.setViewportSize({ width: [500, 800, 1280][i], height: 480 });
+          const values = await page.locator('div').evaluate(node => {
+            const style = node.ownerDocument.defaultView.getComputedStyle(node);
+            return [style.opacity, style.getPropertyValue('--tone')];
+          });
+          assert.deepEqual(values, [expected[i], expected[i]]);
+        }
       }
     }
   } finally { await page.close(); }

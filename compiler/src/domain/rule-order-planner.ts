@@ -31,11 +31,16 @@ export function compareRuleOrder(
   );
   if (layerOrder !== 0) return layerOrder;
 
-  const conditions = compareConditions(left.wrappers ?? [], right.wrappers ?? [], config);
-  if (conditions !== 0) return conditions;
+  const a = left.wrappers ?? [];
+  const b = right.wrappers ?? [];
+  const band = compareConditionBands(a, b, config);
+  if (band !== 0) return band;
 
-  const orderSlot = (left.identity.orderSlot ?? 0) - (right.identity.orderSlot ?? 0);
+  const orderSlot = (left.identity.orderSlot ?? 1) - (right.identity.orderSlot ?? 1);
   if (orderSlot !== 0) return orderSlot;
+
+  const conditions = compareConditions(a, b, config);
+  if (conditions !== 0) return conditions;
 
   const relation = (left.relationRank ?? 0) - (right.relationRank ?? 0);
   if (relation !== 0) return relation;
@@ -46,7 +51,35 @@ export function compareRuleOrder(
   return compareCodeUnits(left.orderKey ?? left.className, right.orderKey ?? right.className);
 }
 
-function compareConditions(
+// Compare a fixed projection before slots. Pairwise exceptions here would make
+// the output comparator non-transitive. Explicit media entries keep their old
+// positions, with unregistered siblings sharing the trailing media position.
+export function fixedConditions(chain: readonly OrderableCondition[], config: RuleOrderConfig) {
+  const registered = config.conditions?.media;
+  if (!registered?.length) return chain.filter(c => c.kind !== 'media');
+  return chain.map(c => c.kind === 'media' && !registered.includes(c.query)
+    ? { ...c, query: '' } : c);
+}
+
+export function compareConditionBands(
+  left: readonly OrderableCondition[],
+  right: readonly OrderableCondition[],
+  config: RuleOrderConfig
+): number {
+  return compareConditions(fixedConditions(left, config), fixedConditions(right, config), config);
+}
+
+// A strict within-slot order already preserves the edge. Equal keys must
+// not fall through to a property or generated-name tie breaker.
+export function conditionGap(
+  prior: readonly OrderableCondition[],
+  next: readonly OrderableCondition[],
+  config: RuleOrderConfig
+): 0 | 1 {
+  return compareConditions(prior, next, config) < 0 ? 0 : 1;
+}
+
+export function compareConditions(
   left: readonly OrderableCondition[],
   right: readonly OrderableCondition[],
   config: RuleOrderConfig
@@ -77,16 +110,31 @@ function compareConditions(
  * - Mobile-first `min-width` / `min-inline-size` sorts ascending by pixel equivalent (e.g. 640px < 768px < 1024px)
  * - Desktop-first `max-width` / `max-inline-size` sorts descending by pixel equivalent (e.g. 1024px < 768px < 640px)
  */
-function parseResponsiveBreakpoint(query: string): { kind: 'min' | 'max'; px: number } | undefined {
-  const match = /^\s*\(\s*(min|max)-(?:width|inline-size)\s*:\s*([0-9]+(?:\.[0-9]+)?)\s*(px|em|rem)\s*\)\s*$/i.exec(
+function parseResponsiveBreakpoint(query: string): { kind: 'min' | 'max'; px: number; absoluteWidth: boolean } | undefined {
+  const match = /^\s*\(\s*(min|max)-(width|inline-size)\s*:\s*([0-9]+(?:\.[0-9]+)?)\s*(px|em|rem)\s*\)\s*$/i.exec(
     query
   );
   if (!match) return undefined;
   const kind = match[1]!.toLowerCase() as 'min' | 'max';
-  const raw = Number(match[2]);
-  const unit = match[3]!.toLowerCase();
+  const raw = Number(match[3]);
+  const unit = match[4]!.toLowerCase();
   const px = unit === 'px' ? raw : raw * 16;
-  return { kind, px };
+  const absoluteWidth = unit === 'px' && match[2]!.toLowerCase() === 'width' && Number.isSafeInteger(px);
+  return { kind, px, absoluteWidth };
+}
+
+// A layout estimate (e.g. 1em = 16px) must never be used to prove exclusion.
+// Recognize only a strict gap between inclusive integer viewport bounds.
+export function mediaDisjoint(a: readonly OrderableCondition[], b: readonly OrderableCondition[]) {
+  let min = -Infinity, max = Infinity;
+  for (const { kind, query } of [...a, ...b]) {
+    if (kind !== 'media') continue;
+    const bound = parseResponsiveBreakpoint(query);
+    if (!bound?.absoluteWidth) continue;
+    if (bound.kind === 'min') min = Math.max(min, bound.px);
+    else max = Math.min(max, bound.px);
+  }
+  return min > max;
 }
 
 function compareConditionQuery(

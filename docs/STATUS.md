@@ -6,7 +6,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 - **零阻断合法 CSS 原子化与跨文件复用**：废除旧版白名单门卫错误（`GSS1101`、`GSS1105`、`GSS1204`、`GSS1205`、`GSS1206`）与整文件非原子化回退（`GSS1104`）。未登记属性、厂商前缀、未来新属性、共存等权重状态（`:hover` vs `:focus`）、跨 `all: unset` 重置与兼容展开序列全部通过 `Bucket + OrderSlot` 机制直接原子化并支持跨文件去重复用；仅真实 CSS 语法错误（`GSS1001`）、全局资源冲突（`GSS1301`）、工程路径／哈希冲突／非法兼容目标（`GSS1401`–`GSS1403`）与非法显式资产绑定（`GSS1501`）拒绝提交。
 - **自然选择器与 `:global` 语义**：`.class` 默认本地作用域路径；裸标签／属性／伪类（如 `.card p`、`.card > ul > li:first-child`）无需包裹 `:global()`；`:global(.cls)` 仅用于引用外部全局类名；不含本地类的纯全局规则（如 `body`、`*, *::before`、`:root`）原样作为全局样式输出。
-- **零配置条件与层叠层**支持 `@media`、`@supports`、`@container`、具名和匿名 `@layer`。同类媒体或容器查询默认先排简单断点（`max-width` 降序、`min-width` 升序），再排复杂查询。[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)支持通过 `config.conditions` 指定顺序，具名层顺序可通过 `config.layers` 指定。
+- **零配置条件与层叠层**支持 `@media`、`@supports`、`@container`、具名和匿名 `@layer`。同槽媒体或同类容器查询默认先排简单断点（`max-width` 降序、`min-width` 升序），再排复杂查询。[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)支持通过 `config.conditions` 指定顺序，具名层顺序可通过 `config.layers` 指定。
 - **匿名层和原生作用域**支持在匿名层中正常导出本地类，输出保留各自独立的匿名块。`@scope (.panel) to (.stop)` 的根和边界使用 `styles.panel`、`styles.stop` 中的本地标记，内部的 `.card` 使用 `styles.card`。详见[复用边界](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)。
 - **纯零运行时构建期替换**：`styles.card.title`、`styles['card-header']` 与不可变别名在编译期直接折叠为类名字符串字面量，生产包 `.gss` 运行时对象体积为 0；未知静态路径替换为空串 `""` 并打终端警告 `GSS2001`，动态下标（`styles[key]`）或裸对象逃逸报错 `GSS2002`，跨模块同元素组合保留警告 `GSS2107`。
 
@@ -14,8 +14,8 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## CSS 处理边界
 
-- [模块内分级设计](PROPERTY-ORDER-DESIGN.md#rank-plan)已确认默认 rank 1、安全合并后分级和跨媒体竞争按模块内书写顺序处理。**尚未实施**。当前无竞争版本与第一版本可能重复输出，连续同值合并后会跳号，跨媒体的两个红色还可能越过中间的蓝色错误共享。显式配置与源码冲突时的优先级仍待决定。
-- 普通声明与同文件同层的同名资源已确定要统一条件排序。当前先写 640px 断点，再写 1200px 横屏条件，分别把 `fade` 的透明度和 `@property --tone` 初值设为 0.4、0.8。1280px 横屏时原生均为 0.8，当前 GSS 为 0.4 和 0.8。此处不涉及同一上下文的冲突诊断或跨文件动画名。
+- [模块内分级](PROPERTY-ORDER-DESIGN.md#rank-plan)已按 [#73](https://github.com/Gogo-Bytes/GSS-l/issues/73) 实施。默认 rank 1，合并安全的同值写入后分级。同级条件顺序已能保证作者顺序时不升级。正反断点的两模块共享三个版本。显式配置与源码冲突的最终优先级仍待决定。
+- 同文件同层的同名 `@keyframes` 与 `@property` 保留未配置的媒体竞争顺序。先写 640px 的 0.4，再写 1200px 横屏的 0.8，1280px 横屏下两者均为 0.8。顺序互换均为 0.4。同上下文的冲突诊断及跨文件动画名约定保持不变。
 - GSS 采用[静态层序](PROPERTY-ORDER-DESIGN.md#static-layer-order)。条件内首次出现的层也参与登记，视口变化不改变层序。可通过 `config.layers` 显式指定顺序。
 - [跨规则的 `all`](PROPERTY-ORDER-DESIGN.md#cross-rule-all) 默认先于具体属性输出。上一层为红色时，本层的 `.card { color: blue } .card { all: revert-layer }` 在 GSS 中显示蓝色。需要回退到红色时，将两条声明按原顺序写入同一规则。
 - [可能竞争的兼容属性](PROPERTY-ORDER-DESIGN.md#possible-writes)保留各自的拼写和必要顺序。`background-blend-mode:multiply; background:red` 保留两条声明，浏览器决定重置行为。旧式逻辑属性仍遵守 GSS 逻辑在前、物理在后的顺序。
@@ -36,6 +36,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 | 产品提交 | 已有证据 | 没有证明什么 |
 | --- | --- | --- |
+| [#73](https://github.com/Gogo-Bytes/GSS-l/issues/73) | macOS 上 `pnpm verify` 通过 63 个文件、2,908 项测试。Chromium 的浏览器和 Playground 检查通过。三引擎原子排序验收通过，最终构建重放 1,696 份快照一致。交错媒体与条件资源的独立对照见[回归证据](PROPERTY-ORDER-DESIGN.md#实施与回归证据)。 | 只保证模块内已定义的竞争语义。小模型的复用数量不能外推为全项目最少规则。 |
 | `1deac68` | macOS 通过 `pnpm verify`（63 文件、2,883 项测试）、Chromium 的 `browser:check` 和 `playground:check`。三引擎核对嵌套条件命中与失效、零权重、注册变量动画与层回退。React + Vite 7.3.6 生产构建在 Chromium 核对三种视口与容器宽度组合。 | Chromium 145 对[嵌套作用域声明](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)使用显式零权重写法作对照。资源、层序和跨规则重置的差异见[处理边界](#css-coverage)。未重跑原子排序、Article 或 Task Board 专项。 |
 | `4276ba5`（含 `a3ab983`） | macOS 通过 `pnpm verify`（63 文件、2,882 项测试）、`browser:check`、`playground:check` 和 React + Vite 7.3.6 生产验证。三引擎各通过 162 对精确图像比较，1,696 份编译快照与最终构建一致。每个引擎另核对 94 组选择器、声明与内容、64 组属性竞争及动态 `:has()`。 | Chromium 的 1,452 组简写与 404 组别名专项核对 CSSOM 声明，未穷举所有属性值。三引擎按各自支持情况对照，横排 LTR 的 `margin-left` 与 `-webkit-margin-start` 按 GSS 预期判定。未重跑 Article 或 Task Board。 |
 | `bad9e83` | macOS 通过 `pnpm verify`（63 文件、2,851 项测试）、Chromium 的 `browser:check` 和 `playground:check`。React + Vite 7.3.6 的 6 个生产样例验证通配符、`:is()`、嵌套和深路径。三引擎原子排序各通过 162 对精确图像比较，保存的 1,696 份编译快照与最终构建一致。 | Chromium 专项中 88 组选择器、声明与内容对照一致。另测 2,070 组选择器竞争，交换模块注册顺序结果不变，其中 21 组因 GSS 的同权重条件细化顺序与原生 CSS 不同。未覆盖所有组合，[跨规则回退](#css-coverage)仍暂缓。未重跑 Article 或 Task Board。 |

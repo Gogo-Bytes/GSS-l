@@ -105,6 +105,7 @@ export type ParsedGlobalStyleRule = {
 export type ParsedRawAtRuleBlock = {
   source: SourceSpan;
   css: string;
+  definition?: { kind: 'keyframes' | 'property'; name: string };
   importReference?: { url: string; start: number; end: number; precedingLayers: readonly string[] };
   conditions: readonly ParsedCondition[];
   layer: string | null;

@@ -594,3 +594,25 @@ it('retains authored origins and map locations when conditional atoms share', ()
     .toMatchObject({ source: 'conditional.gss', line: 2, column: 3 });
   expect(snapshot.sourceMap.sourcesContent).toEqual([source]);
 });
+
+it('keeps the source of each reopened query, frame and registration after media ordering', () => {
+  const source = [
+    '@media (min-width:640px){.a{color:red}}',
+    '@media (min-width:1024px){.b{color:blue}',
+    '@keyframes fade{to{opacity:.7}}',
+    '@property --tone{syntax:"<number>";inherits:false;initial-value:.7}}',
+    '@media (min-width:640px){.c{color:red}}',
+    '@keyframes fade{to{opacity:.2}}',
+    '@property --tone{syntax:"<number>";inherits:false;initial-value:.2}'
+  ].join('\n');
+  const session = createGssCompilerSession({ projectRoot: '/project' });
+  expect(session.replaceStylesheet({ id: '/project/Media.gss', source }).committed).toBe(true);
+  const { css, sourceMap } = session.finalize();
+  const map = new TraceMap(sourceMap);
+  for (const [token, occurrence, line] of [
+    ['color: red', 0, 1], ['color: blue', 0, 2], ['color: red', 1, 5],
+    ['opacity: .7', 0, 3], ['opacity: .2', 0, 6], ['initial-value: .2', 0, 7]
+  ] as const) {
+    expect(originalPositionFor(map, generatedPosition(css, token, occurrence))).toMatchObject({ source: 'Media.gss', line });
+  }
+});

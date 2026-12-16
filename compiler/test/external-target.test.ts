@@ -441,14 +441,14 @@ describe('anchored external declaration target', () => {
     });
   });
 
-  it('orders competing external effects across zero-config media breakpoints deterministically', () => {
+  it('respects authored external ties across zero-config media breakpoints', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const result = session.replaceStylesheet({ id, source: [
       '@media (min-width: 600px) { .editor :global(.ProseMirror-focused) { color: blue; } }',
       '@media (min-width: 400px) { .editor :global(.ProseMirror-focused) { color: red; } }'
     ].join(' ') });
     expect(result).toMatchObject({ committed: true, diagnostics: [] });
-    expect(session.finalize().manifest.rules.map(r => r.value)).toEqual(['red', 'blue']);
+    expect(session.finalize().manifest.rules.map(r => r.value)).toEqual(['blue', 'red']);
   });
 
   it('keeps the stronger native external selector when effects overlap', () => {

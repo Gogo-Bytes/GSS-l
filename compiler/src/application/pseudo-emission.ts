@@ -88,7 +88,7 @@ export function emitPseudoRules(
           source: declaration.source,
           identity: {
             ...relationIdentity,
-            ...(moduleOrder.get(declaration, instance) ?? {}),
+            ...moduleOrder.get(declaration, instance),
             ...write
           }
         });
@@ -126,7 +126,7 @@ export function emitPseudoRules(
         pseudoElement,
         ...(rule.extraClassWeight ? { classWeight } : {}),
         ...(stateMarkers.length > 0 ? { stateMarkers } : {}),
-        ...(moduleOrder.get(declaration, instance) ?? {}),
+        ...moduleOrder.get(declaration, instance),
         ...write,
         ...(rule.nodes.length > 1
           ? { ownership: { moduleId, path: targetPath, specificity: rule.nodes.length } }

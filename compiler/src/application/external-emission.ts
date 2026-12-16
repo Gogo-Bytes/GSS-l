@@ -67,7 +67,7 @@ export function emitExternalRules(
         condition: ruleCondition(rule),
         state: stateDescriptor,
         ...(classWeight > 1 ? { classWeight } : {}),
-        ...(orderInfo ?? {}),
+        ...orderInfo,
         ownership: { moduleId, path: targetPath, specificity: rule.nodes.length },
         ...write
       };
@@ -115,7 +115,7 @@ export function emitExternalRules(
         condition: ruleCondition(rule),
         state: stateDescriptor,
         ...(classWeight > 1 ? { classWeight } : {}),
-        ...(orderInfo ?? {}),
+        ...orderInfo,
         // Single-node unconditional anchors without multi-node ancestry share atomic classes across files!
         ...(!isShareableSingleAnchor
           ? { ownership: { moduleId, path: targetPath, specificity: rule.nodes.length } }

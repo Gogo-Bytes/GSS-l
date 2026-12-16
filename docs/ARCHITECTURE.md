@@ -16,7 +16,7 @@
    - **本地类优先**。同一模块内，纯全局规则先于本地原子规则输出。只有层叠需要比较输出顺序时，本地类才因此胜出。两类规则之间的源码先后不影响原子复用。详见[默认顺序与反例](PROPERTY-ORDER-DESIGN.md#global-before-local)。
 3. **约定优于配置的 `@media` / `@supports` / `@container` / `@layer`**
    - 零配置开箱即用：编译器内置确定性默认顺序，无需在宿主配置中预先登记媒体查询或层名称。
-   - 当前同级同类的 `@media` 或 `@container` 查询中，简单断点先输出，复杂条件后输出。详见[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)。[已确认的跨媒体目标](PROPERTY-ORDER-DESIGN.md#rank-plan)要求模块内平局按书写顺序裁决，尚未实施。
+   - 未配置时，同一模块、同层的媒体查询竞争按作者顺序裁决。同槽沿用简单断点先、复杂查询后的[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)。不同容器查询的默认排序保持原约定。
    - `GssCompilerConfig` 中的 `layers` 与 `conditions` 仅在用户有特定顺序偏好时提供可选覆盖。
    - 每个匿名 `@layer { … }` 都有独立的编译器内部名称，层内按通常方式原子化和导出，最终 CSS 保留匿名块。详见[层与作用域的复用边界](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)。
    - `@import` 保留为浏览器导入，按逻辑模块 ID 和模块内声明顺序排列。字符串及 `url()` 写法都参与宿主 URL 绑定。导入前声明的层顺序必须保留，详见[样式表头部](PROPERTY-ORDER-DESIGN.md#stylesheet-header)。
@@ -33,11 +33,11 @@
 
 1. **Parse（单次无损解析）**：展开 CSS Nesting 并一次性解析选择器、声明回退组与全局资源（`@keyframes`、`@font-face`、`@property`），产出不可变 `StylesheetIR`。
 2. **Bind（路径与模板绑定）**：区分纯全局规则与作用域规则，提取 Ownership 路径，并为带 DOM 条件、结构边或裸标签后代的规则构造参数化选择器模板。
-3. **Order（属性分桶与冲突槽位图）**：默认属性顺序为 `all < 一级复合简写 < 二级简写 < 逻辑单属性 < 物理单属性/独立属性`。当前无竞争声明省略编号，最终比较时将缺失的 `orderSlot` 按 0 处理。模块内需要保序的本地原子具有明确的输出位置。纯全局规则不参与该分配。
+3. **Order（属性分组与输出位置）** 结合剪枝前的绑定、语义强度、属性写入和源码位置，先安全合并，再从 `(atomRank, orderSlot) = (1, 1)` 分级。纯全局规则不参与该分配。
 4. **Optimize（等价优化）**：执行同路径确定性覆盖剪枝与安全静态盒属性展开。[可能互相覆盖的声明](PROPERTY-ORDER-DESIGN.md#possible-writes)参与排序，只有确定的写入才可用于剪枝。
 5. **Emit & Session（规范身份、短名分配与快照）**：以唯一结构化规范身份分配确定性类名（生产模式 9 字符 `g` + 48-bit SHA-256 `base64url`，开发模式 `g-<prop>-<val>-<digest>`），汇总输出全局去重 CSS、SourceMap v3 与 Manifest。
 
-**下一版排序目标（设计阶段）**。每个声明原子默认 rank 1。先检查所有可能竞争的写入，安全合并后再分级。同一模块内，跨媒体查询的同强度竞争保留作者顺序。模块独立规划，聚合时复用完整身份相同的原子。算法建议、反例和显式配置的未决边界见[模块内分级设计](PROPERTY-ORDER-DESIGN.md#rank-plan)。
+**模块内排序与跨模块复用**。同级条件顺序能保序时复用该级，反向或同条件竞争才升一级。模块独立规划，聚合时复用完整身份相同的原子。同模块同层的同名动画和注册属性共用媒体保序规则，保留资源身份。算法、反例和显式配置的未决边界见[模块内分级设计](PROPERTY-ORDER-DESIGN.md#rank-plan)。
 
 [层序在编译时确定](PROPERTY-ORDER-DESIGN.md#static-layer-order)，条件内首次声明的层也参与登记。同层内没有其他保序约束时，[跨规则的 `all`](PROPERTY-ORDER-DESIGN.md#cross-rule-all) 默认先于具体属性输出，同一规则内的重置保留声明顺序。
 

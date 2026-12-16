@@ -2090,7 +2090,7 @@ describe('GssCompilerSession', () => {
 
     expect(replacement.diagnostics).toEqual([]);
     expect(replacement.module?.scopeSchema.exports.button?.selfClassName).toBe(
-      `${hoverColorRedClass}--rank_2--order_2 ${colorGreenClass}--rank_1--order_1`
+      `${hoverColorRedClass}--rank_2--order_2 ${colorGreenClass}`
     );
     expect(compiler.finalize().css).toContain(
       `.${hoverColorRedClass}--rank_2--order_2:hover {\n  color: red;\n}`
@@ -2591,7 +2591,7 @@ describe('GssCompilerSession', () => {
 
     const exports = replacement.module?.scopeSchema.exports;
     if (!exports) throw new Error('Expected compiled scope exports.');
-    expect(exports.icon?.selfClassName).toBe(`${colorGreenClass}--rank_1--order_1 ${displayInlineBlockClass}`);
+    expect(exports.icon?.selfClassName).toBe(`${colorGreenClass} ${displayInlineBlockClass}`);
     expect(exports.father?.targets.icon?.selfClassName).toBe(
       `${displayInlineBlockClass} ${deepRedClass}--rank_2--order_2`
     );

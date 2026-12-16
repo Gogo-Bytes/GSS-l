@@ -78,8 +78,8 @@ it('atomizes mixed logical, physical and unknown properties cleanly without bloc
     '.a{margin-left:2px;margin-inline-start:1px;future-paint:1}' });
   expect(result).toMatchObject({ committed: true, diagnostics: [], module: { compilationMode: 'atomic' } });
   expect(session.finalize().manifest.rules.map((r) => r.property)).toEqual([
-    'future-paint',
     'margin-inline-start',
+    'future-paint',
     'margin-left'
   ]);
 });
@@ -95,7 +95,7 @@ it('orders admitted singleton exports by fixed logical-first physical-last polic
   expect(rules[1]!.className).toBe(schema.exports.b!.selfClassName);
   expect(rules[0]!.className).toBe(schema.exports.c!.selfClassName);
   expect(rules.map(({ className }) => className)).toEqual([
-    expect.stringContaining('--rank_1--order_1'), expect.stringContaining('--rank_1--order_2')
+    expect.not.stringContaining('--rank_'), expect.stringContaining('--rank_1--order_2')
   ]);
 });
 

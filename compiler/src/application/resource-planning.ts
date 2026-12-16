@@ -13,6 +13,7 @@ export type PlannedResource = {
   kind: 'property' | 'keyframes' | 'font-face';
   layer?: string | null;
   name: string;
+  conditions?: ParsedKeyframesRegistration['conditions'];
   conflictKey?: string;
   identity: string;
   css: string;
@@ -152,6 +153,7 @@ function keyframesContent(resource: ParsedKeyframesRegistration, moduleId: strin
   return {
     kind: resource.kind,
     layer: resource.layer,
+    conditions: resource.conditions,
     name: resource.name,
     identity: JSON.stringify([
       resource.kind,

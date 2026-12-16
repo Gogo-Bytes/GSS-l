@@ -182,3 +182,54 @@ describe('conditional keyframe definitions within one Module', () => {
     expect(session.finalize().css).toBe(initial.css);
   });
 });
+
+describe('conditional resources follow module media order', () => {
+  const definition = (n: number) =>
+    `@keyframes pulse{to{opacity:.${n}}}@property --tone{syntax:"<number>";inherits:false;initial-value:.${n}}`;
+  const base = definition(2);
+  const narrow = '@media (min-width:640px){' + definition(4) + '}';
+  const wide = '@media (min-width:1024px){' + definition(8) + '}';
+  const values = (css: string, prop: string) =>
+    [...css.matchAll(new RegExp(prop + ':\\s*\\.(\\d)', 'g'))].map(match => Number(match[1]));
+
+  it.each([
+    [wide + narrow + base, [8, 4, 2]],
+    [base + narrow + wide, [2, 4, 8]],
+    [wide + base + narrow, [8, 2, 4]],
+    ['@layer theme{' + wide + narrow + base + '}', [8, 4, 2]],
+    ['@layer {' + wide + narrow + base + '}', [8, 4, 2]],
+    [wide.replace('pulse', '"pulse"') + base, [8, 2]]
+  ] as const)('orders preserved and planned resource definitions in %s', (source, expected) => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
+    const { css } = session.finalize();
+    expect(values(css, 'opacity')).toEqual(expected);
+    expect(values(css, 'initial-value')).toEqual(expected);
+  });
+
+  it('keeps separate supports contexts at their prior positions', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const source = '@supports (display:grid){' + narrow + '}@supports (color:red){' + wide + '}';
+    expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
+    expect(values(session.finalize().css, 'initial-value')).toEqual([4, 8]);
+  });
+
+  it('uses the last occurrence of a repeated definition and retains both origins', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    expect(session.replaceStylesheet({ id, source: base + narrow + base }).committed).toBe(true);
+    const { css, manifest } = session.finalize();
+    expect(values(css, 'opacity')).toEqual([4, 2]);
+    expect(values(css, 'initial-value')).toEqual([4, 2]);
+    expect(manifest.resources.filter(r => r.origins.length === 2)).toHaveLength(2);
+  });
+
+  it('keeps a shared property between both owners’ conditional definitions', () => {
+    const property = (text: string) => text.replace(/@keyframes pulse\{to\{[^}]+\}\}/g, '');
+    const inputs = [property(narrow + base), property(base + wide)];
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    for (const i of [1, 0]) {
+      expect(session.replaceStylesheet({ id: '/project/' + i + '.gss', source: inputs[i]! }).committed).toBe(true);
+    }
+    expect(values(session.finalize().css, 'initial-value')).toEqual([4, 2, 8]);
+  });
+});

@@ -23,7 +23,9 @@ describe('Compiler structural relation implication', () => {
     const effects: string[] = [];
     postcss.parse(clean.css).walkDecls(/^margin(?:-left)?$/, (declaration) => { effects.push(declaration.prop); });
     // The independent a occurrence no longer shares b's later ranked shorthand.
-    expect(effects).toEqual(['margin', 'margin-left', 'margin']);
+    expect(effects).toEqual(order === 'single-Module'
+      ? ['margin', 'margin-left', 'margin']
+      : ['margin-left', 'margin', 'margin']);
     const bModule = modules.find((module) => module.source.includes('.b {'))!;
     const bClasses = session.getScopeSchema(bModule.id)!.exports.b!.selfClassName.split(' ');
     expect(clean.manifest.rules.filter((rule) => bClasses.includes(rule.className)).map((rule) => rule.property))
