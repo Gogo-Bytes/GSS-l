@@ -4,6 +4,8 @@
 
 所有合法 CSS 在本层均无阻断规划为原子规则或纯全局规则：无法证明互斥或胜者时通过 `orderSlot` 保留各自的 atom 和来源顺序，绝不抛出阻断式构建错误（旧版 `GSS1101`/`GSS1204`/`GSS1205`/`GSS1206` 及整模块 `preserved` 回退 `GSS1104` 已废除）。
 
+下表描述现行实现。开发排序逻辑前先读[模块内分级设计](../../../docs/PROPERTY-ORDER-DESIGN.md#rank-plan)。默认 rank 1、安全合并后分级、跨媒体竞争保序已确定为目标，尚未替换下表的旧编号与条件分组行为。
+
 | 工作 | 现有入口 | 必须区分的语义 |
 | --- | --- | --- |
 | CSS 词法、来源和资产引用 | [css-syntax.ts](css-syntax.ts)、[PostCSS 声明适配器](../infrastructure/postcss-declaration.ts) | 比较完整 token 的含义，输出保留原文，用 UTF-16 区间定位；静态 URL 的绑定键不等于最终 URL。见[词法与资产契约](../../../docs/ARCHITECTURE-DIRECTION.md#css-转义声明来源与静态-url)。 |

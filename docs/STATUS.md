@@ -14,7 +14,8 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## CSS 处理边界
 
-- 同文件同层的同名资源在不同条件同时命中时，顺序尚待确认。先写 640px 断点，再写 1200px 横屏条件，分别把 `fade` 的透明度和 `@property --tone` 初值设为 0.4、0.8。1280px 横屏时原生均为 0.8，当前 GSS 为 0.4 和 0.8。此处不涉及同一上下文的冲突诊断或跨文件动画名。
+- [模块内分级设计](PROPERTY-ORDER-DESIGN.md#rank-plan)已确认默认 rank 1、安全合并后分级和跨媒体竞争按模块内书写顺序处理。**尚未实施**。当前无竞争版本与第一版本可能重复输出，连续同值合并后会跳号，跨媒体的两个红色还可能越过中间的蓝色错误共享。显式配置与源码冲突时的优先级仍待决定。
+- 普通声明与同文件同层的同名资源已确定要统一条件排序。当前先写 640px 断点，再写 1200px 横屏条件，分别把 `fade` 的透明度和 `@property --tone` 初值设为 0.4、0.8。1280px 横屏时原生均为 0.8，当前 GSS 为 0.4 和 0.8。此处不涉及同一上下文的冲突诊断或跨文件动画名。
 - GSS 采用[静态层序](PROPERTY-ORDER-DESIGN.md#static-layer-order)。条件内首次出现的层也参与登记，视口变化不改变层序。可通过 `config.layers` 显式指定顺序。
 - [跨规则的 `all`](PROPERTY-ORDER-DESIGN.md#cross-rule-all) 默认先于具体属性输出。上一层为红色时，本层的 `.card { color: blue } .card { all: revert-layer }` 在 GSS 中显示蓝色。需要回退到红色时，将两条声明按原顺序写入同一规则。
 - [可能竞争的兼容属性](PROPERTY-ORDER-DESIGN.md#possible-writes)保留各自的拼写和必要顺序。`background-blend-mode:multiply; background:red` 保留两条声明，浏览器决定重置行为。旧式逻辑属性仍遵守 GSS 逻辑在前、物理在后的顺序。
