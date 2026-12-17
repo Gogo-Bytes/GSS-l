@@ -51,23 +51,7 @@ export function groupAdjacentDeclarations(
  * or competing external selector ties). Never emits GSS1204 blocking errors!
  */
 export function planDeclarationSequences(rules: readonly ParsedStyleRule[]) {
-  const hasNonAdjacentOverlap = new Set<ParsedStyleRule>();
-
-  for (const rule of rules) {
-    for (let i = 0; i < rule.declarations.length; i += 1) {
-      const a = rule.declarations[i]!;
-      for (let j = i + 1; j < rule.declarations.length; j += 1) {
-        const b = rule.declarations[j]!;
-        if (
-          a.important === b.important &&
-          (a.property === b.property || a.property === 'all' || b.property === 'all')
-        ) {
-          hasNonAdjacentOverlap.add(rule);
-        }
-      }
-    }
-  }
-
+  const hasNonAdjacentOverlap = collectNonAdjacentOverlaps(rules);
   const orderedRules = new Set<ParsedStyleRule>();
   const diagnostics: GssDiagnostic[] = [];
   const external = rules.filter((r) => r.externalTarget || r.externalCondition);
@@ -88,16 +72,6 @@ export function planDeclarationSequences(rules: readonly ParsedStyleRule[]) {
     return { orderedRules, diagnostics, flatMixed };
   }
 
-  const subject = (rule: ParsedStyleRule) =>
-    rule.externalTarget
-      ? `ext:${rule.externalTarget.selector}`
-      : `el:${rule.nodes.at(-1)?.pseudoElement ?? ''}`;
-  const overlaps = (a: ParsedStyleRule, b: ParsedStyleRule) =>
-    subject(a) === subject(b) &&
-    a.declarations.some((d) =>
-      b.declarations.some((other) => admittedPropertiesMayOverlap(d.property, other.property))
-    );
-
   const queue = [...hasNonAdjacentOverlap];
   for (const seed of queue) {
     orderedRules.add(seed);
@@ -105,13 +79,59 @@ export function planDeclarationSequences(rules: readonly ParsedStyleRule[]) {
   for (let i = 0; i < queue.length; i += 1) {
     const current = queue[i]!;
     for (const candidate of rules) {
-      if (!orderedRules.has(candidate) && overlaps(current, candidate)) {
+      if (!orderedRules.has(candidate) && rulesShareSubjectOverlap(current, candidate)) {
         orderedRules.add(candidate);
         queue.push(candidate);
       }
     }
   }
 
+  collectExternalOverlapComponents(rules, external, hasNonAdjacentOverlap, orderedRules);
+  return { orderedRules, diagnostics, flatMixed };
+}
+
+function collectNonAdjacentOverlaps(rules: readonly ParsedStyleRule[]): Set<ParsedStyleRule> {
+  const hasNonAdjacentOverlap = new Set<ParsedStyleRule>();
+  for (const rule of rules) {
+    for (let i = 0; i < rule.declarations.length; i += 1) {
+      const a = rule.declarations[i]!;
+      const overlapsLater = rule.declarations
+        .slice(i + 1)
+        .some(
+          (b) =>
+            a.important === b.important &&
+            (a.property === b.property || a.property === 'all' || b.property === 'all')
+        );
+      if (overlapsLater) {
+        hasNonAdjacentOverlap.add(rule);
+        break;
+      }
+    }
+  }
+  return hasNonAdjacentOverlap;
+}
+
+function cascadeSubject(rule: ParsedStyleRule): string {
+  return rule.externalTarget
+    ? `ext:${rule.externalTarget.selector}`
+    : `el:${rule.nodes.at(-1)?.pseudoElement ?? ''}`;
+}
+
+function rulesShareSubjectOverlap(a: ParsedStyleRule, b: ParsedStyleRule): boolean {
+  return (
+    cascadeSubject(a) === cascadeSubject(b) &&
+    a.declarations.some((d) =>
+      b.declarations.some((other) => admittedPropertiesMayOverlap(d.property, other.property))
+    )
+  );
+}
+
+function collectExternalOverlapComponents(
+  rules: readonly ParsedStyleRule[],
+  external: readonly ParsedStyleRule[],
+  hasNonAdjacentOverlap: ReadonlySet<ParsedStyleRule>,
+  orderedRules: Set<ParsedStyleRule>
+): void {
   const pending = new Set(external);
   for (const first of external) {
     if (!pending.delete(first)) {
@@ -120,7 +140,7 @@ export function planDeclarationSequences(rules: readonly ParsedStyleRule[]) {
     const component = [first];
     for (const rule of component) {
       for (const other of pending) {
-        if (!overlaps(rule, other) && !overlaps(other, rule)) {
+        if (!rulesShareSubjectOverlap(rule, other) && !rulesShareSubjectOverlap(other, rule)) {
           continue;
         }
         pending.delete(other);
@@ -144,12 +164,10 @@ export function planDeclarationSequences(rules: readonly ParsedStyleRule[]) {
     for (const other of rules) {
       if (
         !orderedRules.has(other) &&
-        component.some((ext) => subject(ext) === subject(other) && overlaps(ext, other))
+        component.some((ext) => rulesShareSubjectOverlap(ext, other))
       ) {
         orderedRules.add(other);
       }
     }
   }
-
-  return { orderedRules, diagnostics, flatMixed };
 }

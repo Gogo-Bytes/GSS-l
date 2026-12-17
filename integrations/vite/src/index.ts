@@ -1,7 +1,14 @@
 import { readFile, realpath } from 'node:fs/promises';
 import { posix } from 'node:path';
 import type { GssSourceAdapter } from '@gss-l/compiler';
-import { normalizePath, type HtmlTagDescriptor, type Plugin, type Rollup } from 'vite';
+import {
+  normalizePath,
+  type EnvironmentModuleNode,
+  type HtmlTagDescriptor,
+  type Plugin,
+  type ResolvedConfig,
+  type Rollup
+} from 'vite';
 import { hasCentralStylesheet } from './central-html.js';
 import { resolveViteCssTargets } from './css-targets.js';
 import { createDevAssetOwner } from './dev-assets.js';
@@ -64,15 +71,7 @@ export function gss({ adapter }: GssOptions): Plugin[] {
     name: 'gss-l',
     enforce: 'pre',
     async configResolved(config) {
-      state.development = config.command === 'serve';
-      state.base = config.base;
-      state.centralCssHref = `${state.base}${CENTRAL_CSS_URL.slice(1)}`;
-      state.projectRoot = normalizePath(await realpath(config.root));
-      state.publicDir = config.publicDir;
-      const compatibility = resolveViteCssTargets(config);
-      state.compatibilityStages = compatibility.stages;
-      state.compatibilityError = compatibility.error;
-      resetViteSession(state, true);
+      await configureViteState(state, config);
     },
     buildStart() {
       if (!state.development) {
@@ -130,213 +129,20 @@ export function gss({ adapter }: GssOptions): Plugin[] {
       resetViteSession(state, true);
     },
     async hotUpdate(context) {
-      if (this.environment.name !== 'client') {
-        return;
-      }
-      const physicalId = normalizePath(context.file);
-      const graph = this.environment.moduleGraph;
-      const collectAffectedImporters = (
-        stylesheetId: string,
-        target: Set<NonNullable<ReturnType<typeof graph.getModuleById>>>
-      ) => {
-        const virtual = graph.getModuleById(toVirtualGssId(stylesheetId));
-        if (virtual) {
-          target.add(virtual);
-        }
-        for (const [sourceId, dependencies] of state.sourceDependencies) {
-          if (!dependencies.has(stylesheetId)) {
-            continue;
-          }
-          const source = graph.getModuleById(sourceId);
-          if (source) {
-            target.add(source);
-          }
-        }
-      };
-
-      if (!state.trackedStylesheets.has(physicalId)) {
-        const owners = [...state.assetDependencies]
-          .filter(([, paths]) => paths.has(physicalId))
-          .map(([id]) => id);
-        if (owners.length === 0) {
-          return;
-        }
-        const changed = new Set<NonNullable<ReturnType<typeof graph.getModuleById>>>();
-        for (const owner of owners) {
-          const before = JSON.stringify(state.session.getScopeSchema(owner));
-          const task = startReplacement(state, owner, () => readFile(owner, 'utf8'));
-          const result = await task.result;
-          if (state.latest.get(owner) !== task) {
-            continue;
-          }
-          if (result) {
-            reportDiagnostics(this, result.diagnostics, { id: owner, source: result.source });
-          }
-          if (before !== JSON.stringify(state.session.getScopeSchema(owner))) {
-            collectAffectedImporters(owner, changed);
-          }
-        }
-        for (const module of changed) {
-          graph.invalidateModule(module, new Set(), context.timestamp, true);
-        }
-        return [...changed];
-      }
-
-      const modules = new Set(context.modules);
-      collectAffectedImporters(physicalId, modules);
-      if (
-        context.type === 'delete' &&
-        hasSourceImporter(state, physicalId) &&
-        state.session.getScopeSchema(physicalId)
-      ) {
-        state.latest.set(physicalId, { result: Promise.resolve(undefined) });
-        state.assetDependencies.delete(physicalId);
-        state.failedReplacements.add(physicalId);
-        this.error({
-          id: physicalId,
-          message: `Referenced GSS stylesheet is missing: ${physicalId}`
-        });
-      }
-      if (context.type === 'delete') {
-        discardStylesheet(state, physicalId);
-        state.cssOwner?.publish();
-      } else {
-        const before = JSON.stringify(state.session.getScopeSchema(physicalId));
-        const task = startReplacement(state, physicalId, context.read);
-        const result = await task.result;
-        if (state.latest.get(physicalId) !== task) {
-          return [];
-        }
-        if (result) {
-          reportDiagnostics(this, result.diagnostics, { id: physicalId, source: result.source });
-        }
-        if (
-          result?.committed &&
-          before === JSON.stringify(state.session.getScopeSchema(physicalId))
-        ) {
-          return [];
-        }
-      }
-      for (const module of modules) {
-        graph.invalidateModule(module, new Set(), context.timestamp, true);
-      }
-      return [...modules];
+      return handleViteHotUpdate(state, this, context);
     },
     transformIndexHtml: {
       order: 'post',
-      handler(html) {
-        if (
-          !state.development ||
-          hasCentralStylesheet(html, state.centralCssHref) ||
-          hasCentralStylesheet(html, `${state.base}${LINKED_CSS_URL.slice(1)}`)
-        ) {
-          return html;
-        }
-        const tags: HtmlTagDescriptor[] = [
-          {
-            tag: 'link',
-            attrs: { rel: 'stylesheet', href: state.centralCssHref, 'data-gss-dev': '' },
-            injectTo: 'head'
-          }
-        ];
-        return tags;
-      }
+      handler: (html) => injectViteDevHtmlTag(state, html)
     },
     async resolveId(source, importer) {
-      if (source === STYLESHEET_URL_IMPORT || source === STYLESHEET_URL_ID) {
-        return STYLESHEET_URL_ID;
-      }
-      if (state.development && resolveCentralCssId(source)) {
-        return resolveCentralCssId(source);
-      }
-      if (fromVirtualGssId(source)) {
-        return source;
-      }
-      if (!source.endsWith('.gss') || source.startsWith('\0')) {
-        return null;
-      }
-      const resolved = await this.resolve(source, importer, { skipSelf: true });
-      if (!resolved || resolved.external) {
-        return null;
-      }
-      return toVirtualGssId(normalizePath(await realpath(resolved.id)));
+      return resolveViteId(state, this, source, importer);
     },
     async load(id) {
-      if (id === STYLESHEET_URL_ID) {
-        return stylesheetUrlModule(state, this);
-      }
-      if (state.development && resolveCentralCssId(id)) {
-        return readDevSnapshot(state).css;
-      }
-      const physicalId = fromVirtualGssId(id);
-      if (!physicalId) {
-        return null;
-      }
-      this.addWatchFile(physicalId);
-      const { artifact, source, assets } = await compileStylesheet(state, this, physicalId);
-      return state.development
-        ? artifact.moduleCode
-        : {
-            code: 'export default {};\n',
-            moduleSideEffects: false,
-            meta: { [STYLESHEET_META]: { source, assets } }
-          };
+      return loadViteModule(state, this, id);
     },
     async transform(source, id) {
-      if (id === STYLESHEET_URL_ID) {
-        return { code: stylesheetUrlModule(state, this), map: null };
-      }
-      const physicalId = fromVirtualGssId(id);
-      if (physicalId && state.cachedStylesheets.delete(id)) {
-        this.addWatchFile(physicalId);
-        const compiled = await compileStylesheet(state, this, physicalId);
-        return {
-          code: 'export default {};\n',
-          moduleSideEffects: false,
-          meta: { [STYLESHEET_META]: { source: compiled.source, assets: compiled.assets } }
-        };
-      }
-      if (!adapter.supports(id)) {
-        return null;
-      }
-      const imports = adapter.discoverImports({ id, source });
-      const clientSource = state.development && this.environment.name === 'client';
-      if (imports.length === 0) {
-        if (clientSource) {
-          finishSourceImports(state, id, new Set());
-        }
-        return null;
-      }
-      const dependencies = new Map<string, string>();
-      for (const importId of new Set(imports)) {
-        const resolved = await this.resolve(importId, id, { skipSelf: false });
-        const physicalDepId =
-          resolved && !resolved.external ? fromVirtualGssId(resolved.id) : undefined;
-        if (!physicalDepId) {
-          this.error(`Cannot resolve GSS dependency ${importId} from ${id}.`);
-        }
-        this.addWatchFile(physicalDepId);
-        if (clientSource) {
-          const watched = state.sourceDependencies.get(id) ?? new Set<string>();
-          watched.add(physicalDepId);
-          state.sourceDependencies.set(id, watched);
-        }
-        await compileStylesheet(state, this, physicalDepId);
-        dependencies.set(importId, physicalDepId);
-      }
-      const result = adapter.transform({
-        id,
-        source,
-        resolveScopeSchema(importId) {
-          const physicalDepId = dependencies.get(importId);
-          return physicalDepId ? state.session.getScopeSchema(physicalDepId) : undefined;
-        }
-      });
-      reportDiagnostics(this, result.diagnostics, { id, source });
-      if (clientSource) {
-        finishSourceImports(state, id, new Set(dependencies.values()));
-      }
-      return { code: result.code, ...(result.map ? { map: JSON.stringify(result.map) } : {}) };
+      return transformViteModule(state, adapter, this, source, id);
     }
   };
   return [
@@ -346,4 +152,260 @@ export function gss({ adapter }: GssOptions): Plugin[] {
       () => state.stylesheetReference
     )
   ];
+}
+
+function injectViteDevHtmlTag(state: VitePluginState, html: string): string | HtmlTagDescriptor[] {
+  if (
+    !state.development ||
+    hasCentralStylesheet(html, state.centralCssHref) ||
+    hasCentralStylesheet(html, `${state.base}${LINKED_CSS_URL.slice(1)}`)
+  ) {
+    return html;
+  }
+  return [
+    {
+      tag: 'link',
+      attrs: { rel: 'stylesheet', href: state.centralCssHref, 'data-gss-dev': '' },
+      injectTo: 'head'
+    }
+  ];
+}
+
+async function configureViteState(state: VitePluginState, config: ResolvedConfig): Promise<void> {
+  state.development = config.command === 'serve';
+  state.base = config.base;
+  state.centralCssHref = `${state.base}${CENTRAL_CSS_URL.slice(1)}`;
+  state.projectRoot = normalizePath(await realpath(config.root));
+  state.publicDir = config.publicDir;
+  const compatibility = resolveViteCssTargets(config);
+  state.compatibilityStages = compatibility.stages;
+  state.compatibilityError = compatibility.error;
+  resetViteSession(state, true);
+}
+
+type ViteHotUpdateHook = Extract<Plugin['hotUpdate'], (...args: never[]) => unknown>;
+type ViteHotUpdateThis = ThisParameterType<ViteHotUpdateHook>;
+type ViteHotUpdateOptions = Parameters<ViteHotUpdateHook>[0];
+
+function collectAffectedImporters(
+  state: VitePluginState,
+  graph: ViteHotUpdateThis['environment']['moduleGraph'],
+  stylesheetId: string,
+  target: Set<EnvironmentModuleNode>
+): void {
+  const virtual = graph.getModuleById(toVirtualGssId(stylesheetId));
+  if (virtual) {
+    target.add(virtual);
+  }
+  for (const [sourceId, dependencies] of state.sourceDependencies) {
+    if (!dependencies.has(stylesheetId)) {
+      continue;
+    }
+    const source = graph.getModuleById(sourceId);
+    if (source) {
+      target.add(source);
+    }
+  }
+}
+
+async function handleAssetHotUpdate(
+  state: VitePluginState,
+  pluginContext: ViteHotUpdateThis,
+  context: ViteHotUpdateOptions,
+  physicalId: string
+): Promise<EnvironmentModuleNode[] | undefined> {
+  const owners = [...state.assetDependencies]
+    .filter(([, paths]) => paths.has(physicalId))
+    .map(([id]) => id);
+  if (owners.length === 0) {
+    return undefined;
+  }
+  const graph = pluginContext.environment.moduleGraph;
+  const changed = new Set<EnvironmentModuleNode>();
+  for (const owner of owners) {
+    const before = JSON.stringify(state.session.getScopeSchema(owner));
+    const task = startReplacement(state, owner, () => readFile(owner, 'utf8'));
+    const result = await task.result;
+    if (state.latest.get(owner) !== task) {
+      continue;
+    }
+    if (result) {
+      reportDiagnostics(pluginContext, result.diagnostics, { id: owner, source: result.source });
+    }
+    if (before !== JSON.stringify(state.session.getScopeSchema(owner))) {
+      collectAffectedImporters(state, graph, owner, changed);
+    }
+  }
+  for (const module of changed) {
+    graph.invalidateModule(module, new Set(), context.timestamp, true);
+  }
+  return [...changed];
+}
+
+async function handleViteHotUpdate(
+  state: VitePluginState,
+  pluginContext: ViteHotUpdateThis,
+  context: ViteHotUpdateOptions
+): Promise<EnvironmentModuleNode[] | void> {
+  if (pluginContext.environment.name !== 'client') {
+    return;
+  }
+  const physicalId = normalizePath(context.file);
+  if (!state.trackedStylesheets.has(physicalId)) {
+    return handleAssetHotUpdate(state, pluginContext, context, physicalId);
+  }
+  const graph = pluginContext.environment.moduleGraph;
+  const modules = new Set(context.modules);
+  collectAffectedImporters(state, graph, physicalId, modules);
+  if (
+    context.type === 'delete' &&
+    hasSourceImporter(state, physicalId) &&
+    state.session.getScopeSchema(physicalId)
+  ) {
+    state.latest.set(physicalId, { result: Promise.resolve(undefined) });
+    state.assetDependencies.delete(physicalId);
+    state.failedReplacements.add(physicalId);
+    pluginContext.error({
+      id: physicalId,
+      message: `Referenced GSS stylesheet is missing: ${physicalId}`
+    });
+  }
+  if (context.type === 'delete') {
+    discardStylesheet(state, physicalId);
+    state.cssOwner?.publish();
+  } else {
+    const before = JSON.stringify(state.session.getScopeSchema(physicalId));
+    const task = startReplacement(state, physicalId, context.read);
+    const result = await task.result;
+    if (state.latest.get(physicalId) !== task) {
+      return [];
+    }
+    if (result) {
+      reportDiagnostics(pluginContext, result.diagnostics, {
+        id: physicalId,
+        source: result.source
+      });
+    }
+    if (result?.committed && before === JSON.stringify(state.session.getScopeSchema(physicalId))) {
+      return [];
+    }
+  }
+  for (const module of modules) {
+    graph.invalidateModule(module, new Set(), context.timestamp, true);
+  }
+  return [...modules];
+}
+
+async function transformViteModule(
+  state: VitePluginState,
+  adapter: GssSourceAdapter,
+  pluginContext: Rollup.PluginContext & { environment: { name: string } },
+  source: string,
+  id: string
+) {
+  if (id === STYLESHEET_URL_ID) {
+    return { code: stylesheetUrlModule(state, pluginContext), map: null };
+  }
+  const physicalId = fromVirtualGssId(id);
+  if (physicalId && state.cachedStylesheets.delete(id)) {
+    pluginContext.addWatchFile(physicalId);
+    const compiled = await compileStylesheet(state, pluginContext, physicalId);
+    return {
+      code: 'export default {};\n',
+      moduleSideEffects: false,
+      meta: { [STYLESHEET_META]: { source: compiled.source, assets: compiled.assets } }
+    };
+  }
+  if (!adapter.supports(id)) {
+    return null;
+  }
+  const imports = adapter.discoverImports({ id, source });
+  const clientSource = state.development && pluginContext.environment.name === 'client';
+  if (imports.length === 0) {
+    if (clientSource) {
+      finishSourceImports(state, id, new Set());
+    }
+    return null;
+  }
+  const dependencies = new Map<string, string>();
+  for (const importId of new Set(imports)) {
+    const resolved = await pluginContext.resolve(importId, id, { skipSelf: false });
+    const physicalDepId =
+      resolved && !resolved.external ? fromVirtualGssId(resolved.id) : undefined;
+    if (!physicalDepId) {
+      pluginContext.error(`Cannot resolve GSS dependency ${importId} from ${id}.`);
+    }
+    pluginContext.addWatchFile(physicalDepId);
+    if (clientSource) {
+      const watched = state.sourceDependencies.get(id) ?? new Set<string>();
+      watched.add(physicalDepId);
+      state.sourceDependencies.set(id, watched);
+    }
+    await compileStylesheet(state, pluginContext, physicalDepId);
+    dependencies.set(importId, physicalDepId);
+  }
+  const result = adapter.transform({
+    id,
+    source,
+    resolveScopeSchema(importId) {
+      const physicalDepId = dependencies.get(importId);
+      return physicalDepId ? state.session.getScopeSchema(physicalDepId) : undefined;
+    }
+  });
+  reportDiagnostics(pluginContext, result.diagnostics, { id, source });
+  if (clientSource) {
+    finishSourceImports(state, id, new Set(dependencies.values()));
+  }
+  return { code: result.code, ...(result.map ? { map: JSON.stringify(result.map) } : {}) };
+}
+
+async function resolveViteId(
+  state: VitePluginState,
+  pluginContext: Rollup.PluginContext,
+  source: string,
+  importer: string | undefined
+) {
+  if (source === STYLESHEET_URL_IMPORT || source === STYLESHEET_URL_ID) {
+    return STYLESHEET_URL_ID;
+  }
+  if (state.development && resolveCentralCssId(source)) {
+    return resolveCentralCssId(source);
+  }
+  if (fromVirtualGssId(source)) {
+    return source;
+  }
+  if (!source.endsWith('.gss') || source.startsWith('\0')) {
+    return null;
+  }
+  const resolved = await pluginContext.resolve(source, importer, { skipSelf: true });
+  if (!resolved || resolved.external) {
+    return null;
+  }
+  return toVirtualGssId(normalizePath(await realpath(resolved.id)));
+}
+
+async function loadViteModule(
+  state: VitePluginState,
+  pluginContext: Rollup.PluginContext,
+  id: string
+) {
+  if (id === STYLESHEET_URL_ID) {
+    return stylesheetUrlModule(state, pluginContext);
+  }
+  if (state.development && resolveCentralCssId(id)) {
+    return readDevSnapshot(state).css;
+  }
+  const physicalId = fromVirtualGssId(id);
+  if (!physicalId) {
+    return null;
+  }
+  pluginContext.addWatchFile(physicalId);
+  const { artifact, source, assets } = await compileStylesheet(state, pluginContext, physicalId);
+  return state.development
+    ? artifact.moduleCode
+    : {
+        code: 'export default {};\n',
+        moduleSideEffects: false,
+        meta: { [STYLESHEET_META]: { source, assets } }
+      };
 }

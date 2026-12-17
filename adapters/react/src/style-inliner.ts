@@ -78,11 +78,7 @@ export function discoverScopeAliases(
         const targetBinding = path.scope.getBinding(init.name);
         const mod = targetBinding && importedModules.get(targetBinding.path.node);
         if (mod) {
-          if (binding.kind === 'const' && binding.constant) {
-            constScopeAliases.set(binding, { moduleInfo: mod, prefixPath: [] });
-          } else {
-            mutableScopeBindings.add(binding);
-          }
+          recordAliasBinding(binding, mod, [], constScopeAliases, mutableScopeBindings);
         }
         return;
       }
@@ -104,16 +100,29 @@ export function discoverScopeAliases(
         return;
       }
 
-      if (binding.kind === 'const' && binding.constant) {
-        constScopeAliases.set(binding, {
-          moduleInfo: resolvedMod,
-          prefixPath: fullSegments
-        });
-      } else {
-        mutableScopeBindings.add(binding);
-      }
+      recordAliasBinding(
+        binding,
+        resolvedMod,
+        fullSegments,
+        constScopeAliases,
+        mutableScopeBindings
+      );
     }
   });
+}
+
+function recordAliasBinding(
+  binding: Binding,
+  moduleInfo: ImportedStyleModule,
+  prefixPath: readonly string[],
+  constScopeAliases: Map<Binding, ConstScopeAlias>,
+  mutableScopeBindings: Set<Binding>
+): void {
+  if (binding.kind === 'const' && binding.constant) {
+    constScopeAliases.set(binding, { moduleInfo, prefixPath });
+  } else {
+    mutableScopeBindings.add(binding);
+  }
 }
 
 type StyleInlinerContext = {
@@ -212,14 +221,10 @@ function inlineMemberStylePath(path: NodePath<t.Node>, ctx: StyleInlinerContext)
   }
 
   const names = [...(aliasMod?.prefixPath ?? []), ...chain.segments];
-  let resolved = resolveScopePath(mod.schema, names);
-  if (!resolved && names.length > 1 && names.at(-1) === '$class') {
-    names.pop();
-    resolved = resolveScopePath(mod.schema, names);
-  }
+  const resolved = resolvePathWithClassSuffix(mod.schema, names);
+  const range = readNodeRange(path.node);
 
   if (!resolved) {
-    const range = readNodeRange(path.node);
     if (range) {
       ctx.output.overwrite(range.start, range.end, '""');
     }
@@ -238,16 +243,23 @@ function inlineMemberStylePath(path: NodePath<t.Node>, ctx: StyleInlinerContext)
     return;
   }
 
-  const inlinedLiteral = JSON.stringify(resolved.selfClassName ?? '');
-  const range = readNodeRange(path.node);
   if (range) {
-    ctx.output.overwrite(range.start, range.end, inlinedLiteral);
+    ctx.output.overwrite(range.start, range.end, JSON.stringify(resolved.selfClassName ?? ''));
   }
   ctx.replacedNodes.add(path.node);
   ctx.provenance.set(path.node, {
     known: true,
     ...(mod.schema.moduleId ? { moduleId: mod.schema.moduleId } : {})
   });
+}
+
+function resolvePathWithClassSuffix(schema: ImportedStyleModule['schema'], names: string[]) {
+  const resolved = resolveScopePath(schema, names);
+  if (!resolved && names.length > 1 && names.at(-1) === '$class') {
+    names.pop();
+    return resolveScopePath(schema, names);
+  }
+  return resolved;
 }
 
 function handleBareStyleIdentifier(path: NodePath<t.Identifier>, ctx: StyleInlinerContext): void {
@@ -282,26 +294,8 @@ function handleBareStyleIdentifier(path: NodePath<t.Identifier>, ctx: StyleInlin
     return;
   }
 
-  // Allow `const s = styles` only if `s` is never leaked as a bare object.
-  if (
-    path.parentPath.isVariableDeclarator() &&
-    path.parentPath.node.init === path.node &&
-    t.isIdentifier(path.parentPath.node.id)
-  ) {
-    const aliasBinding = path.scope.getBinding(path.parentPath.node.id.name);
-    if (aliasBinding && ctx.constScopeAliases.get(aliasBinding)?.prefixPath.length === 0) {
-      const allRefsAreMembers = aliasBinding.referencePaths.every((ref) =>
-        Boolean(findOutermostMemberChain(ref))
-      );
-      if (allRefsAreMembers && path.parentPath.parentPath.isVariableDeclaration()) {
-        const decl = path.parentPath.parentPath;
-        const range = readNodeRange(decl.node);
-        if (decl.node.declarations.length === 1 && range) {
-          ctx.output.remove(range.start, range.end);
-          return;
-        }
-      }
-    }
+  if (tryRemoveBareAliasDeclaration(path, ctx)) {
+    return;
   }
 
   directMod.canStripBinding = false;
@@ -315,6 +309,37 @@ function handleBareStyleIdentifier(path: NodePath<t.Identifier>, ctx: StyleInlin
     suggestion: `Select a static style path such as ${path.node.name}.card.`,
     ...diagnosticRange(path.node)
   });
+}
+
+function tryRemoveBareAliasDeclaration(
+  path: NodePath<t.Identifier>,
+  ctx: StyleInlinerContext
+): boolean {
+  // Allow `const s = styles` only if `s` is never leaked as a bare object.
+  if (
+    !path.parentPath.isVariableDeclarator() ||
+    path.parentPath.node.init !== path.node ||
+    !t.isIdentifier(path.parentPath.node.id)
+  ) {
+    return false;
+  }
+  const aliasBinding = path.scope.getBinding(path.parentPath.node.id.name);
+  if (!aliasBinding || ctx.constScopeAliases.get(aliasBinding)?.prefixPath.length !== 0) {
+    return false;
+  }
+  const allRefsAreMembers = aliasBinding.referencePaths.every((ref) =>
+    Boolean(findOutermostMemberChain(ref))
+  );
+  if (!allRefsAreMembers || !path.parentPath.parentPath.isVariableDeclaration()) {
+    return false;
+  }
+  const decl = path.parentPath.parentPath;
+  const range = readNodeRange(decl.node);
+  if (decl.node.declarations.length !== 1 || !range) {
+    return false;
+  }
+  ctx.output.remove(range.start, range.end);
+  return true;
 }
 
 export function stripRuntimeStyleImports(

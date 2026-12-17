@@ -27,83 +27,21 @@ export function createCompilerSession(
 
   return {
     replaceStylesheet(input) {
-      const nameAllocator = createNameAllocator();
-      const prepared = prepareContribution(config, input, cssParser, nameAllocator, compatibility);
-      let collision = nameAllocator.collision;
-      for (const [name, identity] of nameAllocator.identities) {
-        const previous = names.get(name);
-        if (previous !== undefined && previous.identity !== identity) {
-          collision = name;
-        }
-      }
-      if (collision !== undefined) {
-        return {
-          id: input.id,
-          committed: false,
-          generation,
-          diagnostics: [
-            {
-              code: 'GSS1402',
-              severity: 'error',
-              phase: 'registry',
-              id: input.id,
-              reason: 'generated-name-collision',
-              message: `Generated GSS name ${collision} represents different identities.`
-            }
-          ]
-        };
-      }
-      if (!('artifact' in prepared)) {
-        return {
-          id: input.id,
-          committed: false,
-          generation,
-          diagnostics: prepared.diagnostics
-        };
-      }
-
-      const conflictingResource = findConflictingResource(modules, input.id, prepared.resources);
-      if (conflictingResource) {
-        return {
-          id: input.id,
-          committed: false,
-          generation,
-          diagnostics: [
-            {
-              code: 'GSS1301',
-              severity: 'error',
-              phase: 'registry',
-              message: `Global resource ${conflictingResource} has incompatible registrations.`,
-              id: input.id,
-              reason: 'conflicting-global-resource',
-              suggestion: 'Keep one project-wide registration with identical descriptors.'
-            }
-          ]
-        };
-      }
-
-      releaseNames(input.id);
-      for (const [name, identity] of nameAllocator.identities) {
-        const entry = names.get(name) ?? { identity, owners: new Set<string>() };
-        entry.owners.add(input.id);
-        names.set(name, entry);
-      }
-      modules.set(input.id, {
-        ...prepared,
-        names: new Map(nameAllocator.identities),
-        rules: prepared.rules.map((rule) => ({
-          ...rule,
-          orderKey: nameAllocator.identities.get(rule.className) ?? rule.className
-        }))
-      });
-      generation += 1;
-      return {
-        id: input.id,
-        committed: true,
+      return replaceSessionStylesheet(
+        input,
+        config,
+        cssParser,
+        createNameAllocator,
+        compatibility,
+        modules,
+        names,
         generation,
-        module: prepared.artifact,
-        diagnostics: prepared.diagnostics
-      };
+        releaseNames,
+        () => {
+          generation += 1;
+          return generation;
+        }
+      );
     },
 
     invalidate(moduleId) {
@@ -122,5 +60,95 @@ export function createCompilerSession(
     finalize(options) {
       return finalizeSnapshot(modules, generation, config, options);
     }
+  };
+}
+
+function replaceSessionStylesheet(
+  input: Parameters<GssCompilerSession['replaceStylesheet']>[0],
+  config: GssCompilerConfig,
+  cssParser: CssParserPort,
+  createNameAllocator: () => NameAllocator,
+  compatibility: CompatibilityTransformer | undefined,
+  modules: Map<string, ModuleContribution & { names: ReadonlyMap<string, string> }>,
+  names: Map<string, { identity: string; owners: Set<string> }>,
+  generation: number,
+  releaseNames: (id: string) => void,
+  bumpGeneration: () => number
+): ReturnType<GssCompilerSession['replaceStylesheet']> {
+  const nameAllocator = createNameAllocator();
+  const prepared = prepareContribution(config, input, cssParser, nameAllocator, compatibility);
+  let collision = nameAllocator.collision;
+  for (const [name, identity] of nameAllocator.identities) {
+    const previous = names.get(name);
+    if (previous !== undefined && previous.identity !== identity) {
+      collision = name;
+    }
+  }
+  if (collision !== undefined) {
+    return {
+      id: input.id,
+      committed: false,
+      generation,
+      diagnostics: [
+        {
+          code: 'GSS1402',
+          severity: 'error',
+          phase: 'registry',
+          id: input.id,
+          reason: 'generated-name-collision',
+          message: `Generated GSS name ${collision} represents different identities.`
+        }
+      ]
+    };
+  }
+  if (!('artifact' in prepared)) {
+    return {
+      id: input.id,
+      committed: false,
+      generation,
+      diagnostics: prepared.diagnostics
+    };
+  }
+
+  const conflictingResource = findConflictingResource(modules, input.id, prepared.resources);
+  if (conflictingResource) {
+    return {
+      id: input.id,
+      committed: false,
+      generation,
+      diagnostics: [
+        {
+          code: 'GSS1301',
+          severity: 'error',
+          phase: 'registry',
+          message: `Global resource ${conflictingResource} has incompatible registrations.`,
+          id: input.id,
+          reason: 'conflicting-global-resource',
+          suggestion: 'Keep one project-wide registration with identical descriptors.'
+        }
+      ]
+    };
+  }
+
+  releaseNames(input.id);
+  for (const [name, identity] of nameAllocator.identities) {
+    const entry = names.get(name) ?? { identity, owners: new Set<string>() };
+    entry.owners.add(input.id);
+    names.set(name, entry);
+  }
+  modules.set(input.id, {
+    ...prepared,
+    names: new Map(nameAllocator.identities),
+    rules: prepared.rules.map((rule) => ({
+      ...rule,
+      orderKey: nameAllocator.identities.get(rule.className) ?? rule.className
+    }))
+  });
+  return {
+    id: input.id,
+    committed: true,
+    generation: bumpGeneration(),
+    module: prepared.artifact,
+    diagnostics: prepared.diagnostics
   };
 }

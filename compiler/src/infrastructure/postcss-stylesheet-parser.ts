@@ -161,16 +161,10 @@ function wrapScopeDeclarations(group: postcss.AtRule) {
   }
 }
 
-function parseAndNormalizeStylesheet(
-  id: string,
-  source: string,
-  moduleId: string
-): ParsedStylesheet {
-  const authored = parseAuthoredStylesheet(id, source);
+function collectAuthoredSpans(authored: postcss.Root, id: string): SourceSpanReader {
   const originalSpans = new WeakMap<postcss.Source, SourceSpan>();
-
   authored.walk((node) => {
-    // Strip all comments (including license banners) cleanly so they never fail compilation or split nesting.
+    // Strip all comments cleanly so they never fail compilation or split nesting.
     if (node.type === 'comment') {
       node.remove();
       return;
@@ -200,13 +194,39 @@ function parseAndNormalizeStylesheet(
     });
   });
 
-  const spanOf: SourceSpanReader = (node) => {
+  return (node) => {
     const span = node.source && originalSpans.get(node.source);
     if (!span) {
       throw new Error('Normalized CSS node has no original source span.');
     }
     return span;
   };
+}
+
+type StylesheetWalkState = {
+  id: string;
+  source: string;
+  moduleId: string;
+  spanOf: SourceSpanReader;
+  diagnostics: GssDiagnostic[];
+  rules: ParsedStyleRule[];
+  globalRules: ParsedGlobalStyleRule[];
+  rawAtRules: ParsedRawAtRuleBlock[];
+  declaredLayers: string[];
+  externalClassSet: Set<string>;
+  resources: ParsedGlobalResource[];
+  sourceOrdinal: number;
+  anonymousLayer: number;
+  pendingLayerNames: string[];
+};
+
+function parseAndNormalizeStylesheet(
+  id: string,
+  source: string,
+  moduleId: string
+): ParsedStylesheet {
+  const authored = parseAuthoredStylesheet(id, source);
+  const spanOf = collectAuthoredSpans(authored, id);
 
   const selectorFailure = validateAuthoredSelectors(authored, id, source, spanOf);
   if (selectorFailure) {
@@ -216,245 +236,271 @@ function parseAndNormalizeStylesheet(
   // Top-level stray declarations outside any rule or at-rule are CSS syntax errors.
   for (const topNode of authored.nodes) {
     if (topNode.type === 'decl') {
-      const { start, end } = spanOf(topNode);
-      return syntaxFailure(id, { start, end });
+      return syntaxFailure(id, spanOf(topNode));
     }
   }
 
   const root = postcss([postcssNesting()]).process(authored, { from: id }).sync().root;
   normalizeScopes(root);
 
-  const diagnostics: GssDiagnostic[] = [];
-  const rules: ParsedStyleRule[] = [];
-  const globalRules: ParsedGlobalStyleRule[] = [];
-  const rawAtRules: ParsedRawAtRuleBlock[] = [];
-  const declaredLayers: string[] = [];
-  const externalClassSet = new Set<string>();
-  const resources: ParsedGlobalResource[] = [];
-
-  let sourceOrdinal = 0;
-  let anonymousLayer = 0;
-  const pendingLayerNames: string[] = [];
-
-  const pushRawAtRule = (
-    node: postcss.AtRule,
-    conditions: readonly ParsedCondition[],
-    layer: string | null
-  ) => {
-    // PostCSS writes a statement's semicolon via its parent, not node.toString().
-    const css = node.toString() + (node.nodes ? '' : ';');
-    const reference =
-      node.name === 'import' && node.parent?.type === 'root' && !node.nodes
-        ? importReference(css)
-        : undefined;
-    const kind =
-      node.name === 'property'
-        ? 'property'
-        : node.name === 'keyframes' || asciiLowercase(node.name).endsWith('-keyframes')
-          ? 'keyframes'
-          : undefined;
-    const name = kind && resourceIdentifier(node.params);
-    rawAtRules.push({
-      ...(kind && name ? { definition: { kind, name } } : {}),
-      source: spanOf(node),
-      css,
-      ...(reference
-        ? { importReference: { ...reference, precedingLayers: pendingLayerNames.splice(0) } }
-        : {}),
-      conditions,
-      layer,
-      sourceOrdinal: sourceOrdinal++
-    });
+  const state: StylesheetWalkState = {
+    id,
+    source,
+    moduleId,
+    spanOf,
+    diagnostics: [],
+    rules: [],
+    globalRules: [],
+    rawAtRules: [],
+    declaredLayers: [],
+    externalClassSet: new Set<string>(),
+    resources: [],
+    sourceOrdinal: 0,
+    anonymousLayer: 0,
+    pendingLayerNames: []
   };
 
-  const visitAtRule = (
-    node: postcss.AtRule,
-    conditions: readonly ParsedCondition[],
-    layer: string | null
-  ): ParsedStylesheet | undefined => {
-    if (node.name === 'charset' || node.name === 'namespace') {
-      return undefined;
-    }
-    if (node.name === 'font-face') {
-      const fontFace = parseFontFaceResource(node, conditions, layer, spanOf);
-      if (fontFace) {
-        resources.push(fontFace);
-      } else {
-        pushRawAtRule(node, conditions, layer);
-      }
-      return undefined;
-    }
-    if (node.name === 'keyframes' || asciiLowercase(node.name).endsWith('-keyframes')) {
-      const keyframes =
-        node.name === 'keyframes'
-          ? parseKeyframesRegistration(node, conditions, layer, spanOf)
-          : undefined;
-      if (keyframes) {
-        resources.push(keyframes);
-      } else {
-        pushRawAtRule(node, conditions, layer);
-      }
-      return undefined;
-    }
-    if (node.name === 'property') {
-      const registration = parsePropertyRegistration(node, conditions, layer, spanOf);
-      if (registration) {
-        resources.push(registration);
-      } else {
-        pushRawAtRule(node, conditions, layer);
-      }
-      return undefined;
-    }
-    if (node.name === 'layer' && !node.nodes) {
-      const names = parseLayerNames(node.params);
-      if (node.parent?.type === 'root') {
-        pendingLayerNames.push(...names);
-      }
-      registerQualifiedLayers(declaredLayers, layer, names);
-      return undefined;
-    }
-    if (node.name === 'layer' && node.nodes) {
-      const names = parseLayerNames(node.params);
-      if (trimCssWhitespace(node.params) && names.length !== 1) {
-        pushRawAtRule(node, conditions, layer);
-        return undefined;
-      }
-      // '#' cannot start an authored layer segment. The encoded logical
-      // module id contains no dots, so nested layers remain unambiguous.
-      const name = names[0] ?? `#${encodeReadableNamePart(moduleId)}-${anonymousLayer++}`;
-      const nextLayer = layer === null ? name : `${layer}.${name}`;
-      registerQualifiedLayers(declaredLayers, layer, [name]);
-      return visitNodes(node.nodes, conditions, nextLayer);
-    }
-    if (node.name === 'scope' && node.nodes) {
-      const scopeError = validateScopeSelectors(node, externalClassSet, id, source, spanOf);
-      if (scopeError) {
-        return scopeError;
-      }
-    }
-    if (isSupportedConditionKind(node.name) && node.nodes) {
-      return visitNodes(
-        node.nodes,
-        [...conditions, { kind: node.name, query: node.params }],
-        layer
-      );
-    }
-    pushRawAtRule(node, conditions, layer);
-    return undefined;
-  };
-
-  const visitNodes = (
-    nodes: readonly postcss.ChildNode[],
-    conditions: readonly ParsedCondition[],
-    layer: string | null
-  ): ParsedStylesheet | undefined => {
-    for (const node of nodes) {
-      if (node.type === 'comment') {
-        continue;
-      }
-
-      if (node.type === 'decl') {
-        const { start, end } = spanOf(node);
-        return syntaxFailure(id, { start, end });
-      }
-
-      if (node.type === 'atrule') {
-        const failure = visitAtRule(node, conditions, layer);
-        if (failure) {
-          return failure;
-        }
-        continue;
-      }
-
-      if (node.type !== 'rule') {
-        continue;
-      }
-
-      const declarations: ParsedDeclaration[] = [];
-      for (const child of node.nodes) {
-        if (child.type === 'comment') {
-          continue;
-        }
-        if (child.type !== 'decl') {
-          continue;
-        }
-        const declSpan = spanOf(child);
-        const rawProp = declarationSource(child).name;
-        if (!rawProp && /[()[\]{}!]/.test(child.prop)) {
-          return syntaxFailure(id, { start: declSpan.start, end: declSpan.end });
-        }
-        declarations.push({
-          source: declSpan,
-          ...readDeclaration(child, 'style')
-        });
-      }
-
-      const parsedBranches = parseRuleBranches(node, externalClassSet);
-      if (!parsedBranches) {
-        const { start, end } = spanOf(node);
-        return syntaxFailure(id, { start, end });
-      }
-
-      const ruleSpan = spanOf(node);
-      if (
-        parsedBranches.length > 1 &&
-        parsedBranches.every(
-          (branch): branch is Extract<typeof branch, { kind: 'global' }> =>
-            branch.kind === 'global' && !branch.hasLocalClassRefs
-        )
-      ) {
-        globalRules.push({
-          source: ruleSpan,
-          selector: parsedBranches.map((branch) => branch.selector).join(', '),
-          conditions,
-          layer,
-          declarations,
-          sourceOrdinal
-        });
-      } else {
-        for (const branch of parsedBranches) {
-          if (branch.kind === 'global') {
-            globalRules.push({
-              source: ruleSpan,
-              selector: branch.selector,
-              ...(branch.selectorListGuard ? { selectorListGuard: branch.selectorListGuard } : {}),
-              ...(branch.hasLocalClassRefs ? { hasLocalClassRefs: true } : {}),
-              conditions,
-              layer,
-              declarations,
-              sourceOrdinal
-            });
-          } else {
-            rules.push({
-              ...branch.path,
-              conditions,
-              layer,
-              declarations,
-              sourceOrdinal,
-              source: ruleSpan
-            });
-          }
-        }
-      }
-      sourceOrdinal += 1;
-    }
-    return undefined;
-  };
-
-  const earlyFailure = visitNodes(root.nodes, [], null);
+  const earlyFailure = visitStylesheetNodes(state, root.nodes, [], null);
   if (earlyFailure) {
     return earlyFailure;
   }
 
   return {
-    rules,
-    globalRules,
-    rawAtRules,
-    declaredLayers,
-    externalClassNames: [...externalClassSet],
-    resources,
-    diagnostics
+    rules: state.rules,
+    globalRules: state.globalRules,
+    rawAtRules: state.rawAtRules,
+    declaredLayers: state.declaredLayers,
+    externalClassNames: [...state.externalClassSet],
+    resources: state.resources,
+    diagnostics: state.diagnostics
   };
+}
+
+function pushRawAtRule(
+  state: StylesheetWalkState,
+  node: postcss.AtRule,
+  conditions: readonly ParsedCondition[],
+  layer: string | null
+): void {
+  // PostCSS writes a statement's semicolon via its parent, not node.toString().
+  const css = node.toString() + (node.nodes ? '' : ';');
+  const reference =
+    node.name === 'import' && node.parent?.type === 'root' && !node.nodes
+      ? importReference(css)
+      : undefined;
+  const kind =
+    node.name === 'property'
+      ? 'property'
+      : node.name === 'keyframes' || asciiLowercase(node.name).endsWith('-keyframes')
+        ? 'keyframes'
+        : undefined;
+  const name = kind && resourceIdentifier(node.params);
+  state.rawAtRules.push({
+    ...(kind && name ? { definition: { kind, name } } : {}),
+    source: state.spanOf(node),
+    css,
+    ...(reference
+      ? { importReference: { ...reference, precedingLayers: state.pendingLayerNames.splice(0) } }
+      : {}),
+    conditions,
+    layer,
+    sourceOrdinal: state.sourceOrdinal++
+  });
+}
+
+function parseGlobalResourceAtRule(
+  node: postcss.AtRule,
+  conditions: readonly ParsedCondition[],
+  layer: string | null,
+  spanOf: SourceSpanReader
+): ParsedGlobalResource | undefined {
+  if (node.name === 'font-face') {
+    return parseFontFaceResource(node, conditions, layer, spanOf);
+  }
+  if (node.name === 'keyframes') {
+    return parseKeyframesRegistration(node, conditions, layer, spanOf);
+  }
+  if (node.name === 'property') {
+    return parsePropertyRegistration(node, conditions, layer, spanOf);
+  }
+  return undefined;
+}
+
+function visitAtRuleNode(
+  state: StylesheetWalkState,
+  node: postcss.AtRule,
+  conditions: readonly ParsedCondition[],
+  layer: string | null
+): ParsedStylesheet | undefined {
+  if (node.name === 'charset' || node.name === 'namespace') {
+    return undefined;
+  }
+  if (
+    node.name === 'font-face' ||
+    node.name === 'keyframes' ||
+    node.name === 'property' ||
+    asciiLowercase(node.name).endsWith('-keyframes')
+  ) {
+    const resource = parseGlobalResourceAtRule(node, conditions, layer, state.spanOf);
+    if (resource) {
+      state.resources.push(resource);
+    } else {
+      pushRawAtRule(state, node, conditions, layer);
+    }
+    return undefined;
+  }
+  if (node.name === 'layer') {
+    return visitLayerAtRule(state, node, conditions, layer);
+  }
+  if (node.name === 'scope' && node.nodes) {
+    const scopeError = validateScopeSelectors(
+      node,
+      state.externalClassSet,
+      state.id,
+      state.source,
+      state.spanOf
+    );
+    if (scopeError) {
+      return scopeError;
+    }
+  }
+  if (isSupportedConditionKind(node.name) && node.nodes) {
+    return visitStylesheetNodes(
+      state,
+      node.nodes,
+      [...conditions, { kind: node.name, query: node.params }],
+      layer
+    );
+  }
+  pushRawAtRule(state, node, conditions, layer);
+  return undefined;
+}
+
+function visitLayerAtRule(
+  state: StylesheetWalkState,
+  node: postcss.AtRule,
+  conditions: readonly ParsedCondition[],
+  layer: string | null
+): ParsedStylesheet | undefined {
+  const names = parseLayerNames(node.params);
+  if (!node.nodes) {
+    if (node.parent?.type === 'root') {
+      state.pendingLayerNames.push(...names);
+    }
+    registerQualifiedLayers(state.declaredLayers, layer, names);
+    return undefined;
+  }
+  if (trimCssWhitespace(node.params) && names.length !== 1) {
+    pushRawAtRule(state, node, conditions, layer);
+    return undefined;
+  }
+  // '#' cannot start an authored layer segment; encoded module id contains no dots.
+  const name = names[0] ?? `#${encodeReadableNamePart(state.moduleId)}-${state.anonymousLayer++}`;
+  const nextLayer = layer === null ? name : `${layer}.${name}`;
+  registerQualifiedLayers(state.declaredLayers, layer, [name]);
+  return visitStylesheetNodes(state, node.nodes, conditions, nextLayer);
+}
+
+function visitStylesheetNodes(
+  state: StylesheetWalkState,
+  nodes: readonly postcss.ChildNode[],
+  conditions: readonly ParsedCondition[],
+  layer: string | null
+): ParsedStylesheet | undefined {
+  for (const node of nodes) {
+    if (node.type === 'comment') {
+      continue;
+    }
+    if (node.type === 'decl') {
+      return syntaxFailure(state.id, state.spanOf(node));
+    }
+    if (node.type === 'atrule') {
+      const failure = visitAtRuleNode(state, node, conditions, layer);
+      if (failure) {
+        return failure;
+      }
+      continue;
+    }
+    if (node.type === 'rule') {
+      const failure = visitRuleNode(state, node, conditions, layer);
+      if (failure) {
+        return failure;
+      }
+    }
+    state.sourceOrdinal += 1;
+  }
+  return undefined;
+}
+
+function visitRuleNode(
+  state: StylesheetWalkState,
+  node: postcss.Rule,
+  conditions: readonly ParsedCondition[],
+  layer: string | null
+): ParsedStylesheet | undefined {
+  const declarations: ParsedDeclaration[] = [];
+  for (const child of node.nodes) {
+    if (child.type !== 'decl') {
+      continue;
+    }
+    const declSpan = state.spanOf(child);
+    const rawProp = declarationSource(child).name;
+    if (!rawProp && /[()[\]{}!]/.test(child.prop)) {
+      return syntaxFailure(state.id, { start: declSpan.start, end: declSpan.end });
+    }
+    declarations.push({
+      source: declSpan,
+      ...readDeclaration(child, 'style')
+    });
+  }
+
+  const parsedBranches = parseRuleBranches(node, state.externalClassSet);
+  if (!parsedBranches) {
+    return syntaxFailure(state.id, state.spanOf(node));
+  }
+
+  const ruleSpan = state.spanOf(node);
+  if (
+    parsedBranches.length > 1 &&
+    parsedBranches.every(
+      (branch): branch is Extract<typeof branch, { kind: 'global' }> =>
+        branch.kind === 'global' && !branch.hasLocalClassRefs
+    )
+  ) {
+    state.globalRules.push({
+      source: ruleSpan,
+      selector: parsedBranches.map((branch) => branch.selector).join(', '),
+      conditions,
+      layer,
+      declarations,
+      sourceOrdinal: state.sourceOrdinal
+    });
+    return undefined;
+  }
+  for (const branch of parsedBranches) {
+    if (branch.kind === 'global') {
+      state.globalRules.push({
+        source: ruleSpan,
+        selector: branch.selector,
+        ...(branch.selectorListGuard ? { selectorListGuard: branch.selectorListGuard } : {}),
+        ...(branch.hasLocalClassRefs ? { hasLocalClassRefs: true } : {}),
+        conditions,
+        layer,
+        declarations,
+        sourceOrdinal: state.sourceOrdinal
+      });
+    } else {
+      state.rules.push({
+        ...branch.path,
+        conditions,
+        layer,
+        declarations,
+        sourceOrdinal: state.sourceOrdinal,
+        source: ruleSpan
+      });
+    }
+  }
+  return undefined;
 }
 
 function validateScopeSelectors(

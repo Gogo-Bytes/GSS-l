@@ -35,94 +35,7 @@ export function renderCssWithSourceMap(
     }
     parts.push(block.css);
     if (block.origin) {
-      const source = sourceTexts.get(block.origin.moduleId);
-      if (source === undefined) {
-        throw new Error(`Missing committed GSS source for ${block.origin.moduleId}.`);
-      }
-      const addOrigin = (generatedLine: number, generatedColumn: number, offset: number) => {
-        const before = source.slice(0, offset).split(/\r\n|\r|\n/);
-        addSegment(
-          map,
-          generatedLine,
-          generatedColumn,
-          block.origin!.moduleId,
-          before.length - 1,
-          before.at(-1)!.length,
-          undefined,
-          source
-        );
-      };
-      const addSimpleValueOrigin = (
-        declaration: postcss.Declaration,
-        generatedLine: number,
-        generatedColumn: number,
-        offset: number
-      ) => {
-        // This is only the first value boundary, not a claim about tokens within the value.
-        // Comments or escaped property syntax make that boundary ambiguous here.
-        if (declaration.raws.between !== ': ') {
-          return;
-        }
-        const authored = source.slice(offset);
-        const prefix = /^[-_a-zA-Z0-9]+[\t\n\f\r ]*:[\t\n\f\r ]*/.exec(authored)?.[0];
-        if (
-          !prefix ||
-          authored[prefix.length] === ';' ||
-          authored.slice(prefix.length).startsWith('/*')
-        ) {
-          return;
-        }
-        addOrigin(
-          generatedLine,
-          generatedColumn + declaration.prop.length + 2,
-          offset + prefix.length
-        );
-      };
-      addOrigin(line, 0, block.origin.offset);
-      if (block.origin.frameOffsets) {
-        parseCss(block.css).walkRules((rule) => {
-          const frame = block.origin!.frameOffsets!.get(rule.selector);
-          const start = rule.source?.start;
-          if (!frame || !start) {
-            return;
-          }
-          addOrigin(line + start.line - 1, start.column - 1, frame.offset);
-          rule.walkDecls((declaration) => {
-            const position = declaration.source?.start;
-            const offset = frame.descriptorOffsets.get(
-              declarationSource(declaration).name?.raw ?? declaration.prop
-            );
-            if (position && offset !== undefined) {
-              addOrigin(line + position.line - 1, position.column - 1, offset);
-              addSimpleValueOrigin(
-                declaration,
-                line + position.line - 1,
-                position.column - 1,
-                offset
-              );
-            }
-          });
-        });
-      }
-      if (
-        block.declarationPositions ||
-        block.origin.descriptorOffsets ||
-        block.origin.declarationOffsets
-      ) {
-        let declarationIndex = 0;
-        parseCss(block.css).walkDecls((declaration) => {
-          const start = declaration.source?.start;
-          const offset = block.declarationPositions
-            ? block.origin!.offset
-            : (block.origin!.declarationOffsets?.[declarationIndex] ??
-              block.origin!.descriptorOffsets?.get(declaration.prop));
-          declarationIndex += 1;
-          if (start && offset !== undefined) {
-            addOrigin(line + start.line - 1, start.column - 1, offset);
-            addSimpleValueOrigin(declaration, line + start.line - 1, start.column - 1, offset);
-          }
-        });
-      }
+      recordBlockOrigin(map, block, line, sourceTexts);
     } else {
       addSegment(map, line, 0);
     }
@@ -144,4 +57,89 @@ export function renderCssWithSourceMap(
       ...(encoded.sourcesContent ? { sourcesContent: [...encoded.sourcesContent] } : {})
     }
   };
+}
+
+function recordBlockOrigin(
+  map: GenMapping,
+  block: CssMapBlock,
+  line: number,
+  sourceTexts: ReadonlyMap<string, string>
+): void {
+  const origin = block.origin!;
+  const source = sourceTexts.get(origin.moduleId);
+  if (source === undefined) {
+    throw new Error(`Missing committed GSS source for ${origin.moduleId}.`);
+  }
+  const addOrigin = (generatedLine: number, generatedColumn: number, offset: number) => {
+    const before = source.slice(0, offset).split(/\r\n|\r|\n/);
+    addSegment(
+      map,
+      generatedLine,
+      generatedColumn,
+      origin.moduleId,
+      before.length - 1,
+      before.at(-1)!.length,
+      undefined,
+      source
+    );
+  };
+  const addSimpleValueOrigin = (
+    declaration: postcss.Declaration,
+    generatedLine: number,
+    generatedColumn: number,
+    offset: number
+  ) => {
+    // This is only the first value boundary, not a claim about tokens within the value.
+    // Comments or escaped property syntax make that boundary ambiguous here.
+    if (declaration.raws.between !== ': ') {
+      return;
+    }
+    const authored = source.slice(offset);
+    const prefix = /^[-_a-zA-Z0-9]+[\t\n\f\r ]*:[\t\n\f\r ]*/.exec(authored)?.[0];
+    if (
+      !prefix ||
+      authored[prefix.length] === ';' ||
+      authored.slice(prefix.length).startsWith('/*')
+    ) {
+      return;
+    }
+    addOrigin(generatedLine, generatedColumn + declaration.prop.length + 2, offset + prefix.length);
+  };
+
+  addOrigin(line, 0, origin.offset);
+  if (origin.frameOffsets) {
+    parseCss(block.css).walkRules((rule) => {
+      const frame = origin.frameOffsets!.get(rule.selector);
+      const start = rule.source?.start;
+      if (!frame || !start) {
+        return;
+      }
+      addOrigin(line + start.line - 1, start.column - 1, frame.offset);
+      rule.walkDecls((declaration) => {
+        const position = declaration.source?.start;
+        const offset = frame.descriptorOffsets.get(
+          declarationSource(declaration).name?.raw ?? declaration.prop
+        );
+        if (position && offset !== undefined) {
+          addOrigin(line + position.line - 1, position.column - 1, offset);
+          addSimpleValueOrigin(declaration, line + position.line - 1, position.column - 1, offset);
+        }
+      });
+    });
+  }
+  if (block.declarationPositions || origin.descriptorOffsets || origin.declarationOffsets) {
+    let declarationIndex = 0;
+    parseCss(block.css).walkDecls((declaration) => {
+      const start = declaration.source?.start;
+      const offset = block.declarationPositions
+        ? origin.offset
+        : (origin.declarationOffsets?.[declarationIndex] ??
+          origin.descriptorOffsets?.get(declaration.prop));
+      declarationIndex += 1;
+      if (start && offset !== undefined) {
+        addOrigin(line + start.line - 1, start.column - 1, offset);
+        addSimpleValueOrigin(declaration, line + start.line - 1, start.column - 1, offset);
+      }
+    });
+  }
 }

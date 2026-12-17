@@ -54,27 +54,7 @@ export function planFixedModuleOrder(
     if (!pending.delete(first)) {
       continue;
     }
-    const family = [first];
-    for (let i = 0; i < family.length; i += 1) {
-      for (const other of pending) {
-        if (
-          other.instance.rule.layer !== first.instance.rule.layer ||
-          compareConditionBands(
-            other.instance.rule.conditions,
-            first.instance.rule.conditions,
-            config
-          ) !== 0 ||
-          other.instance.rule.nodes.at(-1)?.pseudoElement !==
-            first.instance.rule.nodes.at(-1)?.pseudoElement ||
-          other.declaration.important !== first.declaration.important ||
-          !overlap(family[i]!, other)
-        ) {
-          continue;
-        }
-        pending.delete(other);
-        family.push(other);
-      }
-    }
+    const family = collectOverlapFamily(first, pending, config);
 
     const mixedCustom =
       first.propertyKey.startsWith('--') &&
@@ -92,44 +72,10 @@ export function planFixedModuleOrder(
     }
 
     const heights = new Map(semanticOrderHeights(family, preservesWitnessStrength));
-
-    // Lift equal-specificity owned current-subject rules into the same height band so composable scopes preserve authored ties.
-    const byCurrentStrength = new Map<string, number>();
-    const currentStrengthKey = (o: Occurrence) => `${o.propertyKey}\x1f${o.instance.specificity}`;
-    const isCurrentBand = (o: Occurrence) => {
-      const subject = o.instance.rule.nodes.at(-1)!;
-      return (
-        !o.instance.rule.externalTarget &&
-        !o.instance.rule.externalCondition &&
-        o.instance.rule.relations.every((r) => r === 'descendant') &&
-        o.instance.rule.nodes.slice(0, -1).every((n) => !hasNodeDomTests(n)) &&
-        o.instance.rule.nodes.every((n) => n.hasConditions.length === 0) &&
-        !subject.tagPrefix &&
-        !subject.externalQualifiers?.length &&
-        subject.states.every((state) => !state.includes('('))
-      );
-    };
-
-    for (const o of family) {
-      if (isCurrentBand(o)) {
-        const sk = currentStrengthKey(o);
-        byCurrentStrength.set(sk, Math.max(heights.get(o)!, byCurrentStrength.get(sk) ?? 0));
-      }
-    }
-    for (const o of family) {
-      if (isCurrentBand(o)) {
-        heights.set(o, byCurrentStrength.get(currentStrengthKey(o))!);
-      }
-    }
+    liftCurrentStrengthBand(family, heights);
 
     if (orderedSequence) {
-      const byInstance = new Map<Occurrence['instance'], number>();
-      for (const o of family) {
-        byInstance.set(o.instance, Math.max(heights.get(o)!, byInstance.get(o.instance) ?? 0));
-      }
-      for (const o of family) {
-        heights.set(o, byInstance.get(o.instance)!);
-      }
+      liftInstanceHeights(family, heights);
     }
 
     const compare = (a: Occurrence, b: Occurrence) =>
@@ -142,15 +88,7 @@ export function planFixedModuleOrder(
 
     // Only an entire source position (all equal branches and bindings) may contract.
     family.sort(compare);
-    const buckets: Occurrence[][] = [];
-    for (const o of family) {
-      const previous = buckets.at(-1);
-      if (previous && compare(previous[0]!, o) === 0) {
-        previous.push(o);
-      } else {
-        buckets.push([o]);
-      }
-    }
+    const buckets = groupByComparator(family, compare);
     const groups = orderedSequence || mixedCustom ? buckets : mergePureRuns(buckets, heights);
     assignOrders(groups, orderedSequence, config, orders);
   }
@@ -164,6 +102,98 @@ export function planFixedModuleOrder(
       return order;
     }
   };
+}
+
+function liftInstanceHeights(
+  family: readonly Occurrence[],
+  heights: Map<Occurrence, number>
+): void {
+  const byInstance = new Map<Occurrence['instance'], number>();
+  for (const o of family) {
+    byInstance.set(o.instance, Math.max(heights.get(o)!, byInstance.get(o.instance) ?? 0));
+  }
+  for (const o of family) {
+    heights.set(o, byInstance.get(o.instance)!);
+  }
+}
+
+function groupByComparator(
+  family: readonly Occurrence[],
+  compare: (a: Occurrence, b: Occurrence) => number
+): Occurrence[][] {
+  const buckets: Occurrence[][] = [];
+  for (const o of family) {
+    const previous = buckets.at(-1);
+    if (previous && compare(previous[0]!, o) === 0) {
+      previous.push(o);
+    } else {
+      buckets.push([o]);
+    }
+  }
+  return buckets;
+}
+
+function collectOverlapFamily(
+  first: Occurrence,
+  pending: Set<Occurrence>,
+  config: RuleOrderConfig
+): Occurrence[] {
+  const family = [first];
+  for (let i = 0; i < family.length; i += 1) {
+    for (const other of pending) {
+      if (
+        other.instance.rule.layer !== first.instance.rule.layer ||
+        compareConditionBands(
+          other.instance.rule.conditions,
+          first.instance.rule.conditions,
+          config
+        ) !== 0 ||
+        other.instance.rule.nodes.at(-1)?.pseudoElement !==
+          first.instance.rule.nodes.at(-1)?.pseudoElement ||
+        other.declaration.important !== first.declaration.important ||
+        !overlap(family[i]!, other)
+      ) {
+        continue;
+      }
+      pending.delete(other);
+      family.push(other);
+    }
+  }
+  return family;
+}
+
+function liftCurrentStrengthBand(
+  family: readonly Occurrence[],
+  heights: Map<Occurrence, number>
+): void {
+  // Lift equal-specificity owned current-subject rules into the same height band so composable scopes preserve authored ties.
+  const byCurrentStrength = new Map<string, number>();
+  const currentStrengthKey = (o: Occurrence) => `${o.propertyKey}\x1f${o.instance.specificity}`;
+  const isCurrentBand = (o: Occurrence) => {
+    const subject = o.instance.rule.nodes.at(-1)!;
+    return (
+      !o.instance.rule.externalTarget &&
+      !o.instance.rule.externalCondition &&
+      o.instance.rule.relations.every((r) => r === 'descendant') &&
+      o.instance.rule.nodes.slice(0, -1).every((n) => !hasNodeDomTests(n)) &&
+      o.instance.rule.nodes.every((n) => n.hasConditions.length === 0) &&
+      !subject.tagPrefix &&
+      !subject.externalQualifiers?.length &&
+      subject.states.every((state) => !state.includes('('))
+    );
+  };
+
+  for (const o of family) {
+    if (isCurrentBand(o)) {
+      const sk = currentStrengthKey(o);
+      byCurrentStrength.set(sk, Math.max(heights.get(o)!, byCurrentStrength.get(sk) ?? 0));
+    }
+  }
+  for (const o of family) {
+    if (isCurrentBand(o)) {
+      heights.set(o, byCurrentStrength.get(currentStrengthKey(o))!);
+    }
+  }
 }
 
 function assignOrders(

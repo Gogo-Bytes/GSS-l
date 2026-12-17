@@ -102,7 +102,9 @@ export default tseslint.config(
     ],
     rules: {
       'max-depth': ['error', 4],
-      'max-lines': ['error', { max: 550, skipBlankLines: true, skipComments: true }]
+      'max-lines': ['error', { max: 550, skipBlankLines: true, skipComments: true }],
+      'max-lines-per-function': ['error', { max: 100, skipBlankLines: true, skipComments: true }],
+      complexity: ['error', 18]
     }
   },
   {

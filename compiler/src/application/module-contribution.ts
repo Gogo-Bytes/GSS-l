@@ -117,23 +117,6 @@ export function prepareContribution(
 
   const roots = new Map<string, MutableScopeNode>();
   const bindScopes = bindScopeConditions(moduleId, nameAllocator, roots);
-  const groupedRules = groupAdjacentDeclarations(parsed.rules.map(bindScopes));
-  const groupedGlobalRules = (parsed.globalRules ?? []).map(
-    (rule) => groupAdjacentDeclarations([bindScopes(rule) as never])[0]! as typeof rule
-  );
-
-  const allowBoxExpansion =
-    !compatibility &&
-    groupedRules.every(
-      (rule) => rule.externalTarget === undefined && rule.externalCondition === undefined
-    );
-  const cleanedRules = discardInvalidBoxWrites(groupedRules, allowBoxExpansion);
-  const { orderedRules } = planDeclarationSequences(cleanedRules);
-  const semanticRules =
-    orderedRules.size === 0 && allowBoxExpansion && cleanedRules.every(isPureOwnershipRule)
-      ? expandSafeBoxRules(cleanedRules)
-      : cleanedRules;
-
   const resourceResult = collectPlannedResources(
     parsed,
     input.id,
@@ -147,123 +130,84 @@ export function prepareContribution(
   }
   const { resources } = resourceResult;
 
-  const externalRules = semanticRules.filter((rule) => rule.externalTarget !== undefined);
-  const sameNodeRules = semanticRules.filter((rule) => rule.externalCondition !== undefined);
-  const localRules = semanticRules.filter(
-    (rule) => rule.externalTarget === undefined && rule.externalCondition === undefined
+  const groupedGlobalRules = (parsed.globalRules ?? []).map(
+    (rule) => groupAdjacentDeclarations([bindScopes(rule) as never])[0]! as typeof rule
   );
-
-  const relationPlanning = planModuleRelations(localRules, semanticRules, orderedRules);
-
-  const allRulesForCompatibility = [
-    ...(compatibility ? groupedRules : semanticRules),
-    ...groupedGlobalRules
-  ];
-  const compatibilityAnalysis = analyzeCompatibility(
-    allRulesForCompatibility,
-    bindings,
-    compatibility
-  );
-  const { getPhysicalDeclarations, getDeclarationOffsets } = compatibilityAnalysis;
-
-  const { rules } = emitAtomicRules({
+  const { rules, getPhysicalDeclarations, getDeclarationOffsets } = planAndEmitModuleRules({
     moduleId,
     config,
-    semanticRules,
-    localRules,
-    sameNodeRules,
-    externalRules,
-    relationPlan: relationPlanning.plan,
-    declarationFor: compatibilityAnalysis.atomicDeclarationFor(groupedRules),
+    parsed,
+    groupedGlobalRules,
+    bindings,
+    bindScopes,
     nameAllocator,
-    roots
+    roots,
+    ...(compatibility ? { compatibility } : {})
   });
 
-  const preservedBlocks: PlannedGlobalBlock[] = [];
+  const preservedBlocks = buildPreservedBlocks({
+    parsed,
+    groupedGlobalRules,
+    moduleId,
+    bindings,
+    bindScopes,
+    nameAllocator,
+    roots,
+    ...(compatibility ? { compatibility } : {})
+  });
 
-  for (const globalRule of groupedGlobalRules) {
-    const renderedSelector = globalRule.hasLocalClassRefs
-      ? renderNativeSelector(globalRule.selector, moduleId, nameAllocator, roots)
-      : globalRule.selector;
-    const physical = globalRule.declarations.flatMap(declarationSequence).flatMap((decl) => {
-      const expanded = compatibility ? compatibility.expand(decl) : [decl];
-      return (expanded ?? [decl]).map((entry) => ({
-        entry,
-        offset: decl.source.start
-      }));
-    });
-    const css = renderWrappedCss(
-      [
-        `${selectorListBranch(globalRule, renderedSelector)} {`,
-        ...physical.map(
-          ({ entry: { property, value, important } }) =>
-            `  ${property}: ${value}${important ? ' !important' : ''};`
-        ),
-        '}'
-      ],
-      globalRule.conditions,
-      globalRule.layer
-    );
-    preservedBlocks.push({
-      moduleId,
-      layer: globalRule.layer,
-      source: globalRule.source,
-      sourceOrdinal: globalRule.sourceOrdinal,
-      declarationOffsets: physical.map(({ offset }) => offset),
-      css,
-      ...bindCssAssets(css, bindings)
-    });
-  }
+  return buildContributionResult({
+    input,
+    moduleId,
+    parsed,
+    rules,
+    preservedBlocks,
+    resources,
+    roots,
+    nameAllocator,
+    getPhysicalDeclarations,
+    getDeclarationOffsets
+  });
+}
 
-  for (const rawBlock of (parsed.rawAtRules ?? []).map(bindScopes)) {
-    const css = renderWrappedCss([rawBlock.css], rawBlock.conditions, rawBlock.layer);
-    const ref = rawBlock.importReference;
-    const identity = ref && bindings.get(ref.url);
-    preservedBlocks.push({
-      moduleId,
-      layer: rawBlock.layer,
-      ...(rawBlock.definition
-        ? { definition: { ...rawBlock.definition, conditions: rawBlock.conditions } }
-        : {}),
-      source: rawBlock.source,
-      sourceOrdinal: rawBlock.sourceOrdinal,
-      declarationOffsets: [],
-      css,
-      ...(ref
-        ? {
-            layersBeforeImport: ref.precedingLayers,
-            ...(identity
-              ? {
-                  renderCss: (resolve: AssetUrlResolver) =>
-                    css.slice(0, ref.start) +
-                    `url(${serializeString(resolve(identity))})` +
-                    css.slice(ref.end)
-                }
-              : {})
-          }
-        : bindCssAssets(css, bindings))
-    });
-  }
-
-  preservedBlocks.sort((a, b) => a.sourceOrdinal - b.sourceOrdinal);
-
+function buildContributionResult(params: {
+  input: ReplaceStylesheetInput;
+  moduleId: string;
+  parsed: ParsedStylesheet;
+  rules: ReturnType<typeof emitAtomicRules>['rules'];
+  preservedBlocks: PlannedGlobalBlock[];
+  resources: PlannedResource[];
+  roots: Map<string, MutableScopeNode>;
+  nameAllocator: NameAllocatorPort;
+  getPhysicalDeclarations: ReturnType<typeof analyzeCompatibility>['getPhysicalDeclarations'];
+  getDeclarationOffsets: ReturnType<typeof analyzeCompatibility>['getDeclarationOffsets'];
+}): ModuleContribution {
+  const {
+    input,
+    moduleId,
+    parsed,
+    rules,
+    preservedBlocks,
+    resources,
+    roots,
+    nameAllocator,
+    getPhysicalDeclarations,
+    getDeclarationOffsets
+  } = params;
   const exports = Object.fromEntries(
     [...roots.entries()].map(([name, scope]) => [
       name,
       toScopeSchema(scope, nameAllocator.identities)
     ])
   );
-
-  const scopeSchema = { moduleId, exports };
   const artifact: StyleModuleArtifact = {
     id: input.id,
-    scopeSchema,
+    scopeSchema: { moduleId, exports },
     moduleCode: renderModuleCode(exports),
     dependencies: collectAssetDependencies(parsed),
     compilationMode: 'atomic',
     fallbackReasons: []
   };
-
   return {
     artifact,
     rules: rules.map((rule) => ({
@@ -369,4 +313,159 @@ function collectPlannedResources(
     keyframeRegistrations.set(resource.name, previous);
   }
   return { resources };
+}
+
+function buildPreservedBlocks(input: {
+  parsed: ParsedStylesheet;
+  groupedGlobalRules: NonNullable<ParsedStylesheet['globalRules']>;
+  moduleId: string;
+  bindings: ReadonlyMap<string, string>;
+  bindScopes: ReturnType<typeof bindScopeConditions>;
+  nameAllocator: NameAllocatorPort;
+  roots: Map<string, MutableScopeNode>;
+  compatibility?: CompatibilityTransformer;
+}): PlannedGlobalBlock[] {
+  const {
+    parsed,
+    groupedGlobalRules,
+    moduleId,
+    bindings,
+    bindScopes,
+    nameAllocator,
+    roots,
+    compatibility
+  } = input;
+  const preservedBlocks: PlannedGlobalBlock[] = [];
+
+  for (const globalRule of groupedGlobalRules) {
+    const renderedSelector = globalRule.hasLocalClassRefs
+      ? renderNativeSelector(globalRule.selector, moduleId, nameAllocator, roots)
+      : globalRule.selector;
+    const physical = globalRule.declarations.flatMap(declarationSequence).flatMap((decl) => {
+      const expanded = compatibility ? compatibility.expand(decl) : [decl];
+      return (expanded ?? [decl]).map((entry) => ({
+        entry,
+        offset: decl.source.start
+      }));
+    });
+    const css = renderWrappedCss(
+      [
+        `${selectorListBranch(globalRule, renderedSelector)} {`,
+        ...physical.map(
+          ({ entry: { property, value, important } }) =>
+            `  ${property}: ${value}${important ? ' !important' : ''};`
+        ),
+        '}'
+      ],
+      globalRule.conditions,
+      globalRule.layer
+    );
+    preservedBlocks.push({
+      moduleId,
+      layer: globalRule.layer,
+      source: globalRule.source,
+      sourceOrdinal: globalRule.sourceOrdinal,
+      declarationOffsets: physical.map(({ offset }) => offset),
+      css,
+      ...bindCssAssets(css, bindings)
+    });
+  }
+
+  for (const rawBlock of (parsed.rawAtRules ?? []).map(bindScopes)) {
+    const css = renderWrappedCss([rawBlock.css], rawBlock.conditions, rawBlock.layer);
+    const ref = rawBlock.importReference;
+    const identity = ref && bindings.get(ref.url);
+    preservedBlocks.push({
+      moduleId,
+      layer: rawBlock.layer,
+      ...(rawBlock.definition
+        ? { definition: { ...rawBlock.definition, conditions: rawBlock.conditions } }
+        : {}),
+      source: rawBlock.source,
+      sourceOrdinal: rawBlock.sourceOrdinal,
+      declarationOffsets: [],
+      css,
+      ...(ref
+        ? {
+            layersBeforeImport: ref.precedingLayers,
+            ...(identity
+              ? {
+                  renderCss: (resolve: AssetUrlResolver) =>
+                    css.slice(0, ref.start) +
+                    `url(${serializeString(resolve(identity))})` +
+                    css.slice(ref.end)
+                }
+              : {})
+          }
+        : bindCssAssets(css, bindings))
+    });
+  }
+
+  preservedBlocks.sort((a, b) => a.sourceOrdinal - b.sourceOrdinal);
+  return preservedBlocks;
+}
+
+function planAndEmitModuleRules(input: {
+  moduleId: string;
+  config: GssCompilerConfig;
+  parsed: ParsedStylesheet;
+  groupedGlobalRules: NonNullable<ParsedStylesheet['globalRules']>;
+  bindings: ReadonlyMap<string, string>;
+  bindScopes: ReturnType<typeof bindScopeConditions>;
+  nameAllocator: NameAllocatorPort;
+  roots: Map<string, MutableScopeNode>;
+  compatibility?: CompatibilityTransformer;
+}) {
+  const {
+    moduleId,
+    config,
+    parsed,
+    groupedGlobalRules,
+    bindings,
+    bindScopes,
+    nameAllocator,
+    roots,
+    compatibility
+  } = input;
+  const groupedRules = groupAdjacentDeclarations(parsed.rules.map(bindScopes));
+  const allowBoxExpansion =
+    !compatibility &&
+    groupedRules.every(
+      (rule) => rule.externalTarget === undefined && rule.externalCondition === undefined
+    );
+  const cleanedRules = discardInvalidBoxWrites(groupedRules, allowBoxExpansion);
+  const { orderedRules } = planDeclarationSequences(cleanedRules);
+  const semanticRules =
+    orderedRules.size === 0 && allowBoxExpansion && cleanedRules.every(isPureOwnershipRule)
+      ? expandSafeBoxRules(cleanedRules)
+      : cleanedRules;
+
+  const externalRules = semanticRules.filter((rule) => rule.externalTarget !== undefined);
+  const sameNodeRules = semanticRules.filter((rule) => rule.externalCondition !== undefined);
+  const localRules = semanticRules.filter(
+    (rule) => rule.externalTarget === undefined && rule.externalCondition === undefined
+  );
+  const relationPlanning = planModuleRelations(localRules, semanticRules, orderedRules);
+  const compatibilityAnalysis = analyzeCompatibility(
+    [...(compatibility ? groupedRules : semanticRules), ...groupedGlobalRules],
+    bindings,
+    compatibility
+  );
+  const { rules } = emitAtomicRules({
+    moduleId,
+    config,
+    semanticRules,
+    localRules,
+    sameNodeRules,
+    externalRules,
+    relationPlan: relationPlanning.plan,
+    declarationFor: compatibilityAnalysis.atomicDeclarationFor(groupedRules),
+    nameAllocator,
+    roots
+  });
+  return {
+    rules,
+    getPhysicalDeclarations: compatibilityAnalysis.getPhysicalDeclarations,
+    getDeclarationOffsets: compatibilityAnalysis.getDeclarationOffsets
+  };
 }

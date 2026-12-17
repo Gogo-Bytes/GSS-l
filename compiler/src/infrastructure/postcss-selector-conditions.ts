@@ -16,20 +16,22 @@ export function parseHasConditions(pseudo: Pseudo): readonly ParsedHasCondition[
   return conditions.length > 0 ? conditions : undefined;
 }
 
+const HAS_COMBINATORS: Record<string, ParsedHasCondition['relation']> = {
+  '': 'descendant',
+  '>': 'child',
+  '+': 'adjacent',
+  '~': 'general-sibling'
+};
+
 function parseHasSelector(nodes: readonly Node[]): ParsedHasCondition | undefined {
   let index = 0;
   let relation: ParsedHasCondition['relation'] = 'descendant';
   if (nodes[index]?.type === 'combinator') {
-    const raw = trimCssWhitespace((nodes[index] as Combinator).value);
-    if (raw === '>') {
-      relation = 'child';
-    } else if (raw === '+') {
-      relation = 'adjacent';
-    } else if (raw === '~') {
-      relation = 'general-sibling';
-    } else if (raw !== '') {
+    const mapped = HAS_COMBINATORS[trimCssWhitespace((nodes[index] as Combinator).value)];
+    if (!mapped) {
       return undefined;
     }
+    relation = mapped;
     index += 1;
   }
 
@@ -39,28 +41,59 @@ function parseHasSelector(nodes: readonly Node[]): ParsedHasCondition | undefine
     return undefined;
   }
 
-  // Simple single local class with optional parameterless state: `.child` or `.child:checked`
-  if (
-    observed.type === 'class' &&
-    (observedNodes.length === 1 ||
-      (observedNodes.length === 2 &&
-        observedNodes[1]!.type === 'pseudo' &&
-        observedNodes[1]!.nodes.length === 0 &&
-        !observedNodes[1]!.value.startsWith('::') &&
-        observedNodes[1]!.value !== ':global'))
-  ) {
-    const stateNode = observedNodes[1];
-    const stateVal =
-      stateNode && stateNode.type === 'pseudo' ? stateNode.value.slice(1) : undefined;
-    return {
-      relation,
-      observedClass: (observed as ClassName).value,
-      ...(stateVal ? { observedState: stateVal } : {})
-    };
+  if (observed.type === 'class') {
+    const localClass = parseObservedLocalClass(relation, observed, observedNodes);
+    if (localClass) {
+      return localClass;
+    }
   }
 
+  const residual = parseSingleObservedResidual(relation, observedNodes);
+  if (residual) {
+    return residual;
+  }
+
+  return {
+    relation,
+    observedResidual: observedNodes.map((n) => n.toString()).join(''),
+    nativeSpecificity: true
+  };
+}
+
+function parseObservedLocalClass(
+  relation: ParsedHasCondition['relation'],
+  observed: ClassName,
+  observedNodes: readonly Node[]
+): ParsedHasCondition | undefined {
+  if (observedNodes.length === 1) {
+    return { relation, observedClass: observed.value };
+  }
+  const second = observedNodes[1];
   if (
-    observedNodes.length === 1 &&
+    observedNodes.length === 2 &&
+    second?.type === 'pseudo' &&
+    second.nodes.length === 0 &&
+    !second.value.startsWith('::') &&
+    second.value !== ':global'
+  ) {
+    return {
+      relation,
+      observedClass: observed.value,
+      observedState: second.value.slice(1)
+    };
+  }
+  return undefined;
+}
+
+function parseSingleObservedResidual(
+  relation: ParsedHasCondition['relation'],
+  observedNodes: readonly Node[]
+): ParsedHasCondition | undefined {
+  if (observedNodes.length !== 1) {
+    return undefined;
+  }
+  const observed = observedNodes[0]!;
+  if (
     observed.type === 'pseudo' &&
     observed.value === ':global' &&
     observed.nodes.length === 1 &&
@@ -73,38 +106,20 @@ function parseHasSelector(nodes: readonly Node[]): ParsedHasCondition | undefine
       observedResidualClassCount: observed.nodes[0]!.nodes.length
     };
   }
-
-  if (observedNodes.length === 1 && observed.type === 'tag' && observed.namespace === undefined) {
-    return {
-      relation,
-      observedResidual: serializeIdentifier(observed.value)
-    };
+  if (observed.type === 'tag' && observed.namespace === undefined) {
+    return { relation, observedResidual: serializeIdentifier(observed.value) };
   }
-
-  if (observedNodes.length === 1 && observed.type === 'attribute') {
-    return {
-      relation,
-      observedResidual: observed.toString()
-    };
+  if (observed.type === 'attribute') {
+    return { relation, observedResidual: observed.toString() };
   }
-
   if (
-    observedNodes.length === 1 &&
     observed.type === 'pseudo' &&
     observed.nodes.length === 0 &&
     !observed.value.startsWith('::')
   ) {
-    return {
-      relation,
-      observedResidual: observed.value
-    };
+    return { relation, observedResidual: observed.value };
   }
-
-  return {
-    relation,
-    observedResidual: observedNodes.map((n) => n.toString()).join(''),
-    nativeSpecificity: true
-  };
+  return undefined;
 }
 
 export function parseFunctionalState(pseudo: Pseudo): string {

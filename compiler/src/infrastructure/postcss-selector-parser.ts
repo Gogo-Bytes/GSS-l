@@ -342,48 +342,18 @@ function parseScopedClassPath(nodes: readonly Node[]): ParsedSelectorPath | unde
     return undefined;
   }
 
-  // Locate the last compound segment that owns a top-level local `.class`.
-  let lastLocalIdx = -1;
-  for (let i = compounds.length - 1; i >= 0; i -= 1) {
-    if (hasTopLevelLocalClass(compounds[i]!.nodes)) {
-      lastLocalIdx = i;
-      break;
-    }
-  }
+  const lastLocalIdx = findLastOwnedCompoundIndex(compounds);
   if (lastLocalIdx < 0) {
     return undefined;
   }
 
-  // All segments from 0..lastLocalIdx must own a local `.class`; if an intermediate
-  // pure-tag segment exists (e.g. `.card > div > .title`), return undefined so the
-  // caller routes it to the lossless global-subject local-marker rewriter.
-  for (let i = 0; i <= lastLocalIdx; i += 1) {
-    if (!hasTopLevelLocalClass(compounds[i]!.nodes)) {
-      return undefined;
-    }
-  }
-
   let externalTarget: ParsedStyleRule['externalTarget'];
   if (lastLocalIdx < compounds.length - 1) {
-    const relation = compounds[lastLocalIdx]!.combinatorAfter!;
-    const tailCompounds = compounds.slice(lastLocalIdx + 1);
-    // Tail segments have no top-level local classes; if they hide a local class inside `:has(.local)`,
-    // route to lossless local-marker rewriter so `.local` still gets its scope marker!
-    for (const tail of tailCompounds) {
-      const tempSel = selectorParser.selector({ value: '' });
-      for (const n of tail.nodes) {
-        if (n.type !== 'selector') {
-          tempSel.append(n.clone());
-        }
-      }
-      if (collectExternalClassesAndCheckLocal(tempSel, new Set()).hasLocalClass) {
-        return undefined;
-      }
+    const resolvedTarget = resolveExternalTailTarget(compounds, lastLocalIdx);
+    if (!resolvedTarget) {
+      return undefined;
     }
-    externalTarget = {
-      relation,
-      selector: serializeUnwrappedTail(tailCompounds)
-    };
+    externalTarget = resolvedTarget;
   }
 
   const parsedNodes: ParsedSelectorNode[] = [];
@@ -443,96 +413,168 @@ function parseOwnedCompound(
       terminalExternalClassCount: number;
     }
   | undefined {
-  let primaryName: string | undefined;
-  let tagPrefix = '';
-  const states: string[] = [];
-  const attributes: ParsedAttributeCondition[] = [];
-  const hasConditions: ParsedHasGroup[] = [];
-  const externalQualifiers: string[] = [];
-  let pseudoElement: string | null = null;
-  let terminalExternalClassOnlyCondition: string | undefined;
-  let terminalExternalClassCount = 0;
+  const acc: OwnedCompoundAccumulator = {
+    primaryName: undefined,
+    tagPrefix: '',
+    states: [],
+    attributes: [],
+    hasConditions: [],
+    externalQualifiers: [],
+    pseudoElement: null,
+    terminalExternalClassOnlyCondition: undefined,
+    terminalExternalClassCount: 0
+  };
 
   for (const part of comp.nodes) {
-    if (part.type === 'universal' && trimCssWhitespace(part.toString()) === '*') {
-      continue;
+    if (!applyCompoundPart(part, comp, isTerminalOwned, acc)) {
+      return undefined;
     }
-    if (part.type === 'tag' || part.type === 'id' || part.type === 'universal') {
-      tagPrefix += part.toString();
-      continue;
-    }
-    if (part.type === 'class') {
-      const clsName = (part as ClassName).value;
-      if (primaryName === undefined) {
-        primaryName = clsName;
-      } else {
-        states.push(`is(.${serializeIdentifier(clsName)})`);
-      }
-      continue;
-    }
-    if (part.type === 'attribute') {
-      attributes.push(parseAttributeCondition(part as Attribute));
-      continue;
-    }
-    if (part.type === 'pseudo' && part.value.startsWith('::')) {
-      if (pseudoElement !== null) {
-        return undefined;
-      }
-      pseudoElement = part.toString().slice(2);
-      continue;
-    }
-    if (part.type === 'pseudo' && part.value === ':global') {
-      if (part.nodes.length !== 1 || part.nodes[0]!.nodes.length === 0) {
-        return undefined;
-      }
-      const inner = part.nodes[0]!;
-      const innerStr = inner.toString();
-      const allClasses = inner.nodes.every((n) => n.type === 'class');
-      if (isTerminalOwned && allClasses && comp.nodes.at(-1) === part && !tagPrefix) {
-        terminalExternalClassOnlyCondition = (terminalExternalClassOnlyCondition ?? '') + innerStr;
-        terminalExternalClassCount += inner.nodes.length;
-      } else {
-        externalQualifiers.push(innerStr);
-      }
-      continue;
-    }
-    if (part.type === 'pseudo' && part.value === ':has') {
-      const parsedObs = parseHasConditions(part as Pseudo);
-      if (!parsedObs) {
-        return undefined;
-      }
-      hasConditions.push({ alternatives: parsedObs });
-      continue;
-    }
-    if (part.type === 'pseudo') {
-      states.push(
-        part.nodes.length === 0 ? part.value.slice(1) : parseFunctionalState(part as Pseudo)
-      );
-      continue;
-    }
-    return undefined;
   }
 
-  if (primaryName === undefined) {
+  if (acc.primaryName === undefined) {
     return undefined;
   }
 
   const shouldSortStates =
     !hasExternalTarget &&
-    !terminalExternalClassOnlyCondition &&
-    !tagPrefix &&
-    externalQualifiers.length === 0;
+    !acc.terminalExternalClassOnlyCondition &&
+    !acc.tagPrefix &&
+    acc.externalQualifiers.length === 0;
   return {
     node: {
-      name: primaryName,
-      ...(tagPrefix ? { tagPrefix } : {}),
-      ...(externalQualifiers.length > 0 ? { externalQualifiers } : {}),
-      states: shouldSortStates ? [...states].sort() : states,
-      attributes,
-      hasConditions,
-      pseudoElement
+      name: acc.primaryName,
+      ...(acc.tagPrefix ? { tagPrefix: acc.tagPrefix } : {}),
+      ...(acc.externalQualifiers.length > 0 ? { externalQualifiers: acc.externalQualifiers } : {}),
+      states: shouldSortStates ? [...acc.states].sort() : acc.states,
+      attributes: acc.attributes,
+      hasConditions: acc.hasConditions,
+      pseudoElement: acc.pseudoElement
     },
-    terminalExternalClassOnlyCondition,
-    terminalExternalClassCount
+    terminalExternalClassOnlyCondition: acc.terminalExternalClassOnlyCondition,
+    terminalExternalClassCount: acc.terminalExternalClassCount
   };
+}
+
+function resolveExternalTailTarget(
+  compounds: readonly RawCompound[],
+  lastLocalIdx: number
+): ParsedStyleRule['externalTarget'] | undefined {
+  const relation = compounds[lastLocalIdx]!.combinatorAfter!;
+  const tailCompounds = compounds.slice(lastLocalIdx + 1);
+  // Tail segments have no top-level local classes; if they hide a local class inside `:has(.local)`,
+  // route to lossless local-marker rewriter so `.local` still gets its scope marker!
+  for (const tail of tailCompounds) {
+    const tempSel = selectorParser.selector({ value: '' });
+    for (const n of tail.nodes) {
+      if (n.type !== 'selector') {
+        tempSel.append(n.clone());
+      }
+    }
+    if (collectExternalClassesAndCheckLocal(tempSel, new Set()).hasLocalClass) {
+      return undefined;
+    }
+  }
+  return { relation, selector: serializeUnwrappedTail(tailCompounds) };
+}
+
+type OwnedCompoundAccumulator = {
+  primaryName: string | undefined;
+  tagPrefix: string;
+  states: string[];
+  attributes: ParsedAttributeCondition[];
+  hasConditions: ParsedHasGroup[];
+  externalQualifiers: string[];
+  pseudoElement: string | null;
+  terminalExternalClassOnlyCondition: string | undefined;
+  terminalExternalClassCount: number;
+};
+
+function applyOwnedPseudoPart(
+  part: Pseudo,
+  comp: RawCompound,
+  isTerminalOwned: boolean,
+  acc: OwnedCompoundAccumulator
+): boolean {
+  if (part.value.startsWith('::')) {
+    if (acc.pseudoElement !== null) {
+      return false;
+    }
+    acc.pseudoElement = part.toString().slice(2);
+    return true;
+  }
+  if (part.value === ':global') {
+    if (part.nodes.length !== 1 || part.nodes[0]!.nodes.length === 0) {
+      return false;
+    }
+    const inner = part.nodes[0]!;
+    const innerStr = inner.toString();
+    const allClasses = inner.nodes.every((n) => n.type === 'class');
+    if (isTerminalOwned && allClasses && comp.nodes.at(-1) === part && !acc.tagPrefix) {
+      acc.terminalExternalClassOnlyCondition =
+        (acc.terminalExternalClassOnlyCondition ?? '') + innerStr;
+      acc.terminalExternalClassCount += inner.nodes.length;
+    } else {
+      acc.externalQualifiers.push(innerStr);
+    }
+    return true;
+  }
+  if (part.value === ':has') {
+    const parsedObs = parseHasConditions(part);
+    if (!parsedObs) {
+      return false;
+    }
+    acc.hasConditions.push({ alternatives: parsedObs });
+    return true;
+  }
+  acc.states.push(part.nodes.length === 0 ? part.value.slice(1) : parseFunctionalState(part));
+  return true;
+}
+
+function findLastOwnedCompoundIndex(compounds: readonly RawCompound[]): number {
+  let lastLocalIdx = -1;
+  for (let i = compounds.length - 1; i >= 0; i -= 1) {
+    if (hasTopLevelLocalClass(compounds[i]!.nodes)) {
+      lastLocalIdx = i;
+      break;
+    }
+  }
+  if (lastLocalIdx < 0) {
+    return -1;
+  }
+  // Intermediate pure-tag segments route to the lossless local-marker rewriter.
+  for (let i = 0; i <= lastLocalIdx; i += 1) {
+    if (!hasTopLevelLocalClass(compounds[i]!.nodes)) {
+      return -1;
+    }
+  }
+  return lastLocalIdx;
+}
+
+function applyCompoundPart(
+  part: Node,
+  comp: RawCompound,
+  isTerminalOwned: boolean,
+  acc: OwnedCompoundAccumulator
+): boolean {
+  if (part.type === 'universal' && trimCssWhitespace(part.toString()) === '*') {
+    return true;
+  }
+  if (part.type === 'tag' || part.type === 'id' || part.type === 'universal') {
+    acc.tagPrefix += part.toString();
+    return true;
+  }
+  if (part.type === 'class') {
+    const clsName = (part as ClassName).value;
+    if (acc.primaryName === undefined) {
+      acc.primaryName = clsName;
+    } else {
+      acc.states.push(`is(.${serializeIdentifier(clsName)})`);
+    }
+    return true;
+  }
+  if (part.type === 'attribute') {
+    acc.attributes.push(parseAttributeCondition(part as Attribute));
+    return true;
+  }
+  return part.type === 'pseudo' && applyOwnedPseudoPart(part, comp, isTerminalOwned, acc);
 }

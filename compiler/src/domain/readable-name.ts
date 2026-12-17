@@ -73,19 +73,20 @@ export function createReadableAtomicName(identity: PureDeclarationIdentity): str
       ? `fallbacks_${encodeReadableNamePart(JSON.stringify(identity.fallbackValues))}`
       : undefined,
     `importance_${identity.important ? 'important' : 'normal'}`,
-    first ? undefined : `rank_${identity.atomRank ?? 1}`,
-    first ? undefined : `order_${identity.orderSlot ?? 1}`,
-    ...(identity.ownership
-      ? [
-          `module_${encodeReadableNamePart(identity.ownership.moduleId)}`,
-          `target_${encodePath(identity.ownership.path)}`,
-          `specificity_${identity.ownership.specificity}`
-        ]
-      : []),
+    ...(first ? [] : [`rank_${identity.atomRank ?? 1}`, `order_${identity.orderSlot ?? 1}`]),
+    ...(identity.ownership ? renderOwnershipSegments(identity.ownership) : []),
     identity.stateMarkers?.length ? `markers_${encodePath(identity.stateMarkers)}` : undefined
   ]
     .filter((part): part is string => part !== undefined)
     .join('--');
+}
+
+function renderOwnershipSegments(ownership: NonNullable<PureDeclarationIdentity['ownership']>) {
+  return [
+    `module_${encodeReadableNamePart(ownership.moduleId)}`,
+    `target_${encodePath(ownership.path)}`,
+    `specificity_${ownership.specificity}`
+  ];
 }
 
 export function createReadableHasSubjectMarker(identity: ObservedRelationIdentity): string {

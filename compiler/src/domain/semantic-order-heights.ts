@@ -11,62 +11,72 @@ const tests = ({ instance }: OrderOccurrence) =>
   boundPredicates({ rule: instance.rule, witnesses: instance.witnesses ?? [] });
 
 /** Only proven ownership/structural relations form semantic edges; authored order is not an edge. */
-export function semanticOrderHeights(
-  family: readonly OrderOccurrence[],
-  withinNativeStrength = false
-): ReadonlyMap<OrderOccurrence, number> {
-  const opaque = (rule: ParsedStyleRule) =>
-    Boolean(
-      rule.externalTarget ||
-      rule.externalCondition ||
-      rule.nodes.some((node) => node.hasConditions.length)
-    );
-  const strength = ({ instance }: OrderOccurrence) =>
-    instance.rule.functionalStrength ??
-    (instance.witnesses &&
-    !opaque(instance.rule) &&
-    instance.rule.nodes.every((n) => !n.pseudoElement && !n.states.some((s) => s.includes('(')))
-      ? `0,${instance.specificity},0`
-      : undefined);
+function isOpaqueRule(rule: ParsedStyleRule): boolean {
+  return Boolean(
+    rule.externalTarget ||
+    rule.externalCondition ||
+    rule.nodes.some((node) => node.hasConditions.length)
+  );
+}
+
+function occurrenceStrength({ instance }: OrderOccurrence): string | undefined {
+  if (instance.rule.functionalStrength) {
+    return instance.rule.functionalStrength;
+  }
+  const hasPureSelectorNodes =
+    instance.witnesses &&
+    !isOpaqueRule(instance.rule) &&
+    instance.rule.nodes.every((n) => !n.pseudoElement && !n.states.some((s) => s.includes('(')));
+  return hasPureSelectorNodes ? `0,${instance.specificity},0` : undefined;
+}
+
+function collectTiedStrengths(family: readonly OrderOccurrence[]): Set<string> {
   // Weak refinements must not lift just one competitor, within one target or across composable scopes.
   const independent = (a: OrderOccurrence, b: OrderOccurrence) =>
-    opaque(a.instance.rule) !== opaque(b.instance.rule) ||
+    isOpaqueRule(a.instance.rule) !== isOpaqueRule(b.instance.rule) ||
     context(a.instance.targetPath) !== context(b.instance.targetPath) ||
     (!strictlyRefines(a.instance, b.instance) &&
       !strictlyRefines(b.instance, a.instance) &&
       (JSON.stringify(tests(a)) !== JSON.stringify(tests(b)) ||
         JSON.stringify(a.instance.rule.relations) !== JSON.stringify(b.instance.rule.relations)));
+
   const tiedStrengths = new Set<string>();
-  if (withinNativeStrength) {
-    for (const a of family) {
-      const band = strength(a);
-      if (
-        band !== undefined &&
-        !tiedStrengths.has(band) &&
-        family.some(
-          (b) =>
-            b.declaration !== a.declaration &&
-            propertiesMayOverlapForModuleOrder(a.propertyKey, b.propertyKey) &&
-            strength(b) === band &&
-            independent(a, b)
-        )
-      ) {
-        tiedStrengths.add(band);
-      }
+  for (const a of family) {
+    const band = occurrenceStrength(a);
+    if (
+      band !== undefined &&
+      !tiedStrengths.has(band) &&
+      family.some(
+        (b) =>
+          b.declaration !== a.declaration &&
+          propertiesMayOverlapForModuleOrder(a.propertyKey, b.propertyKey) &&
+          occurrenceStrength(b) === band &&
+          independent(a, b)
+      )
+    ) {
+      tiedStrengths.add(band);
     }
   }
+  return tiedStrengths;
+}
+
+export function semanticOrderHeights(
+  family: readonly OrderOccurrence[],
+  withinNativeStrength = false
+): ReadonlyMap<OrderOccurrence, number> {
+  const tiedStrengths = withinNativeStrength ? collectTiedStrengths(family) : new Set<string>();
   const precedes = (a: OrderOccurrence, b: OrderOccurrence) => {
     // The browser already resolves unequal strengths. Do not carry that edge into an unrelated native tie.
     if (withinNativeStrength) {
-      const left = strength(a),
-        right = strength(b);
+      const left = occurrenceStrength(a),
+        right = occurrenceStrength(b);
       if (left !== undefined && right !== undefined && left !== right && tiedStrengths.has(right)) {
         return false;
       }
     }
     if (
-      opaque(a.instance.rule) ||
-      opaque(b.instance.rule) ||
+      isOpaqueRule(a.instance.rule) ||
+      isOpaqueRule(b.instance.rule) ||
       !propertiesMayOverlapForModuleOrder(a.propertyKey, b.propertyKey) ||
       context(a.instance.targetPath) !== context(b.instance.targetPath)
     ) {

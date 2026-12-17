@@ -32,27 +32,7 @@ export async function readStylesheetAssets(
     if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(url)) {
       continue;
     }
-    const split = url.search(/[?#]/);
-    const pathname = split < 0 ? url : url.slice(0, split);
-    const suffix = split < 0 ? '' : url.slice(split);
-    const publicPath = pathname.startsWith('/')
-      ? posix.normalize(decodeURIComponent(pathname))
-      : null;
-    if (publicPath !== null && !publicDir) {
-      throw new Error(`Cannot read GSS asset ${url}: publicDir is disabled.`);
-    }
-    const requested = normalizePath(
-      publicPath === null
-        ? resolve(dirname(id), decodeURIComponent(pathname))
-        : resolve(publicDir, `.${publicPath}`)
-    );
-    const publicRelative = normalizePath(relative(publicDir, requested));
-    if (
-      publicPath !== null &&
-      (publicRelative === '..' || publicRelative.startsWith('../') || isAbsolute(publicRelative))
-    ) {
-      throw new Error(`GSS public asset escapes publicDir: ${url}.`);
-    }
+    const { suffix, publicPath, requested } = resolveRequestedAsset(id, url, publicDir);
     authorize?.(requested);
     watch(requested);
     try {
@@ -79,4 +59,33 @@ export async function readStylesheetAssets(
     }
   }
   return assets;
+}
+
+function resolveRequestedAsset(
+  id: string,
+  url: string,
+  publicDir: string
+): { suffix: string; publicPath: string | null; requested: string } {
+  const split = url.search(/[?#]/);
+  const pathname = split < 0 ? url : url.slice(0, split);
+  const suffix = split < 0 ? '' : url.slice(split);
+  const publicPath = pathname.startsWith('/')
+    ? posix.normalize(decodeURIComponent(pathname))
+    : null;
+  if (publicPath !== null && !publicDir) {
+    throw new Error(`Cannot read GSS asset ${url}: publicDir is disabled.`);
+  }
+  const requested = normalizePath(
+    publicPath === null
+      ? resolve(dirname(id), decodeURIComponent(pathname))
+      : resolve(publicDir, `.${publicPath}`)
+  );
+  const publicRelative = normalizePath(relative(publicDir, requested));
+  if (
+    publicPath !== null &&
+    (publicRelative === '..' || publicRelative.startsWith('../') || isAbsolute(publicRelative))
+  ) {
+    throw new Error(`GSS public asset escapes publicDir: ${url}.`);
+  }
+  return { suffix, publicPath, requested };
 }

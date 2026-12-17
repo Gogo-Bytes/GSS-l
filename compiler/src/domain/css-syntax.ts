@@ -57,30 +57,31 @@ export function serializeIdentifier(value: string): string {
   let result = '';
   const codeUnits = Array.from(value);
   for (let i = 0; i < codeUnits.length; i += 1) {
-    const ch = codeUnits[i]!;
-    const cp = ch.codePointAt(0)!;
-    if (cp === 0) {
-      result += '\uFFFD';
-    } else if ((cp >= 0x01 && cp <= 0x1f) || cp === 0x7f) {
-      result += `\\${cp.toString(16)} `;
-    } else if (i === 0 && cp >= 0x30 && cp <= 0x39) {
-      result += `\\${cp.toString(16)} `;
-    } else if (i === 1 && cp >= 0x30 && cp <= 0x39 && codeUnits[0] === '-') {
-      result += `\\${cp.toString(16)} `;
-    } else if (
-      cp >= 0x80 ||
-      cp === 0x2d ||
-      cp === 0x5f ||
-      (cp >= 0x30 && cp <= 0x39) ||
-      (cp >= 0x41 && cp <= 0x5a) ||
-      (cp >= 0x61 && cp <= 0x7a)
-    ) {
-      result += ch;
-    } else {
-      result += `\\${ch}`;
-    }
+    result += serializeIdentifierUnit(codeUnits[i]!, i, codeUnits[0]);
   }
   return result;
+}
+
+function serializeIdentifierUnit(ch: string, index: number, firstChar: string | undefined): string {
+  const cp = ch.codePointAt(0)!;
+  if (cp === 0) {
+    return '\uFFFD';
+  }
+  if ((cp >= 0x01 && cp <= 0x1f) || cp === 0x7f) {
+    return `\\${cp.toString(16)} `;
+  }
+  const isDigit = cp >= 0x30 && cp <= 0x39;
+  if (isDigit && (index === 0 || (index === 1 && firstChar === '-'))) {
+    return `\\${cp.toString(16)} `;
+  }
+  const isAsciiIdent =
+    cp >= 0x80 ||
+    cp === 0x2d ||
+    cp === 0x5f ||
+    isDigit ||
+    (cp >= 0x41 && cp <= 0x5a) ||
+    (cp >= 0x61 && cp <= 0x7a);
+  return isAsciiIdent ? ch : `\\${ch}`;
 }
 
 /** W3C CSSOM §2.1 serialize a string. */
@@ -135,24 +136,9 @@ function decodeCssEscapes(raw: string, isString = false): string {
     }
     const hexMatch = /^[0-9a-fA-F]{1,6}/.exec(raw.slice(i + 1));
     if (hexMatch) {
-      const hex = hexMatch[0];
-      const cp = Number.parseInt(hex, 16);
-      out +=
-        cp === 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)
-          ? '\uFFFD'
-          : String.fromCodePoint(cp);
-      i += 1 + hex.length;
-      if (raw[i] === '\r' && raw[i + 1] === '\n') {
-        i += 2;
-      } else if (
-        raw[i] === ' ' ||
-        raw[i] === '\t' ||
-        raw[i] === '\n' ||
-        raw[i] === '\r' ||
-        raw[i] === '\f'
-      ) {
-        i += 1;
-      }
+      const consumed = consumeHexEscape(raw, i, hexMatch[0]);
+      out += consumed.char;
+      i = consumed.nextIndex;
       continue;
     }
     const cp = raw.codePointAt(i + 1)!;
@@ -161,6 +147,25 @@ function decodeCssEscapes(raw: string, isString = false): string {
     i += 1 + step;
   }
   return out;
+}
+
+function consumeHexEscape(
+  raw: string,
+  backslashIndex: number,
+  hex: string
+): { char: string; nextIndex: number } {
+  const cp = Number.parseInt(hex, 16);
+  const char =
+    cp === 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)
+      ? '\uFFFD'
+      : String.fromCodePoint(cp);
+  let nextIndex = backslashIndex + 1 + hex.length;
+  if (raw[nextIndex] === '\r' && raw[nextIndex + 1] === '\n') {
+    nextIndex += 2;
+  } else if (/^[ \t\n\r\f]$/.test(raw[nextIndex] ?? '')) {
+    nextIndex += 1;
+  }
+  return { char, nextIndex };
 }
 
 /**
@@ -357,11 +362,7 @@ function parseValuePriority(text: string, isCustomProperty: boolean) {
       continue;
     }
     first ??= token.start;
-    const isImportant =
-      beforeBang !== undefined &&
-      token.type === TokenType.Ident &&
-      asciiLowercase(decodeIdentToken(text, token).value) === 'important';
-    priorityStart = isImportant ? beforeBang : undefined;
+    priorityStart = isImportantToken(text, token, beforeBang) ? beforeBang : undefined;
     beforeBang = token.type === TokenType.Delim && text[token.start] === '!' ? end : undefined;
     last = tokens[index - 1]!;
     end = last.end;
@@ -374,6 +375,14 @@ function parseValuePriority(text: string, isCustomProperty: boolean) {
     value = value.replace(/(?<=[a-f\d])(?:\r\n|[ \t\f\r\n])$/i, '');
   }
   return { value, important: priorityStart !== undefined };
+}
+
+function isImportantToken(text: string, token: CssToken, beforeBang: number | undefined): boolean {
+  return (
+    beforeBang !== undefined &&
+    token.type === TokenType.Ident &&
+    asciiLowercase(decodeIdentToken(text, token).value) === 'important'
+  );
 }
 
 export function declarationValue(

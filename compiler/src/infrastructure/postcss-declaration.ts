@@ -37,14 +37,24 @@ export function readDeclaration(node: Declaration, context: 'style' | 'descripto
     context === 'style' && name !== undefined && escaped && !custom
       ? asciiLowercase(name.value)
       : undefined;
+  return {
+    ...resolveAuthoredProperty(spelling, decodedStandard, escaped, custom),
+    ...value
+  };
+}
+
+function resolveAuthoredProperty(
+  spelling: string,
+  decodedStandard: string | undefined,
+  escaped: boolean,
+  custom: boolean
+): { property: string; authoredProperty?: string } {
   const property =
     decodedStandard ?? (spelling.startsWith('--') ? spelling : asciiLowercase(spelling));
   const hasAlternateSpelling =
     decodedStandard !== undefined || (escaped && custom && !spelling.startsWith('--'));
-
   return {
     property,
-    ...(hasAlternateSpelling ? { authoredProperty: spelling } : {}),
-    ...value
+    ...(hasAlternateSpelling ? { authoredProperty: spelling } : {})
   };
 }

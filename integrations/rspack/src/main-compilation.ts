@@ -73,36 +73,7 @@ export function installMainCompilation(
       return;
     }
     try {
-      const queue: Module[] = [];
-      for (const entry of compilation.entries.values()) {
-        for (const dependency of entry.dependencies) {
-          const module = compilation.moduleGraph.getModule(dependency);
-          if (module) {
-            queue.push(module);
-          }
-        }
-      }
-      const seen = new Set<string>();
-      const ids = new Set<string>();
-      while (queue.length) {
-        const module = queue.pop()!;
-        if (seen.has(module.identifier())) {
-          continue;
-        }
-        seen.add(module.identifier());
-        if (
-          'resource' in module &&
-          typeof module.resource === 'string' &&
-          module.resource.endsWith('.gss')
-        ) {
-          ids.add(module.resource);
-        }
-        for (const connection of compilation.moduleGraph.getOutgoingConnections(module)) {
-          if (connection.module) {
-            queue.push(connection.module);
-          }
-        }
-      }
+      const ids = collectReachableGssIds(compilation);
       const candidate = await prepareCandidateSnapshot(
         options.config,
         ids,
@@ -129,13 +100,7 @@ export function installMainCompilation(
         );
       }
     } catch (error) {
-      compilation.errors.push(
-        error instanceof StylesheetPreparationError
-          ? new SourceDiagnosticError(error.diagnostics, error.input)
-          : error instanceof Error
-            ? error
-            : new Error(String(error))
-      );
+      compilation.errors.push(toCompilationError(error));
     }
   });
   compiler.hooks.afterCompile.tap(name, (compilation) => {
@@ -155,4 +120,45 @@ export function installMainCompilation(
     }
   });
   return publication;
+}
+
+function collectReachableGssIds(compilation: Compilation): Set<string> {
+  const queue: Module[] = [];
+  for (const entry of compilation.entries.values()) {
+    for (const dependency of entry.dependencies) {
+      const module = compilation.moduleGraph.getModule(dependency);
+      if (module) {
+        queue.push(module);
+      }
+    }
+  }
+  const seen = new Set<string>();
+  const ids = new Set<string>();
+  while (queue.length) {
+    const module = queue.pop()!;
+    if (seen.has(module.identifier())) {
+      continue;
+    }
+    seen.add(module.identifier());
+    if (
+      'resource' in module &&
+      typeof module.resource === 'string' &&
+      module.resource.endsWith('.gss')
+    ) {
+      ids.add(module.resource);
+    }
+    for (const connection of compilation.moduleGraph.getOutgoingConnections(module)) {
+      if (connection.module) {
+        queue.push(connection.module);
+      }
+    }
+  }
+  return ids;
+}
+
+function toCompilationError(error: unknown): Error {
+  if (error instanceof StylesheetPreparationError) {
+    return new SourceDiagnosticError(error.diagnostics, error.input);
+  }
+  return error instanceof Error ? error : new Error(String(error));
 }

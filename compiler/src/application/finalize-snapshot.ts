@@ -111,18 +111,10 @@ export function finalizeSnapshot(
     )
   );
 
-  // Merge configured layers with any authored `@layer a, b;` statements in deterministic module order.
   const sortedContributions = [...modules.values()].sort((a, b) =>
     compareCodeUnits(a.artifact.scopeSchema.moduleId, b.artifact.scopeSchema.moduleId)
   );
-  const effectiveLayers: string[] = [...(config.layers ?? [])];
-  for (const contribution of sortedContributions) {
-    for (const layerName of contribution.declaredLayers ?? []) {
-      if (!effectiveLayers.includes(layerName)) {
-        effectiveLayers.push(layerName);
-      }
-    }
-  }
+  const effectiveLayers = collectEffectiveLayers(config, sortedContributions);
   const effectiveOrderConfig: GssCompilerConfig =
     effectiveLayers.length > 0 ? { ...config, layers: effectiveLayers } : config;
 
@@ -133,7 +125,6 @@ export function finalizeSnapshot(
 
   const compareOrigins = (a: Origin, b: Origin) =>
     compareCodeUnits(a.moduleId, b.moduleId) || a.offset - b.offset || a.end - b.end;
-  const primary = (origins: readonly Origin[]) => [...origins].sort(compareOrigins)[0]!;
   const manifestOrigins = (origins: readonly Origin[]) => [
     ...new Map(
       [...origins]
@@ -145,99 +136,16 @@ export function finalizeSnapshot(
     ).values()
   ];
 
-  const fontsInCssOrder = orderedResources
-    .filter(({ resource }) => resource.kind === 'font-face')
-    .map((entry) => ({
-      entry,
-      last: entry.origins.reduce((a, b) => (compareOrigins(a, b) > 0 ? a : b))
-    }))
-    .sort((a, b) => compareOrigins(a.last, b.last));
-
-  let nextFont = 0;
-  const cssResources = orderedResources.map((entry) =>
-    entry.resource.kind === 'font-face' ? fontsInCssOrder[nextFont++]!.entry : entry
-  );
-
-  type OutputBlock = CssMapBlock & {
-    global?: (typeof orderedGlobalBlocks)[number];
-    atom?: (typeof orderedRules)[number];
-  };
-  const globals = orderedGlobalBlocks.map((global) => ({
-    global,
-    ...(global.definition
-      ? {
-          definition: {
-            ...global.definition,
-            origins: [{ moduleId: global.moduleId, offset: global.source.start }]
-          }
-        }
-      : {}),
-    layer: global.layer,
-    css: global.renderCss?.(resolve) ?? global.css,
-    origin: {
-      moduleId: global.moduleId,
-      offset: global.source.start,
-      declarationOffsets: global.declarationOffsets
-    }
-  }));
-  // Layer order statements can precede an import. Moving them after an
-  // @import ... layer(name) would make the imported layer register first.
-  const header: OutputBlock[] = [];
-  const registered = new Set<string>();
-  for (const block of globals) {
-    const names = block.global.layersBeforeImport;
-    if (!names) {
-      continue;
-    }
-    const order = [...new Set([...(config.layers ?? []), ...names])].filter(
-      (name) => !registered.has(name)
-    );
-    if (order.length) {
-      header.push({ css: `@layer ${order.join(', ')};` });
-      for (const name of order) {
-        registered.add(name);
-      }
-    }
-    header.push(block);
-  }
-  const definitions = orderConditionalResources(
-    [
-      ...cssResources.map(({ resource, origins }) => ({
-        layer: resource.layer,
-        ...(resource.kind === 'font-face'
-          ? {}
-          : {
-              definition: {
-                kind: resource.kind,
-                name: resource.name,
-                conditions: resource.conditions ?? [],
-                origins
-              }
-            }),
-        css: resource.renderCss?.(resolve) ?? resource.css,
-        origin: primary(origins)
-      })),
-      ...globals.filter(({ global }) => !global.layersBeforeImport)
-    ],
-    effectiveOrderConfig
-  );
-  const body = assembleLayerBlocks(
+  const blocks = buildOutputBlocks({
+    orderedGlobalBlocks,
+    orderedResources,
+    orderedRules,
     effectiveLayers,
-    config.layers,
-    [
-      ...definitions,
-      ...orderedRules.map((atom) => ({
-        atom,
-        layer: atom.rule.layer,
-        css: renderRule(atom.rule, resolve),
-        origin: primary(atom.origins),
-        declarationPositions: atom.rule.declarationOffsets === undefined
-      }))
-    ],
-    registered
-  );
-
-  const blocks: OutputBlock[] = [...header, ...body];
+    config,
+    effectiveOrderConfig,
+    resolve,
+    compareOrigins
+  });
   const rendered = renderCssWithSourceMap([blocks], sourceTexts);
   const atomicModules = [...modules.values()].filter(
     ({ artifact }) => artifact.compilationMode === 'atomic'
@@ -345,4 +253,143 @@ function canonicalRuleDedupKey(rule: PlannedDeclaration): string {
     (id.authoredPath ?? []).join('/'),
     baseWrite
   ].join('\x1f');
+}
+
+function buildOutputBlocks(input: {
+  orderedGlobalBlocks: readonly ModuleContribution['preservedBlocks'][number][];
+  orderedResources: ReturnType<typeof collectOrderedResources>;
+  orderedRules: ReturnType<typeof collectOrderedRules>;
+  effectiveLayers: readonly string[];
+  config: GssCompilerConfig;
+  effectiveOrderConfig: GssCompilerConfig;
+  resolve: AssetUrlResolver;
+  compareOrigins: (a: Origin, b: Origin) => number;
+}): (CssMapBlock & {
+  global?: ModuleContribution['preservedBlocks'][number];
+  atom?: ReturnType<typeof collectOrderedRules>[number];
+})[] {
+  const {
+    orderedGlobalBlocks,
+    orderedResources,
+    orderedRules,
+    effectiveLayers,
+    config,
+    effectiveOrderConfig,
+    resolve,
+    compareOrigins
+  } = input;
+  const primary = (origins: readonly Origin[]) => [...origins].sort(compareOrigins)[0]!;
+  const fontsInCssOrder = orderedResources
+    .filter(({ resource }) => resource.kind === 'font-face')
+    .map((entry) => ({
+      entry,
+      last: entry.origins.reduce((a, b) => (compareOrigins(a, b) > 0 ? a : b))
+    }))
+    .sort((a, b) => compareOrigins(a.last, b.last));
+
+  let nextFont = 0;
+  const cssResources = orderedResources.map((entry) =>
+    entry.resource.kind === 'font-face' ? fontsInCssOrder[nextFont++]!.entry : entry
+  );
+
+  const globals = orderedGlobalBlocks.map((global) => ({
+    global,
+    ...(global.definition
+      ? {
+          definition: {
+            ...global.definition,
+            origins: [{ moduleId: global.moduleId, offset: global.source.start }]
+          }
+        }
+      : {}),
+    layer: global.layer,
+    css: global.renderCss?.(resolve) ?? global.css,
+    origin: {
+      moduleId: global.moduleId,
+      offset: global.source.start,
+      declarationOffsets: global.declarationOffsets
+    }
+  }));
+  const { header, registered } = collectHeaderLayerBlocks(globals, config.layers);
+  const definitions = orderConditionalResources(
+    [
+      ...cssResources.map(({ resource, origins }) => ({
+        layer: resource.layer,
+        ...(resource.kind === 'font-face'
+          ? {}
+          : {
+              definition: {
+                kind: resource.kind,
+                name: resource.name,
+                conditions: resource.conditions ?? [],
+                origins
+              }
+            }),
+        css: resource.renderCss?.(resolve) ?? resource.css,
+        origin: primary(origins)
+      })),
+      ...globals.filter(({ global }) => !global.layersBeforeImport)
+    ],
+    effectiveOrderConfig
+  );
+  const body = assembleLayerBlocks(
+    effectiveLayers,
+    config.layers,
+    [
+      ...definitions,
+      ...orderedRules.map((atom) => ({
+        atom,
+        layer: atom.rule.layer,
+        css: renderRule(atom.rule, resolve),
+        origin: primary(atom.origins),
+        declarationPositions: atom.rule.declarationOffsets === undefined
+      }))
+    ],
+    registered
+  );
+  return [...header, ...body];
+}
+
+function collectEffectiveLayers(
+  config: GssCompilerConfig,
+  sortedContributions: readonly ModuleContribution[]
+): string[] {
+  // Merge configured layers with any authored `@layer a, b;` statements in deterministic module order.
+  const effectiveLayers: string[] = [...(config.layers ?? [])];
+  for (const contribution of sortedContributions) {
+    for (const layerName of contribution.declaredLayers ?? []) {
+      if (!effectiveLayers.includes(layerName)) {
+        effectiveLayers.push(layerName);
+      }
+    }
+  }
+  return effectiveLayers;
+}
+
+function collectHeaderLayerBlocks<
+  TBlock extends CssMapBlock & { global: { layersBeforeImport?: readonly string[] } }
+>(
+  globals: readonly TBlock[],
+  configuredLayers?: readonly string[]
+): { header: (CssMapBlock | TBlock)[]; registered: Set<string> } {
+  // Layer order statements can precede an import; moving them later flips registration order.
+  const header: (CssMapBlock | TBlock)[] = [];
+  const registered = new Set<string>();
+  for (const block of globals) {
+    const names = block.global.layersBeforeImport;
+    if (!names) {
+      continue;
+    }
+    const order = [...new Set([...(configuredLayers ?? []), ...names])].filter(
+      (name) => !registered.has(name)
+    );
+    if (order.length) {
+      header.push({ css: `@layer ${order.join(', ')};` });
+      for (const name of order) {
+        registered.add(name);
+      }
+    }
+    header.push(block);
+  }
+  return { header, registered };
 }

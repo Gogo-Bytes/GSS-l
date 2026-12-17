@@ -79,15 +79,7 @@ function definiteClassModules(
       node.expressions.flatMap((e) => [...definiteClassModules(e, scope, provenance, constAliases)])
     );
   }
-  if (
-    t.isCallExpression(node) &&
-    t.isMemberExpression(node.callee) &&
-    !node.callee.computed &&
-    t.isIdentifier(node.callee.property, { name: 'join' }) &&
-    t.isArrayExpression(node.callee.object) &&
-    node.arguments.length === 1 &&
-    t.isStringLiteral(node.arguments[0], { value: ' ' })
-  ) {
+  if (isSpaceJoinArrayCall(node)) {
     const elements = node.callee.object.elements;
     const isDefinite = elements.every(
       (e) =>
@@ -102,4 +94,18 @@ function definiteClassModules(
     }
   }
   return new Set();
+}
+
+function isSpaceJoinArrayCall(
+  node: t.Node
+): node is t.CallExpression & { callee: t.MemberExpression & { object: t.ArrayExpression } } {
+  return (
+    t.isCallExpression(node) &&
+    t.isMemberExpression(node.callee) &&
+    !node.callee.computed &&
+    t.isIdentifier(node.callee.property, { name: 'join' }) &&
+    t.isArrayExpression(node.callee.object) &&
+    node.arguments.length === 1 &&
+    t.isStringLiteral(node.arguments[0], { value: ' ' })
+  );
 }
