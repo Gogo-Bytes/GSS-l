@@ -394,94 +394,16 @@ function parseScopedClassPath(nodes: readonly Node[]): ParsedSelectorPath | unde
   for (let i = 0; i <= lastLocalIdx; i += 1) {
     const comp = compounds[i]!;
     const isTerminalOwned = i === lastLocalIdx && !externalTarget;
-    let primaryName: string | undefined;
-    let tagPrefix = '';
-    const states: string[] = [];
-    const attributes: ParsedAttributeCondition[] = [];
-    const hasConditions: ParsedHasGroup[] = [];
-    const externalQualifiers: string[] = [];
-    let pseudoElement: string | null = null;
-
-    for (const part of comp.nodes) {
-      if (part.type === 'universal' && trimCssWhitespace(part.toString()) === '*') {
-        continue;
-      }
-      if (part.type === 'tag' || part.type === 'id' || part.type === 'universal') {
-        tagPrefix += part.toString();
-        continue;
-      }
-      if (part.type === 'class') {
-        const clsName = (part as ClassName).value;
-        if (primaryName === undefined) {
-          primaryName = clsName;
-        } else {
-          states.push(`is(.${serializeIdentifier(clsName)})`);
-        }
-        continue;
-      }
-      if (part.type === 'attribute') {
-        attributes.push(parseAttributeCondition(part as Attribute));
-        continue;
-      }
-      if (part.type === 'pseudo' && part.value.startsWith('::')) {
-        if (pseudoElement !== null) {
-          return undefined;
-        }
-        pseudoElement = part.toString().slice(2);
-        continue;
-      }
-      if (part.type === 'pseudo' && part.value === ':global') {
-        if (part.nodes.length !== 1 || part.nodes[0]!.nodes.length === 0) {
-          return undefined;
-        }
-        const inner = part.nodes[0]!;
-        const innerStr = inner.toString();
-        const allClasses = inner.nodes.every((n) => n.type === 'class');
-        if (isTerminalOwned && allClasses && comp.nodes.at(-1) === part && !tagPrefix) {
-          terminalExternalClassOnlyCondition =
-            (terminalExternalClassOnlyCondition ?? '') + innerStr;
-          terminalExternalClassCount += inner.nodes.length;
-        } else {
-          externalQualifiers.push(innerStr);
-        }
-        continue;
-      }
-      if (part.type === 'pseudo' && part.value === ':has') {
-        const parsedObs = parseHasConditions(part as Pseudo);
-        if (!parsedObs) {
-          return undefined;
-        }
-        hasConditions.push({ alternatives: parsedObs });
-        continue;
-      }
-      if (part.type === 'pseudo') {
-        states.push(
-          part.nodes.length === 0 ? part.value.slice(1) : parseFunctionalState(part as Pseudo)
-        );
-        continue;
-      }
+    const parsed = parseOwnedCompound(comp, isTerminalOwned, Boolean(externalTarget));
+    if (!parsed) {
       return undefined;
     }
-
-    if (primaryName === undefined) {
-      return undefined;
+    parsedNodes.push(parsed.node);
+    if (parsed.terminalExternalClassOnlyCondition !== undefined) {
+      terminalExternalClassOnlyCondition =
+        (terminalExternalClassOnlyCondition ?? '') + parsed.terminalExternalClassOnlyCondition;
+      terminalExternalClassCount += parsed.terminalExternalClassCount;
     }
-
-    const shouldSortStates =
-      !externalTarget &&
-      !terminalExternalClassOnlyCondition &&
-      !tagPrefix &&
-      externalQualifiers.length === 0;
-    parsedNodes.push({
-      name: primaryName,
-      ...(tagPrefix ? { tagPrefix } : {}),
-      ...(externalQualifiers.length > 0 ? { externalQualifiers } : {}),
-      states: shouldSortStates ? [...states].sort() : states,
-      attributes,
-      hasConditions,
-      pseudoElement
-    });
-
     if (i < lastLocalIdx) {
       relations.push(comp.combinatorAfter!);
     }
@@ -508,4 +430,109 @@ function parseScopedClassPath(nodes: readonly Node[]): ParsedSelectorPath | unde
   }
 
   return baseResult;
+}
+
+function parseOwnedCompound(
+  comp: RawCompound,
+  isTerminalOwned: boolean,
+  hasExternalTarget: boolean
+):
+  | {
+      node: ParsedSelectorNode;
+      terminalExternalClassOnlyCondition: string | undefined;
+      terminalExternalClassCount: number;
+    }
+  | undefined {
+  let primaryName: string | undefined;
+  let tagPrefix = '';
+  const states: string[] = [];
+  const attributes: ParsedAttributeCondition[] = [];
+  const hasConditions: ParsedHasGroup[] = [];
+  const externalQualifiers: string[] = [];
+  let pseudoElement: string | null = null;
+  let terminalExternalClassOnlyCondition: string | undefined;
+  let terminalExternalClassCount = 0;
+
+  for (const part of comp.nodes) {
+    if (part.type === 'universal' && trimCssWhitespace(part.toString()) === '*') {
+      continue;
+    }
+    if (part.type === 'tag' || part.type === 'id' || part.type === 'universal') {
+      tagPrefix += part.toString();
+      continue;
+    }
+    if (part.type === 'class') {
+      const clsName = (part as ClassName).value;
+      if (primaryName === undefined) {
+        primaryName = clsName;
+      } else {
+        states.push(`is(.${serializeIdentifier(clsName)})`);
+      }
+      continue;
+    }
+    if (part.type === 'attribute') {
+      attributes.push(parseAttributeCondition(part as Attribute));
+      continue;
+    }
+    if (part.type === 'pseudo' && part.value.startsWith('::')) {
+      if (pseudoElement !== null) {
+        return undefined;
+      }
+      pseudoElement = part.toString().slice(2);
+      continue;
+    }
+    if (part.type === 'pseudo' && part.value === ':global') {
+      if (part.nodes.length !== 1 || part.nodes[0]!.nodes.length === 0) {
+        return undefined;
+      }
+      const inner = part.nodes[0]!;
+      const innerStr = inner.toString();
+      const allClasses = inner.nodes.every((n) => n.type === 'class');
+      if (isTerminalOwned && allClasses && comp.nodes.at(-1) === part && !tagPrefix) {
+        terminalExternalClassOnlyCondition = (terminalExternalClassOnlyCondition ?? '') + innerStr;
+        terminalExternalClassCount += inner.nodes.length;
+      } else {
+        externalQualifiers.push(innerStr);
+      }
+      continue;
+    }
+    if (part.type === 'pseudo' && part.value === ':has') {
+      const parsedObs = parseHasConditions(part as Pseudo);
+      if (!parsedObs) {
+        return undefined;
+      }
+      hasConditions.push({ alternatives: parsedObs });
+      continue;
+    }
+    if (part.type === 'pseudo') {
+      states.push(
+        part.nodes.length === 0 ? part.value.slice(1) : parseFunctionalState(part as Pseudo)
+      );
+      continue;
+    }
+    return undefined;
+  }
+
+  if (primaryName === undefined) {
+    return undefined;
+  }
+
+  const shouldSortStates =
+    !hasExternalTarget &&
+    !terminalExternalClassOnlyCondition &&
+    !tagPrefix &&
+    externalQualifiers.length === 0;
+  return {
+    node: {
+      name: primaryName,
+      ...(tagPrefix ? { tagPrefix } : {}),
+      ...(externalQualifiers.length > 0 ? { externalQualifiers } : {}),
+      states: shouldSortStates ? [...states].sort() : states,
+      attributes,
+      hasConditions,
+      pseudoElement
+    },
+    terminalExternalClassOnlyCondition,
+    terminalExternalClassCount
+  };
 }

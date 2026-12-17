@@ -1,4 +1,4 @@
-import type { Binding } from '@babel/traverse';
+import type { Binding, NodePath } from '@babel/traverse';
 import * as t from '@babel/types';
 import type MagicString from 'magic-string';
 import {
@@ -116,6 +116,17 @@ export function discoverScopeAliases(
   });
 }
 
+type StyleInlinerContext = {
+  id: string;
+  output: MagicString;
+  importedModules: ReadonlyMap<t.Node, ImportedStyleModule>;
+  constScopeAliases: ReadonlyMap<Binding, ConstScopeAlias>;
+  mutableScopeBindings: ReadonlySet<Binding>;
+  provenance: WeakMap<t.Node, ProvenanceEntry>;
+  replacedNodes: WeakSet<t.Node>;
+  diagnostics: ReactGssDiagnostic[];
+};
+
 export function inlineStaticStyleReferences(
   ast: t.File,
   id: string,
@@ -127,165 +138,182 @@ export function inlineStaticStyleReferences(
   replacedNodes: WeakSet<t.Node>,
   diagnostics: ReactGssDiagnostic[]
 ): void {
+  const ctx: StyleInlinerContext = {
+    id,
+    output,
+    importedModules,
+    constScopeAliases,
+    mutableScopeBindings,
+    provenance,
+    replacedNodes,
+    diagnostics
+  };
   traverse(ast, {
     'MemberExpression|OptionalMemberExpression'(path) {
-      if (isInsideTypePosition(path) || isParentMemberObject(path)) {
-        return;
-      }
-
-      const chain = extractMemberChain(path.node);
-      if (!chain?.rootIdentifier) {
-        return;
-      }
-      const rootBinding = path.scope.getBinding(chain.rootIdentifier.name);
-      if (!rootBinding) {
-        return;
-      }
-
-      if (mutableScopeBindings.has(rootBinding)) {
-        diagnostics.push({
-          code: 'GSS2002',
-          severity: 'error',
-          phase: 'transform',
-          id,
-          reason: 'dynamic-style-access',
-          message: `Cannot access nested style path '.${chain.segments.join('.')}' on mutable variable '${chain.rootIdentifier.name}' in zero-runtime mode.`,
-          suggestion: 'Use an immutable const alias or select the full style path directly.',
-          ...diagnosticRange(path.node)
-        });
-        replacedNodes.add(path.node);
-        return;
-      }
-
-      const directMod = importedModules.get(rootBinding.path.node);
-      const aliasMod = constScopeAliases.get(rootBinding);
-      const mod = directMod ?? aliasMod?.moduleInfo;
-      if (!mod) {
-        return;
-      }
-
-      if (chain.dynamicNode) {
-        mod.canStripBinding = false;
-        diagnostics.push({
-          code: 'GSS2002',
-          severity: 'error',
-          phase: 'transform',
-          id,
-          reason: 'dynamic-style-access',
-          message: `Dynamic style path access on '${mod.specifierPath}' is not supported in zero-runtime mode.`,
-          suggestion:
-            'Use static paths (e.g. active ? styles.primary : styles.secondary) or static string keys (styles["card-header"]).',
-          ...diagnosticRange(chain.dynamicNode)
-        });
-        replacedNodes.add(path.node);
-        return;
-      }
-
-      const names = [...(aliasMod?.prefixPath ?? []), ...chain.segments];
-      let resolved = resolveScopePath(mod.schema, names);
-      if (!resolved && names.length > 1 && names.at(-1) === '$class') {
-        names.pop();
-        resolved = resolveScopePath(mod.schema, names);
-      }
-
-      if (!resolved) {
-        const range = readNodeRange(path.node);
-        if (range) {
-          output.overwrite(range.start, range.end, '""');
-        }
-        replacedNodes.add(path.node);
-        provenance.set(path.node, { known: false });
-        diagnostics.push({
-          code: 'GSS2001',
-          severity: 'warning',
-          phase: 'transform',
-          id,
-          reason: 'unknown-style-path',
-          message: `Unknown GSS style path '${names.join('.')}' in ${mod.specifierPath}; replaced with "".`,
-          suggestion: `Check class names defined in ${mod.specifierPath}.`,
-          ...diagnosticRange(path.node)
-        });
-        return;
-      }
-
-      const inlinedLiteral = JSON.stringify(resolved.selfClassName ?? '');
-      const range = readNodeRange(path.node);
-      if (range) {
-        output.overwrite(range.start, range.end, inlinedLiteral);
-      }
-      replacedNodes.add(path.node);
-      provenance.set(path.node, {
-        known: true,
-        ...(mod.schema.moduleId ? { moduleId: mod.schema.moduleId } : {})
-      });
+      inlineMemberStylePath(path, ctx);
     },
-
     Identifier(path) {
-      if (!path.isReferencedIdentifier()) {
-        return;
-      }
-      const binding = path.scope.getBinding(path.node.name);
-      if (!binding) {
-        return;
-      }
-
-      const directMod = importedModules.get(binding.path.node);
-      if (!directMod) {
-        return;
-      }
-
-      // Replace `typeof styles...` with `string` so stripping the runtime import keeps valid TS.
-      const typeQuery = path.findParent((p) => p.isTSTypeQuery());
-      if (typeQuery) {
-        const range = readNodeRange(typeQuery.node);
-        if (range && !replacedNodes.has(typeQuery.node)) {
-          output.overwrite(range.start, range.end, 'string');
-          replacedNodes.add(typeQuery.node);
-        }
-        return;
-      }
-      if (isInsideTypePosition(path)) {
-        directMod.canStripBinding = false;
-        return;
-      }
-      if (findOutermostMemberChain(path)) {
-        return;
-      }
-
-      // Allow `const s = styles` only if `s` is never leaked as a bare object.
-      if (
-        path.parentPath.isVariableDeclarator() &&
-        path.parentPath.node.init === path.node &&
-        t.isIdentifier(path.parentPath.node.id)
-      ) {
-        const aliasBinding = path.scope.getBinding(path.parentPath.node.id.name);
-        if (aliasBinding && constScopeAliases.get(aliasBinding)?.prefixPath.length === 0) {
-          const allRefsAreMembers = aliasBinding.referencePaths.every((ref) =>
-            Boolean(findOutermostMemberChain(ref))
-          );
-          if (allRefsAreMembers && path.parentPath.parentPath.isVariableDeclaration()) {
-            const decl = path.parentPath.parentPath;
-            const range = readNodeRange(decl.node);
-            if (decl.node.declarations.length === 1 && range) {
-              output.remove(range.start, range.end);
-              return;
-            }
-          }
-        }
-      }
-
-      directMod.canStripBinding = false;
-      diagnostics.push({
-        code: 'GSS2002',
-        severity: 'error',
-        phase: 'transform',
-        id,
-        reason: 'dynamic-style-access',
-        message: `Bare GSS style object '${path.node.name}' cannot be used as a runtime value in zero-runtime mode.`,
-        suggestion: `Select a static style path such as ${path.node.name}.card.`,
-        ...diagnosticRange(path.node)
-      });
+      handleBareStyleIdentifier(path, ctx);
     }
+  });
+}
+
+function inlineMemberStylePath(path: NodePath<t.Node>, ctx: StyleInlinerContext): void {
+  if (isInsideTypePosition(path) || isParentMemberObject(path)) {
+    return;
+  }
+
+  const chain = extractMemberChain(path.node);
+  if (!chain?.rootIdentifier) {
+    return;
+  }
+  const rootBinding = path.scope.getBinding(chain.rootIdentifier.name);
+  if (!rootBinding) {
+    return;
+  }
+
+  if (ctx.mutableScopeBindings.has(rootBinding)) {
+    ctx.diagnostics.push({
+      code: 'GSS2002',
+      severity: 'error',
+      phase: 'transform',
+      id: ctx.id,
+      reason: 'dynamic-style-access',
+      message: `Cannot access nested style path '.${chain.segments.join('.')}' on mutable variable '${chain.rootIdentifier.name}' in zero-runtime mode.`,
+      suggestion: 'Use an immutable const alias or select the full style path directly.',
+      ...diagnosticRange(path.node)
+    });
+    ctx.replacedNodes.add(path.node);
+    return;
+  }
+
+  const directMod = ctx.importedModules.get(rootBinding.path.node);
+  const aliasMod = ctx.constScopeAliases.get(rootBinding);
+  const mod = directMod ?? aliasMod?.moduleInfo;
+  if (!mod) {
+    return;
+  }
+
+  if (chain.dynamicNode) {
+    mod.canStripBinding = false;
+    ctx.diagnostics.push({
+      code: 'GSS2002',
+      severity: 'error',
+      phase: 'transform',
+      id: ctx.id,
+      reason: 'dynamic-style-access',
+      message: `Dynamic style path access on '${mod.specifierPath}' is not supported in zero-runtime mode.`,
+      suggestion:
+        'Use static paths (e.g. active ? styles.primary : styles.secondary) or static string keys (styles["card-header"]).',
+      ...diagnosticRange(chain.dynamicNode)
+    });
+    ctx.replacedNodes.add(path.node);
+    return;
+  }
+
+  const names = [...(aliasMod?.prefixPath ?? []), ...chain.segments];
+  let resolved = resolveScopePath(mod.schema, names);
+  if (!resolved && names.length > 1 && names.at(-1) === '$class') {
+    names.pop();
+    resolved = resolveScopePath(mod.schema, names);
+  }
+
+  if (!resolved) {
+    const range = readNodeRange(path.node);
+    if (range) {
+      ctx.output.overwrite(range.start, range.end, '""');
+    }
+    ctx.replacedNodes.add(path.node);
+    ctx.provenance.set(path.node, { known: false });
+    ctx.diagnostics.push({
+      code: 'GSS2001',
+      severity: 'warning',
+      phase: 'transform',
+      id: ctx.id,
+      reason: 'unknown-style-path',
+      message: `Unknown GSS style path '${names.join('.')}' in ${mod.specifierPath}; replaced with "".`,
+      suggestion: `Check class names defined in ${mod.specifierPath}.`,
+      ...diagnosticRange(path.node)
+    });
+    return;
+  }
+
+  const inlinedLiteral = JSON.stringify(resolved.selfClassName ?? '');
+  const range = readNodeRange(path.node);
+  if (range) {
+    ctx.output.overwrite(range.start, range.end, inlinedLiteral);
+  }
+  ctx.replacedNodes.add(path.node);
+  ctx.provenance.set(path.node, {
+    known: true,
+    ...(mod.schema.moduleId ? { moduleId: mod.schema.moduleId } : {})
+  });
+}
+
+function handleBareStyleIdentifier(path: NodePath<t.Identifier>, ctx: StyleInlinerContext): void {
+  if (!path.isReferencedIdentifier()) {
+    return;
+  }
+  const binding = path.scope.getBinding(path.node.name);
+  if (!binding) {
+    return;
+  }
+
+  const directMod = ctx.importedModules.get(binding.path.node);
+  if (!directMod) {
+    return;
+  }
+
+  // Replace `typeof styles...` with `string` so stripping the runtime import keeps valid TS.
+  const typeQuery = path.findParent((p) => p.isTSTypeQuery());
+  if (typeQuery) {
+    const range = readNodeRange(typeQuery.node);
+    if (range && !ctx.replacedNodes.has(typeQuery.node)) {
+      ctx.output.overwrite(range.start, range.end, 'string');
+      ctx.replacedNodes.add(typeQuery.node);
+    }
+    return;
+  }
+  if (isInsideTypePosition(path)) {
+    directMod.canStripBinding = false;
+    return;
+  }
+  if (findOutermostMemberChain(path)) {
+    return;
+  }
+
+  // Allow `const s = styles` only if `s` is never leaked as a bare object.
+  if (
+    path.parentPath.isVariableDeclarator() &&
+    path.parentPath.node.init === path.node &&
+    t.isIdentifier(path.parentPath.node.id)
+  ) {
+    const aliasBinding = path.scope.getBinding(path.parentPath.node.id.name);
+    if (aliasBinding && ctx.constScopeAliases.get(aliasBinding)?.prefixPath.length === 0) {
+      const allRefsAreMembers = aliasBinding.referencePaths.every((ref) =>
+        Boolean(findOutermostMemberChain(ref))
+      );
+      if (allRefsAreMembers && path.parentPath.parentPath.isVariableDeclaration()) {
+        const decl = path.parentPath.parentPath;
+        const range = readNodeRange(decl.node);
+        if (decl.node.declarations.length === 1 && range) {
+          ctx.output.remove(range.start, range.end);
+          return;
+        }
+      }
+    }
+  }
+
+  directMod.canStripBinding = false;
+  ctx.diagnostics.push({
+    code: 'GSS2002',
+    severity: 'error',
+    phase: 'transform',
+    id: ctx.id,
+    reason: 'dynamic-style-access',
+    message: `Bare GSS style object '${path.node.name}' cannot be used as a runtime value in zero-runtime mode.`,
+    suggestion: `Select a static style path such as ${path.node.name}.card.`,
+    ...diagnosticRange(path.node)
   });
 }
 

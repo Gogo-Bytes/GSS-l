@@ -24,7 +24,7 @@ import { emitAtomicRules } from './atomic-emission.js';
 import { analyzeCompatibility } from './compatibility-analysis.js';
 import type { CompatibilityTransformer } from './compatibility-transformer.js';
 import { selectorListBranch } from './condition-context.js';
-import type { CssParserPort } from './css-parser-port.js';
+import type { CssParserPort, ParsedStylesheet } from './css-parser-port.js';
 import { toLogicalModuleId } from './module-identity.js';
 import type { NameAllocatorPort } from './name-allocator.js';
 import type { PlannedDeclaration } from './planned-declaration.js';
@@ -93,33 +93,11 @@ export function prepareContribution(
     nameAllocator.reserveExternalName(externalName);
   }
 
-  const bindings = new Map<string, string>();
-  const discoveredUrls = new Set(collectAssetDependencies(parsed));
-  for (const { url, identity } of input.assetReferences ?? []) {
-    const isValid =
-      typeof url === 'string' &&
-      typeof identity === 'string' &&
-      url.length > 0 &&
-      identity.length > 0 &&
-      discoveredUrls.has(url) &&
-      (!bindings.has(url) || bindings.get(url) === identity);
-    if (!isValid) {
-      return {
-        diagnostics: [
-          {
-            code: 'GSS1501',
-            severity: 'error',
-            phase: 'validate',
-            id: input.id,
-            message: `Invalid or conflicting Asset reference for ${url}.`,
-            reason: 'invalid-asset-reference',
-            suggestion: 'Bind discovered URLs to non-empty, unambiguous logical identities.'
-          }
-        ]
-      };
-    }
-    bindings.set(url, identity);
+  const assetBindingResult = bindAssetReferences(input, parsed);
+  if ('diagnostics' in assetBindingResult) {
+    return assetBindingResult;
   }
+  const bindings = assetBindingResult.bindings;
 
   if (moduleId === undefined) {
     return {
@@ -156,53 +134,18 @@ export function prepareContribution(
       ? expandSafeBoxRules(cleanedRules)
       : cleanedRules;
 
-  const plannedResources = parsed.resources.map((resource) =>
-    planResource(
-      resource.kind === 'keyframes' ? bindScopes(resource) : resource,
-      moduleId,
-      bindings,
-      compatibility
-    )
+  const resourceResult = collectPlannedResources(
+    parsed,
+    input.id,
+    moduleId,
+    bindings,
+    bindScopes,
+    compatibility
   );
-  const resources: PlannedResource[] = [];
-  const keyframeRegistrations = new Map<
-    string,
-    { identity: string; resource: ParsedKeyframesRegistration }[]
-  >();
-  for (const [index, resource] of parsed.resources.entries()) {
-    const planned = plannedResources[index];
-    if (!planned) {
-      continue;
-    }
-    resources.push(planned);
-    if (resource.kind !== 'keyframes') {
-      continue;
-    }
-    const previous = keyframeRegistrations.get(resource.name) ?? [];
-    if (
-      previous.some(
-        (entry) =>
-          entry.identity !== planned.identity &&
-          entry.resource.layer === resource.layer &&
-          sameConditions(entry.resource.conditions, resource.conditions)
-      )
-    ) {
-      return {
-        diagnostics: [
-          {
-            code: 'GSS1301',
-            severity: 'error',
-            phase: 'registry',
-            id: input.id,
-            reason: 'conflicting-global-resource',
-            message: `Keyframe ${resource.name} has conflicting registrations in the same condition scope.`
-          }
-        ]
-      };
-    }
-    previous.push({ identity: planned.identity, resource });
-    keyframeRegistrations.set(resource.name, previous);
+  if ('diagnostics' in resourceResult) {
+    return resourceResult;
   }
+  const { resources } = resourceResult;
 
   const externalRules = semanticRules.filter((rule) => rule.externalTarget !== undefined);
   const sameNodeRules = semanticRules.filter((rule) => rule.externalCondition !== undefined);
@@ -334,4 +277,96 @@ export function prepareContribution(
     diagnostics: [],
     sourceText: input.source
   };
+}
+
+function bindAssetReferences(
+  input: ReplaceStylesheetInput,
+  parsed: ParsedStylesheet
+): { bindings: Map<string, string> } | { diagnostics: readonly GssDiagnostic[] } {
+  const bindings = new Map<string, string>();
+  const discoveredUrls = new Set(collectAssetDependencies(parsed));
+  for (const { url, identity } of input.assetReferences ?? []) {
+    const isValid =
+      typeof url === 'string' &&
+      typeof identity === 'string' &&
+      url.length > 0 &&
+      identity.length > 0 &&
+      discoveredUrls.has(url) &&
+      (!bindings.has(url) || bindings.get(url) === identity);
+    if (!isValid) {
+      return {
+        diagnostics: [
+          {
+            code: 'GSS1501',
+            severity: 'error',
+            phase: 'validate',
+            id: input.id,
+            message: `Invalid or conflicting Asset reference for ${url}.`,
+            reason: 'invalid-asset-reference',
+            suggestion: 'Bind discovered URLs to non-empty, unambiguous logical identities.'
+          }
+        ]
+      };
+    }
+    bindings.set(url, identity);
+  }
+  return { bindings };
+}
+
+function collectPlannedResources(
+  parsed: ParsedStylesheet,
+  id: string,
+  moduleId: string,
+  bindings: ReadonlyMap<string, string>,
+  bindScopes: ReturnType<typeof bindScopeConditions>,
+  compatibility?: CompatibilityTransformer
+): { resources: PlannedResource[] } | { diagnostics: readonly GssDiagnostic[] } {
+  const plannedResources = parsed.resources.map((resource) =>
+    planResource(
+      resource.kind === 'keyframes' ? bindScopes(resource) : resource,
+      moduleId,
+      bindings,
+      compatibility
+    )
+  );
+  const resources: PlannedResource[] = [];
+  const keyframeRegistrations = new Map<
+    string,
+    { identity: string; resource: ParsedKeyframesRegistration }[]
+  >();
+  for (const [index, resource] of parsed.resources.entries()) {
+    const planned = plannedResources[index];
+    if (!planned) {
+      continue;
+    }
+    resources.push(planned);
+    if (resource.kind !== 'keyframes') {
+      continue;
+    }
+    const previous = keyframeRegistrations.get(resource.name) ?? [];
+    if (
+      previous.some(
+        (entry) =>
+          entry.identity !== planned.identity &&
+          entry.resource.layer === resource.layer &&
+          sameConditions(entry.resource.conditions, resource.conditions)
+      )
+    ) {
+      return {
+        diagnostics: [
+          {
+            code: 'GSS1301',
+            severity: 'error',
+            phase: 'registry',
+            id,
+            reason: 'conflicting-global-resource',
+            message: `Keyframe ${resource.name} has conflicting registrations in the same condition scope.`
+          }
+        ]
+      };
+    }
+    previous.push({ identity: planned.identity, resource });
+    keyframeRegistrations.set(resource.name, previous);
+  }
+  return { resources };
 }

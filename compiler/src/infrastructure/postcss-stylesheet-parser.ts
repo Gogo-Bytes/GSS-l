@@ -267,6 +267,82 @@ function parseAndNormalizeStylesheet(
     });
   };
 
+  const visitAtRule = (
+    node: postcss.AtRule,
+    conditions: readonly ParsedCondition[],
+    layer: string | null
+  ): ParsedStylesheet | undefined => {
+    if (node.name === 'charset' || node.name === 'namespace') {
+      return undefined;
+    }
+    if (node.name === 'font-face') {
+      const fontFace = parseFontFaceResource(node, conditions, layer, spanOf);
+      if (fontFace) {
+        resources.push(fontFace);
+      } else {
+        pushRawAtRule(node, conditions, layer);
+      }
+      return undefined;
+    }
+    if (node.name === 'keyframes' || asciiLowercase(node.name).endsWith('-keyframes')) {
+      const keyframes =
+        node.name === 'keyframes'
+          ? parseKeyframesRegistration(node, conditions, layer, spanOf)
+          : undefined;
+      if (keyframes) {
+        resources.push(keyframes);
+      } else {
+        pushRawAtRule(node, conditions, layer);
+      }
+      return undefined;
+    }
+    if (node.name === 'property') {
+      const registration = parsePropertyRegistration(node, conditions, layer, spanOf);
+      if (registration) {
+        resources.push(registration);
+      } else {
+        pushRawAtRule(node, conditions, layer);
+      }
+      return undefined;
+    }
+    if (node.name === 'layer' && !node.nodes) {
+      const names = parseLayerNames(node.params);
+      if (node.parent?.type === 'root') {
+        pendingLayerNames.push(...names);
+      }
+      registerQualifiedLayers(declaredLayers, layer, names);
+      return undefined;
+    }
+    if (node.name === 'layer' && node.nodes) {
+      const names = parseLayerNames(node.params);
+      if (trimCssWhitespace(node.params) && names.length !== 1) {
+        pushRawAtRule(node, conditions, layer);
+        return undefined;
+      }
+      // '#' cannot start an authored layer segment. The encoded logical
+      // module id contains no dots, so nested layers remain unambiguous.
+      const name = names[0] ?? `#${encodeReadableNamePart(moduleId)}-${anonymousLayer++}`;
+      const nextLayer = layer === null ? name : `${layer}.${name}`;
+      registerQualifiedLayers(declaredLayers, layer, [name]);
+      return visitNodes(node.nodes, conditions, nextLayer);
+    }
+    if (node.name === 'scope' && node.nodes) {
+      const scopeError = validateScopeSelectors(node, externalClassSet, id, source, spanOf);
+      if (scopeError) {
+        return scopeError;
+      }
+    }
+    if (isSupportedConditionKind(node.name) && node.nodes) {
+      return visitNodes(
+        node.nodes,
+        [...conditions, { kind: node.name, query: node.params }],
+        layer
+      );
+    }
+    pushRawAtRule(node, conditions, layer);
+    return undefined;
+  };
+
   const visitNodes = (
     nodes: readonly postcss.ChildNode[],
     conditions: readonly ParsedCondition[],
@@ -283,83 +359,10 @@ function parseAndNormalizeStylesheet(
       }
 
       if (node.type === 'atrule') {
-        if (node.name === 'charset' || node.name === 'namespace') {
-          continue;
+        const failure = visitAtRule(node, conditions, layer);
+        if (failure) {
+          return failure;
         }
-        if (node.name === 'font-face') {
-          const fontFace = parseFontFaceResource(node, conditions, layer, spanOf);
-          if (fontFace) {
-            resources.push(fontFace);
-          } else {
-            pushRawAtRule(node, conditions, layer);
-          }
-          continue;
-        }
-        if (node.name === 'keyframes' || asciiLowercase(node.name).endsWith('-keyframes')) {
-          const keyframes =
-            node.name === 'keyframes'
-              ? parseKeyframesRegistration(node, conditions, layer, spanOf)
-              : undefined;
-          if (keyframes) {
-            resources.push(keyframes);
-          } else {
-            pushRawAtRule(node, conditions, layer);
-          }
-          continue;
-        }
-        if (node.name === 'property') {
-          const registration = parsePropertyRegistration(node, conditions, layer, spanOf);
-          if (registration) {
-            resources.push(registration);
-          } else {
-            pushRawAtRule(node, conditions, layer);
-          }
-          continue;
-        }
-        if (node.name === 'layer' && !node.nodes) {
-          const names = parseLayerNames(node.params);
-          if (node.parent?.type === 'root') {
-            pendingLayerNames.push(...names);
-          }
-          registerQualifiedLayers(declaredLayers, layer, names);
-          continue;
-        }
-        if (node.name === 'layer' && node.nodes) {
-          const names = parseLayerNames(node.params);
-          if (trimCssWhitespace(node.params) && names.length !== 1) {
-            pushRawAtRule(node, conditions, layer);
-            continue;
-          }
-          // '#' cannot start an authored layer segment. The encoded logical
-          // module id contains no dots, so nested layers remain unambiguous.
-          const name = names[0] ?? `#${encodeReadableNamePart(moduleId)}-${anonymousLayer++}`;
-          const nextLayer = layer === null ? name : `${layer}.${name}`;
-          registerQualifiedLayers(declaredLayers, layer, [name]);
-          const failure = visitNodes(node.nodes, conditions, nextLayer);
-          if (failure) {
-            return failure;
-          }
-          continue;
-        }
-        if (node.name === 'scope' && node.nodes) {
-          const scopeError = validateScopeSelectors(node, externalClassSet, id, source, spanOf);
-          if (scopeError) {
-            return scopeError;
-          }
-        }
-        if (isSupportedConditionKind(node.name) && node.nodes) {
-          const failure = visitNodes(
-            node.nodes,
-            [...conditions, { kind: node.name, query: node.params }],
-            layer
-          );
-          if (failure) {
-            return failure;
-          }
-          continue;
-        }
-
-        pushRawAtRule(node, conditions, layer);
         continue;
       }
 

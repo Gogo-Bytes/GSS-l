@@ -14,14 +14,18 @@ import type { PlannedDeclaration } from './planned-declaration.js';
 import { assembleLayerBlocks, renderWrappedCss } from './render-wrapped-css.js';
 import type { PlannedResource } from './resource-planning.js';
 
-export function finalizeSnapshot(
-  modules: ReadonlyMap<string, ModuleContribution>,
-  generation: number,
-  config: GssCompilerConfig,
-  options?: FinalizeGssOptions
-): FinalizedGssSnapshot {
+type Origin = {
+  moduleId: string;
+  offset: number;
+  end: number;
+  declarationOffsets?: readonly number[];
+  descriptorOffsets?: ReadonlyMap<string, number>;
+  frameOffsets?: NonNullable<PlannedResource['frameOffsets']>;
+};
+
+function createAssetUrlResolver(options?: FinalizeGssOptions): AssetUrlResolver {
   const urls = new Map<string, string>();
-  const resolve: AssetUrlResolver = (identity) => {
+  return (identity) => {
     if (urls.has(identity)) {
       return urls.get(identity)!;
     }
@@ -32,6 +36,74 @@ export function finalizeSnapshot(
     urls.set(identity, url);
     return url;
   };
+}
+
+function collectOrderedResources(modules: ReadonlyMap<string, ModuleContribution>) {
+  const uniqueResources = new Map<
+    string,
+    { resource: PlannedResource; sources: Set<string>; origins: Origin[] }
+  >();
+  for (const contribution of modules.values()) {
+    for (const resource of contribution.resources) {
+      const registered = uniqueResources.get(resource.identity) ?? {
+        resource,
+        sources: new Set<string>(),
+        origins: []
+      };
+      registered.sources.add(contribution.artifact.scopeSchema.moduleId);
+      registered.origins.push({
+        moduleId: contribution.artifact.scopeSchema.moduleId,
+        offset: resource.source.start,
+        end: resource.source.end,
+        ...(resource.descriptorOffsets ? { descriptorOffsets: resource.descriptorOffsets } : {}),
+        ...(resource.frameOffsets ? { frameOffsets: resource.frameOffsets } : {})
+      });
+      uniqueResources.set(resource.identity, registered);
+    }
+  }
+  return [...uniqueResources.values()].sort((left, right) =>
+    compareCodeUnits(left.resource.identity, right.resource.identity)
+  );
+}
+
+function collectOrderedRules(
+  modules: ReadonlyMap<string, ModuleContribution>,
+  effectiveOrderConfig: GssCompilerConfig
+) {
+  const uniqueRules = new Map<
+    string,
+    { rule: PlannedDeclaration; sources: Set<string>; origins: Origin[] }
+  >();
+  for (const contribution of modules.values()) {
+    for (const rule of contribution.rules) {
+      const identityKey = canonicalRuleDedupKey(rule);
+      const registered = uniqueRules.get(identityKey) ?? {
+        rule,
+        sources: new Set<string>(),
+        origins: []
+      };
+      registered.sources.add(contribution.artifact.scopeSchema.moduleId);
+      registered.origins.push({
+        moduleId: contribution.artifact.scopeSchema.moduleId,
+        offset: rule.declarationOffsets?.[0] ?? rule.source.start,
+        end: rule.source.end,
+        ...(rule.declarationOffsets ? { declarationOffsets: rule.declarationOffsets } : {})
+      });
+      uniqueRules.set(identityKey, registered);
+    }
+  }
+  return [...uniqueRules.values()].sort((left, right) =>
+    compareRuleOrder(left.rule, right.rule, effectiveOrderConfig)
+  );
+}
+
+export function finalizeSnapshot(
+  modules: ReadonlyMap<string, ModuleContribution>,
+  generation: number,
+  config: GssCompilerConfig,
+  options?: FinalizeGssOptions
+): FinalizedGssSnapshot {
+  const resolve = createAssetUrlResolver(options);
 
   const sourceTexts = new Map(
     [...modules.values()].map(
@@ -54,78 +126,8 @@ export function finalizeSnapshot(
   const effectiveOrderConfig: GssCompilerConfig =
     effectiveLayers.length > 0 ? { ...config, layers: effectiveLayers } : config;
 
-  type Origin = {
-    moduleId: string;
-    offset: number;
-    end: number;
-    declarationOffsets?: readonly number[];
-    descriptorOffsets?: ReadonlyMap<string, number>;
-    frameOffsets?: NonNullable<PlannedResource['frameOffsets']>;
-  };
-
-  const uniqueResources = new Map<
-    string,
-    {
-      resource: PlannedResource;
-      sources: Set<string>;
-      origins: Origin[];
-    }
-  >();
-
-  for (const contribution of modules.values()) {
-    for (const resource of contribution.resources) {
-      const registered = uniqueResources.get(resource.identity) ?? {
-        resource,
-        sources: new Set<string>(),
-        origins: []
-      };
-      registered.sources.add(contribution.artifact.scopeSchema.moduleId);
-      registered.origins.push({
-        moduleId: contribution.artifact.scopeSchema.moduleId,
-        offset: resource.source.start,
-        end: resource.source.end,
-        ...(resource.descriptorOffsets ? { descriptorOffsets: resource.descriptorOffsets } : {}),
-        ...(resource.frameOffsets ? { frameOffsets: resource.frameOffsets } : {})
-      });
-      uniqueResources.set(resource.identity, registered);
-    }
-  }
-
-  const orderedResources = [...uniqueResources.values()].sort((left, right) =>
-    compareCodeUnits(left.resource.identity, right.resource.identity)
-  );
-
-  const uniqueRules = new Map<
-    string,
-    {
-      rule: PlannedDeclaration;
-      sources: Set<string>;
-      origins: Origin[];
-    }
-  >();
-
-  for (const contribution of modules.values()) {
-    for (const rule of contribution.rules) {
-      const identityKey = canonicalRuleDedupKey(rule);
-      const registered = uniqueRules.get(identityKey) ?? {
-        rule,
-        sources: new Set<string>(),
-        origins: []
-      };
-      registered.sources.add(contribution.artifact.scopeSchema.moduleId);
-      registered.origins.push({
-        moduleId: contribution.artifact.scopeSchema.moduleId,
-        offset: rule.declarationOffsets?.[0] ?? rule.source.start,
-        end: rule.source.end,
-        ...(rule.declarationOffsets ? { declarationOffsets: rule.declarationOffsets } : {})
-      });
-      uniqueRules.set(identityKey, registered);
-    }
-  }
-
-  const orderedRules = [...uniqueRules.values()].sort((left, right) =>
-    compareRuleOrder(left.rule, right.rule, effectiveOrderConfig)
-  );
+  const orderedResources = collectOrderedResources(modules);
+  const orderedRules = collectOrderedRules(modules, effectiveOrderConfig);
 
   const orderedGlobalBlocks = sortedContributions.flatMap(({ preservedBlocks }) => preservedBlocks);
 
