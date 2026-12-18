@@ -14,6 +14,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## CSS 处理边界
 
+- [嵌套属性条件与转义类名](ARCHITECTURE.md)中的竖线不再导致整块样式丢失。Chromium、Firefox 和 WebKit 均已对照原生嵌套规则，核对 `[lang|=en]`、`[data-key="a|b"]`、`.a\|b` 在切换属性后对变量、简写和长手的影响。这项验证不涉及命名空间聚合。
 - [选择器参数](ARCHITECTURE.md)中的 `1.5px` 不再生成名为 `5px` 的导出，保留选择器里的 View Transition 名称也不再改写为本地类。
 - [Lightning CSS 分项对照](PROPERTY-ORDER-DESIGN.md#lightning-probe)可独立验证现有拆分语法。生产编译器仍使用原有安全拆分约束。
 - **[未支持的 @ 规则](ARCHITECTURE.md#css-admission)**。顶层、条件内和样式内的未知块或语句都会在嵌套展开前报 `GSS1002`，例如 `@-moz-document`、`@future`、`@apply`。请检查拼写和 GSS 版本，确需新语法时提交最小复现。Vite 开发期保留上次成功的样式，修正后恢复更新。生产构建会失败。
@@ -21,7 +22,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 - `@page` 和页边框规则、`@font-feature-values` 和字体特性子规则、`@counter-style`、`@font-palette-values`、`@position-try`、`@view-transition`、`@color-profile` 保留原生结构。规则名与所在上下文均需受支持。例如 `.card { @media all { @font-face { … } } }` 会报错。此检查不验证每个描述符或目标浏览器的支持情况。
 - 模块标记为 `atomic` 时仍可包含 `manifest.preservedRules`。纯全局规则和需要保留原生结构的选择器可以和本地原子共存。选择器中的本地类可改写为作用域标记。
 - [本地路径与伪元素](ARCHITECTURE.md)支持把不同媒体条件或层里的 `.title` 和 `.title::before` 组合到已声明的 `styles.panel.title`。保留 `::part(icon):hover` 的状态位置，`::slotted(.item)` 导出本地 `item`。使用 Shadow DOM 时仍需将对应样式放入正确的样式树。
-- CSS 解析与嵌套使用 PostCSS 工具链。属性写入依据 [Webref 生成表](../compiler/src/domain/webref-effects.generated.ts)和补充规则，[安全拆分](../compiler/src/domain/expand-safe-box.ts)另行判断。配置兼容目标时才使用 [Lightning CSS](../compiler/src/infrastructure/lightning-compatibility-transformer.ts) 做兼容转换。三引擎[属性写入审计](PROPERTY-ORDER-DESIGN.md#possible-writes)可发现排序遗漏，最终计算值仍由浏览器验证。
+- CSS 解析与嵌套使用 PostCSS 工具链。属性写入依据 [Webref 生成表](../compiler/src/domain/webref-effects.generated.ts)和补充规则，[安全拆分](../compiler/src/domain/expand-safe-box.ts)另行判断。配置兼容目标时才使用 [Lightning CSS](../compiler/src/infrastructure/lightning-compatibility-transformer.ts) 做兼容转换。三引擎[属性写入审计](PROPERTY-ORDER-DESIGN.md#possible-writes)检查排序遗漏和剪枝所依赖的简写重置，最终计算值仍由浏览器验证。
 
 - [模块内分级](PROPERTY-ORDER-DESIGN.md#rank-plan)已按 [#73](https://github.com/Gogo-Bytes/GSS-l/issues/73) 实施。默认 rank 1，合并安全的同值写入后分级。同级条件顺序已能保证作者顺序时不升级。正反断点的两模块共享三个版本。显式配置与源码冲突的最终优先级仍待决定。
 - 同文件同层的同名 `@keyframes` 与 `@property` 保留未配置的媒体竞争顺序。先写 640px 的 0.4，再写 1200px 横屏的 0.8，1280px 横屏下两者均为 0.8。顺序互换均为 0.4。同上下文的冲突诊断及跨文件动画名约定保持不变。

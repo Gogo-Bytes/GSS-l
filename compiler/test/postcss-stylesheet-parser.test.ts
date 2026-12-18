@@ -200,6 +200,34 @@ describe('PostCSS adapter original-source provenance', () => {
     ).toMatchObject([{ code: 'GSS1002', range: { start: 0, end: 10 } }]);
   });
 
+  it('keeps nested attribute operators, quoted pipes and escaped class names in source order', () => {
+    const source = String.raw`.card {
+      color: blue;
+      &[lang|=en] {
+        color: red;
+        &[data-key="a|b"] { opacity: .5 }
+        padding: 1px;
+      }
+      & > .a\|b { margin: var(--space, 2px) }
+      color: green;
+    }`;
+    const parsed = parseStylesheet(id, source);
+    expect(parsed.diagnostics).toEqual([]);
+    expect(
+      parsed.rules.map(({ selector, declarations }) => [
+        selector,
+        ...declarations.map(({ source: span }) => source.slice(span.start, span.end))
+      ])
+    ).toEqual([
+      ['.card', 'color: blue;'],
+      ['.card[lang|=en]', 'color: red;'],
+      ['.card[lang|=en][data-key="a|b"]', 'opacity: .5'],
+      ['.card[lang|=en]', 'padding: 1px;'],
+      [String.raw`.card > .a\|b`, 'margin: var(--space, 2px)'],
+      ['.card', 'color: green;']
+    ]);
+  });
+
   it('retains UTF-16 half-open spans through nesting splits, list expansion, CRLF and Unicode comments', () => {
     const parsed = parseStylesheet(id, source);
     expect(parsed.diagnostics).toEqual([]);

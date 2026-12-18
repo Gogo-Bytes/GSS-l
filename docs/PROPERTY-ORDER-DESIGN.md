@@ -361,6 +361,8 @@ Node 22.22.3、zlib 1.3.1-e00f703、Brotli 1.1.0；gzip level 9、Brotli quality
 
 可运行 `pnpm --filter @gss-l/testing property-effects:audit --aliases`。在原有 Chromium 登记表检查之外，[审计脚本](../tests/browser/property-effects-audit.mjs)使用 Chromium、Firefox 和 WebKit 对 MDN 目录、浏览器暴露的属性与前缀候选逐项设置 `initial`，把 CSSOM 枚举的异名写入与模块排序判断对照。查看 `artifacts/property-effects-audit/aliases.json` 中各引擎的 `missing`。这些观察用于发现遗漏，不自动写入生产表，也不证明所有值、别名或隐式重置都已覆盖。
 
+同一命令还从 `localEffectKeys` 反向检查剪枝依据。先将长手设为 `inherit`，再将简写设为 `initial`。引擎支持两者时，长手读回值应为 `initial`。用 `margin` 与 `padding-left` 作为无关对照，后者应保持 `inherit`。结果保存在 `aliases.json` 的 `pruning` 字段，未支持的组合不计入通过数量。此项只验证 CSSOM 对这组关键字的处理，不证明所有具体值都能重置，也不授权新增拆分。
+
 登记写入不授权拆开动态值。测试覆盖[两种声明顺序与跨作用域组合](../compiler/test/fixed-module-ranks.test.ts)，并在[浏览器中切换变量](../tests/browser/declaration-fallback-check.mjs)，区分变量缺失、循环引用和替换后值不合法的结果。
 
 <a id="lightning-probe"></a>

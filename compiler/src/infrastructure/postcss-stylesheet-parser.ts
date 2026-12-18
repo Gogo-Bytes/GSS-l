@@ -21,6 +21,7 @@ import type {
 } from '../domain/parsed-stylesheet.js';
 import type { GssDiagnostic, GssSourceRange } from '../public-types.js';
 import {
+  inStyleRule,
   isKeyframe,
   isKeyframesRule,
   isSupportedConditionKind,
@@ -55,7 +56,21 @@ export function parseStylesheet(id: string, source: string, moduleId = id): Pars
   }
 }
 
-function validateAuthoredSelectors(
+// The nesting plugin may resolve grandchildren before their skipped parent.
+// Make the implicit parent explicit so a later & includes the whole selector.
+function makeNestingExplicit(root: selectorParser.Root) {
+  for (const branch of root.nodes) {
+    if (!branch.first || branch.walkNesting(() => false) === false) {
+      continue;
+    }
+    if (branch.first.type !== 'combinator') {
+      branch.prepend(selectorParser.combinator({ value: ' ' }));
+    }
+    branch.prepend(selectorParser.nesting({ value: '&' }));
+  }
+}
+
+function prepareAuthoredSelectors(
   authored: postcss.Root,
   id: string,
   source: string,
@@ -83,6 +98,10 @@ function validateAuthoredSelectors(
         selectorFailure = syntaxFailure(id, { start, end });
         return false;
       }
+      if (rule.selector.includes('|') && inStyleRule(rule)) {
+        makeNestingExplicit(selRoot);
+        rule.selector = selRoot.toString();
+      }
     } catch (error) {
       if (!(error instanceof CssSyntaxError) || !syntaxErrorRange(error, source)) {
         throw error;
@@ -95,37 +114,46 @@ function validateAuthoredSelectors(
   return selectorFailure;
 }
 
-/** postcss-nesting leaves @scope in its parent. Only the start selector
- * resolves against that parent. In the limit and body, & means the scope root. */
-function normalizeScopes(root: postcss.Root) {
-  const scopes: postcss.AtRule[] = [];
-  root.walkAtRules('scope', (node) => {
-    scopes.push(node);
+// postcss-nesting leaves @scope and selectors containing "|" (including [lang|=en])
+// in their parent. Resolve outside in so each child sees its complete parent selector.
+function normalizeRemainingNesting(root: postcss.Root) {
+  const pending: (postcss.Rule | postcss.AtRule)[] = [];
+  root.walk((node) => {
+    if (
+      (node.type === 'rule' && node.parent?.type === 'rule') ||
+      (node.type === 'atrule' && node.name === 'scope')
+    ) {
+      pending.push(node);
+    }
   });
-  for (const scope of scopes) {
-    const parent = scope.parent;
+  for (const node of pending) {
+    const parent = node.parent;
     if (parent?.type === 'rule') {
-      scope.params = mapScopeSelectors(scope.params, (selector, isStart) => {
-        if (!isStart) {
-          return selector;
-        }
-        const start = postcss.rule({ selector, source: scope.source! });
-        return resolveNestedSelector(
-          selectorParser().astSync(start),
+      const resolve = (child: postcss.Rule) =>
+        resolveNestedSelector(
+          selectorParser().astSync(child),
           selectorParser().astSync(parent)
         ).toString();
-      });
-      // Split around each nested group, preserving the order and original sources.
-      const rest = parent.nodes.slice(parent.index(scope) + 1);
+      if (node.type === 'rule') {
+        node.selector = resolve(node);
+      } else {
+        // In the limit and body, & refers to the scope root.
+        node.params = mapScopeSelectors(node.params, (selector, isStart) =>
+          isStart ? resolve(postcss.rule({ selector, source: node.source! })) : selector
+        );
+      }
+      const rest = parent.nodes.slice(parent.index(node) + 1);
       if (rest.length) {
         parent.cloneAfter({ nodes: [] }).append(rest);
       }
-      parent.after(scope.remove());
+      parent.after(node.remove());
       if (!parent.nodes.length) {
         parent.remove();
       }
     }
-    wrapScopeDeclarations(scope);
+    if (node.type === 'atrule') {
+      wrapScopeDeclarations(node);
+    }
   }
 }
 
@@ -215,7 +243,7 @@ function parseAndNormalizeStylesheet(
 
   const failure =
     normalizeAuthoredAtRules(authored, spanOf) ??
-    validateAuthoredSelectors(authored, id, source, spanOf);
+    prepareAuthoredSelectors(authored, id, source, spanOf);
   if (failure) {
     return failure;
   }
@@ -228,7 +256,7 @@ function parseAndNormalizeStylesheet(
   }
 
   const root = postcss([postcssNesting()]).process(authored, { from: id }).sync().root;
-  normalizeScopes(root);
+  normalizeRemainingNesting(root);
 
   const state: StylesheetWalkState = {
     id,

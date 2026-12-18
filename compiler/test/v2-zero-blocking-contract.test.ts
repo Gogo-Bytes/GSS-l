@@ -66,6 +66,37 @@ describe('V2 CSS admission and atomic output', () => {
     expect(manifest.preservedRules).toHaveLength(0);
   });
 
+  it('binds nested pipe selectors like their flat equivalents through conditional groups', () => {
+    const compile = (source: string) => {
+      const session = createGssCompilerSession({ projectRoot: '/project' });
+      const result = session.replaceStylesheet({ id: '/project/Card.gss', source });
+      expect(result.diagnostics).toEqual([]);
+      return { css: session.finalize().css, exports: result.module!.scopeSchema.exports };
+    };
+    const implicit = compile(`.card { @media all { [lang|=en] {
+      [data-outside] & { color: red }
+      :where(&) { opacity: .5 }
+    } } }`);
+    expect(implicit.css).toContain(
+      `[data-outside] :is(.${implicit.exports.card!.selfClassName} [lang|=en])`
+    );
+    expect(implicit.css).toContain(
+      `:where(:is(.${implicit.exports.card!.selfClassName} [lang|=en]))`
+    );
+    const flat = compile(String.raw`@media all {
+      .card[lang|=en] > .a\|b { color: red }
+      @scope (.card[data-key="a|b"]) { .item { color: green } }
+    }`);
+    expect(flat.exports.card!.targets['a|b']!.selfClassName).toBeTruthy();
+    expect(flat.css).toContain('color: green');
+    expect(
+      compile(String.raw`.card { @media all {
+      &[lang|=en] { & > .a\|b { color: red } }
+      &[data-key="a|b"] { @scope (&) { .item { color: green } } }
+    } }`)
+    ).toEqual(flat);
+  });
+
   it('keeps direct scope declarations in order, with zero specificity and original offsets', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const source = '@scope (.panel) { color: red; :scope { color: blue } color: green; }';

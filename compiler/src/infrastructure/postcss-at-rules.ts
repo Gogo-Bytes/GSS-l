@@ -74,7 +74,7 @@ const fontFeatures = new Set([
 ]);
 
 // Conditional groups inherit a style rule’s declaration context until a nested @scope.
-function inStyleRule(node: postcss.AtRule): boolean {
+export function inStyleRule(node: postcss.AtRule | postcss.Rule): boolean {
   let parent = node.parent;
   while (parent?.type === 'atrule' && parent.name !== 'scope') {
     parent = parent.parent;

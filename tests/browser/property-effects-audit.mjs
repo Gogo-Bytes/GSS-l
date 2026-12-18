@@ -1,4 +1,4 @@
-/* global document */
+/* global document, window */
 import assert from 'node:assert/strict';
 import console from 'node:console';
 import { URL } from 'node:url';
@@ -7,7 +7,11 @@ import { createRequire } from 'node:module';
 import process from 'node:process';
 import { chromium, firefox, webkit } from 'playwright';
 import { propertiesMayOverlapForModuleOrder } from '../../compiler/dist/domain/module-order-policy.js';
-import { classifyPropertyEffect } from '../../compiler/dist/domain/property-effects.js';
+import { localEffectKeys } from '../../compiler/dist/domain/atomization-writes.js';
+import {
+  classifyPropertyEffect,
+  PROPERTY_EFFECT_SHORTHANDS
+} from '../../compiler/dist/domain/property-effects.js';
 
 const require = createRequire(import.meta.url);
 const catalog = require('mdn-data').css.properties;
@@ -93,6 +97,32 @@ const controls = [
   return { property, injected };
 });
 
+async function auditPruning(page) {
+  const pairs = PROPERTY_EFFECT_SHORTHANDS.flatMap((shorthand) =>
+    localEffectKeys(shorthand).map((longhand) => [shorthand, longhand])
+  );
+  const results = await page.evaluate(
+    (pairs) => {
+      const style = document.createElement('i').style;
+      return pairs.map(([shorthand, longhand]) => {
+        style.cssText = '';
+        style.setProperty(longhand, 'inherit');
+        const before = style.getPropertyValue(longhand);
+        style.setProperty(shorthand, 'initial');
+        const after = style.getPropertyValue(longhand);
+        const supported = before === 'inherit' && window.CSS.supports(shorthand, 'initial');
+        return { shorthand, longhand, supported, after };
+      });
+    },
+    [...pairs, ['margin', 'padding-left']]
+  );
+  const control = results.pop();
+  assert.ok(control.supported && control.after === 'inherit', 'Unrelated longhand must survive');
+  const tested = results.filter((row) => row.supported);
+  const unexpected = tested.filter((row) => row.after !== 'initial');
+  return { results, tested: tested.length, unexpected, control };
+}
+
 async function auditOrderAliases(engine) {
   const browser = await engine.launch();
   try {
@@ -133,10 +163,12 @@ async function auditOrderAliases(engine) {
     const missing = observed.filter(
       ([property, effect]) => !propertiesMayOverlapForModuleOrder(property, effect)
     );
+    const pruning = await auditPruning(page);
     console.log(
-      `${engine.name()} ${browser.version()} — ${observed.length} writes, ${missing.length} missing order relationships`
+      `${engine.name()} ${browser.version()} — ${observed.length} writes, ${missing.length} missing order relationships, ` +
+        `${pruning.tested} supported reset pairs, ${pruning.unexpected.length} unexpected reset results`
     );
-    return { engine: engine.name(), version: browser.version(), observed, missing };
+    return { engine: engine.name(), version: browser.version(), observed, missing, pruning };
   } finally {
     await browser.close();
   }
@@ -168,4 +200,8 @@ if (process.argv.includes('--aliases')) {
     engines.push(await auditOrderAliases(engine));
   }
   await writeFile(new URL('aliases.json', dir), JSON.stringify(engines, null, 2) + '\n');
+  for (const { engine, pruning } of engines) {
+    assert.ok(pruning.tested > 0, `${engine} did not test any shorthand resets`);
+    assert.deepEqual(pruning.unexpected, [], `${engine} did not reset every assumed longhand`);
+  }
 }

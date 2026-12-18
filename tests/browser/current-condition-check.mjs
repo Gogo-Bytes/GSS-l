@@ -21,6 +21,7 @@ export async function checkCurrentConditions(browser) {
   await checkObservedAnchors(browser);
   await checkShadowSelectors(browser);
   await checkNativeAttributeSubjects(browser);
+  await checkNestedAttributeSubjects(browser);
   await checkTextEmphasis(browser);
   await checkLanguageDirection(browser);
   await checkConditionedPrefix(browser);
@@ -942,6 +943,55 @@ async function checkNativeAttributeSubjects(browser) {
             ['1', 'none']
           ]
         );
+      }
+    }
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkNestedAttributeSubjects(browser) {
+  const source = String.raw`.box {
+    &[lang|=en] { --space: 2px 4px }
+    [lang|=en] { [data-outside] & { opacity: .5 } }
+    & > .a\|b[data-key="a|b"] { margin: var(--space, 7px); margin-left: 9px }
+  }`;
+  const session = createGssCompilerSession({ projectRoot: '/p' });
+  const result = session.replaceStylesheet({ id: '/p/A.gss', source });
+  assert.deepEqual(result.diagnostics, []);
+  const { box } = result.module.scopeSchema.exports;
+  const page = await browser.newPage();
+  try {
+    for (const [css, parent, child] of [
+      [source, 'box', 'a|b'],
+      [session.finalize().css, box.selfClassName, box.targets['a|b'].selfClassName]
+    ]) {
+      await page.setContent(
+        `<style>${css}</style><main data-outside><div class="${parent}"><i class="${child}" lang="en"></i></div></main>`
+      );
+      const opacity = () =>
+        page
+          .locator('i')
+          .evaluate((el) => el.ownerDocument.defaultView.getComputedStyle(el).opacity);
+      assert.equal(await opacity(), '0.5');
+      await page.locator('main').evaluate((el) => el.removeAttribute('data-outside'));
+      assert.equal(await opacity(), '1');
+      for (const [lang, key, expected] of [
+        ['en-US', 'a|b', ['2px', '4px', '9px']],
+        ['english', 'a|b', ['7px', '7px', '9px']],
+        ['en', 'ab', ['0px', '0px', '0px']],
+        ['en', 'a|b', ['2px', '4px', '9px']]
+      ]) {
+        const actual = await page.locator('i').evaluate(
+          (el, [language, value]) => {
+            el.parentElement.lang = language;
+            el.dataset.key = value;
+            const style = el.ownerDocument.defaultView.getComputedStyle(el);
+            return [style.marginTop, style.marginRight, style.marginLeft];
+          },
+          [lang, key]
+        );
+        assert.deepEqual(actual, expected, `${lang} ${key} in ${css}`);
       }
     }
   } finally {
