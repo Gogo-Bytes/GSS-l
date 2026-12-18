@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createGssCompilerSession } from '../src/index.js';
 
-describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
+describe('V2 CSS admission and atomic output', () => {
   it('keeps statement terminators and puts all imports before resource and style blocks', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const a = {
@@ -26,6 +26,27 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     ]);
     session.invalidate(b.id);
     expect(session.finalize().css).toMatch(/^@import "a.css";\s+@font-face/);
+  });
+
+  it('preserves known native resources and treats at-keywords in declaration values as data', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const source = `@page:first { @top-left { content: "@future" } }
+      @font-feature-values Demo { @styleset { alt: 1 } }
+      @counter-style dots { system: cyclic; symbols: "●"; suffix: " "; }
+      @-webkit-keyframes spin { from { opacity: 0 } }
+      /* @apply foo; */
+      .card { --tokens: @future; future-prop: future(var(--tokens)); -vendor-thing: "@apply" }`;
+    const result = session.replaceStylesheet({ id: '/project/A.gss', source });
+    expect(result.diagnostics).toEqual([]);
+    expect(result.module!.scopeSchema.exports.card).toBeDefined();
+    const { css } = session.finalize();
+    expect(css).toMatch(/@page\s*:first \{ @top-left \{ content: "@future" \} \}/);
+    expect(css).toContain('@font-feature-values Demo { @styleset { alt: 1 } }');
+    expect(css).toContain('@counter-style dots');
+    expect(css).toContain('@-webkit-keyframes spin');
+    expect(css).toContain('--tokens: @future');
+    expect(css).toContain('future-prop: future(var(--tokens))');
+    expect(css).toContain('-vendor-thing: "@apply"');
   });
 
   it('exports classes in Unicode and escaped layer paths without confusing dots or anonymous layers', () => {

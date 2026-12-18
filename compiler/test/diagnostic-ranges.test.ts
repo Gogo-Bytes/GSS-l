@@ -50,6 +50,48 @@ describe('public diagnostic source ranges', () => {
   });
 });
 
+it.each([
+  ['@future { .card .title { color: red } }', '@future', 'future'],
+  ['@future', '@future', 'future'],
+  ['.card { @future }', '@future', 'future'],
+  ['.card { @apply foo; }', '@apply', 'apply'],
+  ['@media all { .card { @FUTURE { color: red } } }', '@FUTURE', 'future'],
+  [String.raw`@supports (display:grid) { @\66 uture.foo {} }`, '@\\66 uture', 'future'],
+  ['@-moz-document url-prefix() { .card {} }', '@-moz-document', '-moz-document'],
+  ['@future.foo {}', '@future', 'future'],
+  ['.card { @media all { @font-face { font-family: X } } }', '@font-face', 'font-face'],
+  ['@future-keyframes foo {}', '@future-keyframes', 'future-keyframes'],
+  ['@keyframes spin { from { @media all { opacity: 0 } } }', '@media', 'media'],
+  ['@page { @future {} }', '@future', 'future'],
+  ['@namespace s "urn:svg";', '@namespace', 'namespace']
+])('rejects unsupported structure at the original at-keyword in %s', (css, keyword, name) => {
+  const compiler = session();
+  const valid = '.original { color: green }';
+  expect(compiler.replaceStylesheet({ id, source: valid }).committed).toBe(true);
+  const previous = compiler.finalize();
+  const source = `\uFEFF.new { content: "😀"; background: url(missing.svg) }\r\n${css}`;
+  const start = source.indexOf(keyword);
+  const result = compiler.replaceStylesheet({ id, source });
+  expect(result).toMatchObject({
+    committed: false,
+    diagnostics: [
+      {
+        id,
+        code: 'GSS1002',
+        severity: 'error',
+        phase: 'parse',
+        message: expect.stringContaining(`@${name}`),
+        range: { start, end: start + keyword.length }
+      }
+    ]
+  });
+  expect(discoverStylesheetAssets({ id, source })).toEqual({
+    urls: [],
+    diagnostics: result.diagnostics
+  });
+  expect(compiler.finalize()).toEqual(previous);
+});
+
 it.each(['.good, .bad)', '.good, .bad[=x]', '.good, .bad:'])(
   'attributes selector diagnostics to the enclosing authored nested rule: %s',
   (selector) => {

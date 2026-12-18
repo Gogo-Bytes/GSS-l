@@ -173,14 +173,20 @@ it('uses the main CSS graph across entries, lazy removal, failed input, recovery
     expect(removed.hasErrors(), removed.toString({ all: false, errors: true })).toBe(false);
     expect(css(removed)).not.toContain('color: blue');
     const previous = publication!.published;
-    await writeFile(source, '.card {');
-    const failed = await currentRun(source);
-    expect(failed.hasErrors()).toBe(true);
-    const message = failed.toString({ all: false, errors: true, errorDetails: true });
-    expect(message).toContain(`${source}:1:1`);
-    expect(message).toContain('1 | .card {');
-    expect(message).toContain('^');
-    expectRetained(failed, previous);
+    for (const [cssInput, code] of [
+      ['.card {', 'GSS1001'],
+      ['@future { .card { color: blue } }', 'GSS1002']
+    ] as const) {
+      await writeFile(source, cssInput);
+      const failed = await currentRun(source);
+      expect(failed.hasErrors()).toBe(true);
+      const message = failed.toString({ all: false, errors: true, errorDetails: true });
+      expect(message).toContain(code);
+      expect(message).toContain(`${source}:1:1`);
+      expect(message).toContain(`1 | ${cssInput}`);
+      expect(message).toContain('^');
+      expectRetained(failed, previous);
+    }
     await writeFile(source, '.card { color: green; }');
     const recovered = await currentRun(source);
     expect(recovered.hasErrors()).toBe(false);

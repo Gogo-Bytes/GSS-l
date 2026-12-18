@@ -4,12 +4,10 @@ import postcssNesting from 'postcss-nesting';
 import selectorParser from 'postcss-selector-parser';
 import type { ParsedStylesheet } from '../application/css-parser-port.js';
 import {
-  asciiLowercase,
   importReference,
   mapScopeSelectors,
   resourceIdentifier,
-  trimCssWhitespace,
-  wholeIdentifier
+  trimCssWhitespace
 } from '../domain/css-syntax.js';
 import { encodeReadableNamePart } from '../domain/readable-name.js';
 import type {
@@ -22,6 +20,12 @@ import type {
   SourceSpan
 } from '../domain/parsed-stylesheet.js';
 import type { GssDiagnostic, GssSourceRange } from '../public-types.js';
+import {
+  isKeyframe,
+  isKeyframesRule,
+  isSupportedConditionKind,
+  normalizeAuthoredAtRules
+} from './postcss-at-rules.js';
 import { declarationSource, readDeclaration } from './postcss-declaration.js';
 import {
   parseFontFaceResource,
@@ -39,18 +43,6 @@ import {
   collectExternalClassesAndCheckLocal,
   parseRuleBranches
 } from './postcss-selector-parser.js';
-
-const wrapperConditionKinds = new Set<ParsedCondition['kind']>([
-  'media',
-  'supports',
-  'container',
-  'scope',
-  'starting-style'
-]);
-
-function isSupportedConditionKind(name: string): name is ParsedCondition['kind'] {
-  return wrapperConditionKinds.has(name as ParsedCondition['kind']);
-}
 
 export function parseStylesheet(id: string, source: string, moduleId = id): ParsedStylesheet {
   try {
@@ -71,7 +63,7 @@ function validateAuthoredSelectors(
 ): ParsedStylesheet | undefined {
   let selectorFailure: ParsedStylesheet | undefined;
   authored.walkRules((rule) => {
-    if (rule.parent?.type === 'atrule' && asciiLowercase(rule.parent.name).endsWith('keyframes')) {
+    if (isKeyframe(rule)) {
       return;
     }
     try {
@@ -169,28 +161,21 @@ function collectAuthoredSpans(authored: postcss.Root, id: string): SourceSpanRea
       node.remove();
       return;
     }
-    if (node.type === 'atrule') {
-      const lower = asciiLowercase(
-        node.name.includes('\\') ? (wholeIdentifier(node.name)?.value ?? node.name) : node.name
-      );
-      if (
-        isSupportedConditionKind(lower) ||
-        ['layer', 'keyframes', 'property', 'font-face', 'charset', 'namespace', 'import'].includes(
-          lower
-        )
-      ) {
-        node.name = lower;
-      }
-    }
     const origin = node.source;
-    if (!origin?.start || !origin.end) {
+    // PostCSS omits the end of a bare at-keyword before a closing brace or EOF.
+    const end =
+      origin?.end?.offset ??
+      (node.type === 'atrule' && origin?.start
+        ? origin.start.offset + 1 + node.name.length
+        : undefined);
+    if (!origin?.start || end === undefined) {
       throw new Error('Missing authored CSS source span.');
     }
     const inputOffset = origin.input.hasBOM ? 1 : 0;
     originalSpans.set(origin, {
       sourceId: id,
       start: origin.start.offset + inputOffset,
-      end: (node.type === 'decl' ? declarationSource(node).end : origin.end.offset) + inputOffset
+      end: (node.type === 'decl' ? declarationSource(node).end : end) + inputOffset
     });
   });
 
@@ -228,9 +213,11 @@ function parseAndNormalizeStylesheet(
   const authored = parseAuthoredStylesheet(id, source);
   const spanOf = collectAuthoredSpans(authored, id);
 
-  const selectorFailure = validateAuthoredSelectors(authored, id, source, spanOf);
-  if (selectorFailure) {
-    return selectorFailure;
+  const failure =
+    normalizeAuthoredAtRules(authored, spanOf) ??
+    validateAuthoredSelectors(authored, id, source, spanOf);
+  if (failure) {
+    return failure;
   }
 
   // Top-level stray declarations outside any rule or at-rule are CSS syntax errors.
@@ -289,11 +276,7 @@ function pushRawAtRule(
       ? importReference(css)
       : undefined;
   const kind =
-    node.name === 'property'
-      ? 'property'
-      : node.name === 'keyframes' || asciiLowercase(node.name).endsWith('-keyframes')
-        ? 'keyframes'
-        : undefined;
+    node.name === 'property' ? 'property' : isKeyframesRule(node.name) ? 'keyframes' : undefined;
   const name = kind && resourceIdentifier(node.params);
   state.rawAtRules.push({
     ...(kind && name ? { definition: { kind, name } } : {}),
@@ -332,15 +315,10 @@ function visitAtRuleNode(
   conditions: readonly ParsedCondition[],
   layer: string | null
 ): ParsedStylesheet | undefined {
-  if (node.name === 'charset' || node.name === 'namespace') {
+  if (node.name === 'charset') {
     return undefined;
   }
-  if (
-    node.name === 'font-face' ||
-    node.name === 'keyframes' ||
-    node.name === 'property' ||
-    asciiLowercase(node.name).endsWith('-keyframes')
-  ) {
+  if (node.name === 'font-face' || node.name === 'property' || isKeyframesRule(node.name)) {
     const resource = parseGlobalResourceAtRule(node, conditions, layer, state.spanOf);
     if (resource) {
       state.resources.push(resource);

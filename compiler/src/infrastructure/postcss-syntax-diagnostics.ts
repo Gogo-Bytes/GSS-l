@@ -1,10 +1,11 @@
 import postcss, { CssSyntaxError } from 'postcss';
 import PreviousMap from 'postcss/lib/previous-map';
 import type { ParsedStylesheet } from '../application/css-parser-port.js';
-import type { GssSourceRange } from '../public-types.js';
+import type { SourceSpan } from '../domain/parsed-stylesheet.js';
+import type { GssDiagnostic, GssSourceRange } from '../public-types.js';
 import { parseCss } from './parse-css.js';
 
-export function syntaxFailure(id: string, range?: GssSourceRange): ParsedStylesheet {
+function parseFailure(diagnostic: GssDiagnostic): ParsedStylesheet {
   return {
     rules: [],
     globalRules: [],
@@ -12,17 +13,34 @@ export function syntaxFailure(id: string, range?: GssSourceRange): ParsedStylesh
     declaredLayers: [],
     externalClassNames: [],
     resources: [],
-    diagnostics: [
-      {
-        code: 'GSS1001',
-        severity: 'error',
-        phase: 'parse',
-        message: 'Invalid CSS syntax.',
-        id,
-        ...(range ? { range } : {})
-      }
-    ]
+    diagnostics: [diagnostic]
   };
+}
+
+export function syntaxFailure(id: string, range?: GssSourceRange): ParsedStylesheet {
+  return parseFailure({
+    code: 'GSS1001',
+    severity: 'error',
+    phase: 'parse',
+    message: 'Invalid CSS syntax.',
+    id,
+    ...(range ? { range } : {})
+  });
+}
+
+export function unsupportedAtRule(
+  { sourceId, start }: SourceSpan,
+  name: string,
+  rawLength: number
+): ParsedStylesheet {
+  return parseFailure({
+    code: 'GSS1002',
+    severity: 'error',
+    phase: 'parse',
+    message: `Unsupported at-rule @${name} here. Check its spelling and placement, or request GSS support.`,
+    id: sourceId,
+    range: { start, end: start + 1 + rawLength }
+  });
 }
 
 export function syntaxErrorRange(

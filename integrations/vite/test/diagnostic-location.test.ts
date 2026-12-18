@@ -105,23 +105,31 @@ it.each(['\n', '\r\n'].flatMap((newline) => ['', '\uFEFF', '\uFFFE'].map((bom) =
   }
 );
 
-it('reports a real production CSS syntax error with physical file, location and source frame', async () => {
-  const { root, id } = await fixture('.card {\n  color: red;\n  broken\n}');
-  await expect(
-    build({
-      root,
-      configFile: false,
-      plugins: [gss({ adapter: react() })],
-      logLevel: 'silent',
-      build: { write: false, rollupOptions: { input: `${root}/Card.tsx` } }
-    })
-  ).rejects.toMatchObject({
-    plugin: 'gss-l',
-    pluginCode: 'GSS1001',
-    loc: { file: id, line: 3, column: 2 },
-    frame: expect.stringContaining('3 |   broken')
-  });
-});
+const parseErrors = [
+  ['broken', 'GSS1001'],
+  ['@future { color: blue }', 'GSS1002']
+] as const;
+
+it.each(parseErrors)(
+  'fails production builds with the original file, location and frame for %s',
+  async (bad, code) => {
+    const { root, id } = await fixture(`.card {\n  color: red;\n  ${bad}\n}`);
+    await expect(
+      build({
+        root,
+        configFile: false,
+        plugins: [gss({ adapter: react() })],
+        logLevel: 'silent',
+        build: { write: false, rollupOptions: { input: `${root}/Card.tsx` } }
+      })
+    ).rejects.toMatchObject({
+      plugin: 'gss-l',
+      pluginCode: code,
+      loc: { file: id, line: 3, column: 2 },
+      frame: expect.stringContaining(`3 |   ${bad}`)
+    });
+  }
+);
 
 it('does not invent CSS locations for resource IO errors', async () => {
   const { server } = await fixture('.card { background: url(missing.svg); }');
@@ -131,52 +139,55 @@ it('does not invent CSS locations for resource IO errors', async () => {
   expect(error).not.toHaveProperty('frame');
 });
 
-it('sends native watcher GSS1001 location/frame, retains LKG and recovers with a CSS update', async () => {
-  const { root, id, server, container } = await fixture('.card { color: red; }', [], true);
-  await container.load((await container.resolveId('./Card.gss', `${root}/entry.ts`))!.id);
-  const previous = (await server.transformRequest('/@gss-l/central.css?direct'))!.code;
-  const url = new URL(server.resolvedUrls!.local[0]!);
-  url.protocol = 'ws:';
-  url.searchParams.set('token', server.config.webSocketToken);
-  const socket = new WebSocket(url, 'vite-hmr');
-  sockets.push(socket);
-  const messages: unknown[] = [];
-  socket.on('message', (data) => messages.push(JSON.parse(data.toString())));
-  await new Promise<void>((resolve, reject) => {
-    socket.once('open', resolve);
-    socket.once('error', reject);
-  });
-  await vi.waitFor(() => expect(server.watcher.getWatched()[root]).toContain('Card.gss'));
-  await vi.waitFor(() =>
-    expect(messages).toContainEqual(expect.objectContaining({ type: 'update' }))
-  );
-  messages.length = 0;
-  await writeFile(id, '.card {\n broken\n}');
-  await vi.waitFor(() =>
-    expect(messages).toContainEqual({
-      type: 'error',
-      err: expect.objectContaining({
-        id,
-        message: expect.stringContaining('GSS1001'),
-        loc: { file: id, line: 2, column: 1 },
-        frame: expect.stringContaining('2 |  broken')
+it.each(parseErrors)(
+  'reports %s over WebSocket, retains last good CSS and recovers',
+  async (bad, code) => {
+    const { root, id, server, container } = await fixture('.card { color: red; }', [], true);
+    await container.load((await container.resolveId('./Card.gss', `${root}/entry.ts`))!.id);
+    const previous = (await server.transformRequest('/@gss-l/central.css?direct'))!.code;
+    const url = new URL(server.resolvedUrls!.local[0]!);
+    url.protocol = 'ws:';
+    url.searchParams.set('token', server.config.webSocketToken);
+    const socket = new WebSocket(url, 'vite-hmr');
+    sockets.push(socket);
+    const messages: unknown[] = [];
+    socket.on('message', (data) => messages.push(JSON.parse(data.toString())));
+    await new Promise<void>((resolve, reject) => {
+      socket.once('open', resolve);
+      socket.once('error', reject);
+    });
+    await vi.waitFor(() => expect(server.watcher.getWatched()[root]).toContain('Card.gss'));
+    await vi.waitFor(() =>
+      expect(messages).toContainEqual(expect.objectContaining({ type: 'update' }))
+    );
+    messages.length = 0;
+    await writeFile(id, `.card {\n ${bad}\n}`);
+    await vi.waitFor(() =>
+      expect(messages).toContainEqual({
+        type: 'error',
+        err: expect.objectContaining({
+          id,
+          message: expect.stringContaining(code),
+          loc: { file: id, line: 2, column: 1 },
+          frame: expect.stringContaining(`2 |  ${bad}`)
+        })
       })
-    })
-  );
-  expect((await server.transformRequest('/@gss-l/central.css?direct'))!.code).toBe(previous);
-  messages.length = 0;
-  await writeFile(id, '.card { color: red; }');
-  await vi.waitFor(() =>
-    expect(messages).toContainEqual(
-      expect.objectContaining({
-        type: 'update',
-        updates: [expect.objectContaining({ type: 'css-update' })]
-      })
-    )
-  );
-  expect(messages).not.toContainEqual(expect.objectContaining({ type: 'full-reload' }));
-  expect((await server.transformRequest('/@gss-l/central.css?direct'))!.code).toBe(previous);
-});
+    );
+    expect((await server.transformRequest('/@gss-l/central.css?direct'))!.code).toBe(previous);
+    messages.length = 0;
+    await writeFile(id, '.card { color: red; }');
+    await vi.waitFor(() =>
+      expect(messages).toContainEqual(
+        expect.objectContaining({
+          type: 'update',
+          updates: [expect.objectContaining({ type: 'css-update' })]
+        })
+      )
+    );
+    expect(messages).not.toContainEqual(expect.objectContaining({ type: 'full-reload' }));
+    expect((await server.transformRequest('/@gss-l/central.css?direct'))!.code).toBe(previous);
+  }
+);
 
 it('formats the failed read snapshot even if the file has already changed', async () => {
   let replaced = false;

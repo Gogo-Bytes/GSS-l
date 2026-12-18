@@ -4,7 +4,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## V2 核心契约概览
 
-- **零阻断合法 CSS 原子化与跨文件复用**：废除旧版白名单门卫错误（`GSS1101`、`GSS1105`、`GSS1204`、`GSS1205`、`GSS1206`）与整文件非原子化回退（`GSS1104`）。未登记属性、厂商前缀、未来新属性、共存等权重状态（`:hover` vs `:focus`）、跨 `all: unset` 重置与兼容展开序列全部通过 `Bucket + OrderSlot` 机制直接原子化并支持跨文件去重复用；仅真实 CSS 语法错误（`GSS1001`）、全局资源冲突（`GSS1301`）、工程路径／哈希冲突／非法兼容目标（`GSS1401`–`GSS1403`）与非法显式资产绑定（`GSS1501`）拒绝提交。
+- **CSS 原子化与跨文件复用**：废除旧版白名单门卫错误（`GSS1101`、`GSS1105`、`GSS1204`、`GSS1205`、`GSS1206`）与整文件非原子化回退（`GSS1104`）。未登记属性、厂商前缀、未来新属性、共存等权重状态（`:hover` vs `:focus`）、跨 `all: unset` 重置与兼容展开序列全部通过 `Bucket + OrderSlot` 机制直接原子化并支持跨文件去重复用。CSS 语法错误（`GSS1001`）、未支持的 @ 规则（`GSS1002`）、全局资源冲突（`GSS1301`）、工程路径／哈希冲突／非法兼容目标（`GSS1401`–`GSS1403`）与非法显式资产绑定（`GSS1501`）拒绝提交。
 - **自然选择器与 `:global` 语义**：`.class` 默认本地作用域路径；裸标签／属性／伪类（如 `.card p`、`.card > ul > li:first-child`）无需包裹 `:global()`；`:global(.cls)` 仅用于引用外部全局类名；不含本地类的纯全局规则（如 `body`、`*, *::before`、`:root`）原样作为全局样式输出。
 - **零配置条件与层叠层**支持 `@media`、`@supports`、`@container`、具名和匿名 `@layer`。同槽媒体或同类容器查询默认先排简单断点（`max-width` 降序、`min-width` 升序），再排复杂查询。[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)支持通过 `config.conditions` 指定顺序，具名层顺序可通过 `config.layers` 指定。
 - **匿名层和原生作用域**支持在匿名层中正常导出本地类，输出保留各自独立的匿名块。`@scope (.panel) to (.stop)` 的根和边界使用 `styles.panel`、`styles.stop` 中的本地标记，内部的 `.card` 使用 `styles.card`。详见[复用边界](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)。
@@ -16,9 +16,10 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 - [选择器参数](ARCHITECTURE.md)中的 `1.5px` 不再生成名为 `5px` 的导出，保留选择器里的 View Transition 名称也不再改写为本地类。
 - [Lightning CSS 分项对照](PROPERTY-ORDER-DESIGN.md#lightning-probe)可独立验证现有拆分语法。生产编译器仍使用原有安全拆分约束。
-- **未知规则的本地作用域待决定**。Firefox 146 能执行 `@-moz-document url-prefix() { .card .title { color: red } }`。目前 GSS 保留原始类名，页面里的同名普通类可能变红，只挂编译后类名的元素却不匹配。`.card { @future { color: red } }` 中的块在当前编译结果中缺失。两者需要分别考虑内部选择器的语义和父规则内的声明次序。
-
-- 模块标记为 `atomic` 时仍可包含 `manifest.preservedRules`。纯全局规则和需要保留原生结构的选择器可以和本地原子共存。选择器中的本地类可改写为作用域标记。顶层未知块状 at-rule 的内部类可能保留字面拼写且没有对应的本地导出。样式规则里的未知 at-rule 可能整体丢失。接入时应同时检查作用域导出与实际匹配结果。
+- **[未支持的 @ 规则](ARCHITECTURE.md#css-admission)**。顶层、条件内和样式内的未知块或语句都会在嵌套展开前报 `GSS1002`，例如 `@-moz-document`、`@future`、`@apply`。请检查拼写和 GSS 版本，确需新语法时提交最小复现。Vite 开发期保留上次成功的样式，修正后恢复更新。生产构建会失败。
+- **已识别的 @ 规则**包括条件与层（`@media`、`@supports`、`@container`、`@scope`、`@starting-style`、`@layer`），顶层语句（`@charset` 作为编码信息处理，`@import`、`@custom-media` 保留），以及 `@font-face`、`@property` 和 `@keyframes`。动画还识别 `-webkit-`、`-moz-`、`-o-`、`-ms-` 前缀。
+- `@page` 和页边框规则、`@font-feature-values` 和字体特性子规则、`@counter-style`、`@font-palette-values`、`@position-try`、`@view-transition`、`@color-profile` 保留原生结构。规则名与所在上下文均需受支持。例如 `.card { @media all { @font-face { … } } }` 会报错。此检查不验证每个描述符或目标浏览器的支持情况。
+- 模块标记为 `atomic` 时仍可包含 `manifest.preservedRules`。纯全局规则和需要保留原生结构的选择器可以和本地原子共存。选择器中的本地类可改写为作用域标记。
 - [本地路径与伪元素](ARCHITECTURE.md)支持把不同媒体条件或层里的 `.title` 和 `.title::before` 组合到已声明的 `styles.panel.title`。保留 `::part(icon):hover` 的状态位置，`::slotted(.item)` 导出本地 `item`。使用 Shadow DOM 时仍需将对应样式放入正确的样式树。
 - CSS 解析与嵌套使用 PostCSS 工具链。属性写入依据 [Webref 生成表](../compiler/src/domain/webref-effects.generated.ts)和补充规则，[安全拆分](../compiler/src/domain/expand-safe-box.ts)另行判断。配置兼容目标时才使用 [Lightning CSS](../compiler/src/infrastructure/lightning-compatibility-transformer.ts) 做兼容转换。三引擎[属性写入审计](PROPERTY-ORDER-DESIGN.md#possible-writes)可发现排序遗漏，最终计算值仍由浏览器验证。
 
@@ -32,7 +33,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 - 字符串和 `url()` 形式的 [`@import`](PROPERTY-ORDER-DESIGN.md#stylesheet-header) 保留分号、条件和前置层顺序。宿主可以绑定直接导入的文件地址，外部 CSS 保留原类名。
 - **按负责人决定暂缓外部 CSS 的递归依赖**。Vite 7.3.6 生产构建中，`.gss` 直接导入的 `theme.css` 能加载，但其中的 `@import "./base.css"` 和 `url("./tile.svg")` 没有跟随打包。预览服务器对这两个文件返回了 HTML，来自 `base.css` 的颜色变量未生效。该复现只覆盖 Vite，不能据此推断其他宿主的行为。
 - [嵌套作用域](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)按最近的父样式规则解析起点。在 `@scope (.a) { .b { @scope (&) { color: red } } }` 中，编译后仅内层 `.b` 及其继承者变红。原生写法在 Chromium 145 上还会使外层 `.a` 变红。Firefox 146、WebKit 26 的原生结果和三引擎的编译结果一致。
-- **按负责人决定暂缓 `@namespace`**。当前聚合输出会丢弃该声明，`@namespace s "http://www.w3.org/2000/svg"; s|circle { color: red }` 编译成功后仍可能无法匹配。默认命名空间和同名前缀在不同文件中的隔离方式未确定。
+- **暂缓 `@namespace` 聚合**。默认命名空间和同名前缀在不同文件中的隔离方式未确定，含该声明的模块报 `GSS1002`。
 
 ## 全局规则与本地类的默认顺序
 

@@ -1,8 +1,8 @@
 # Compiler domain 设计入口
 
-本目录实现框架无关的 V2 CSS 语义、无阻断绑定与 `Bucket + OrderSlot` 原子排序。整体架构与契约先读 [V2 架构说明](../../../docs/ARCHITECTURE.md)，属性展开、方向优先级与复用细节另读 [属性展开、原子排序与复用](../../../docs/PROPERTY-ORDER-DESIGN.md)。
+本目录实现框架无关的 V2 CSS 语义、本地路径绑定与 `Bucket + OrderSlot` 原子排序。整体架构与契约先读 [V2 架构说明](../../../docs/ARCHITECTURE.md)，属性展开、方向优先级与复用细节另读 [属性展开、原子排序与复用](../../../docs/PROPERTY-ORDER-DESIGN.md)。
 
-所有合法 CSS 在本层均无阻断规划为原子规则或纯全局规则：无法证明互斥或胜者时通过 `orderSlot` 保留各自的 atom 和来源顺序，绝不抛出阻断式构建错误（旧版 `GSS1101`/`GSS1204`/`GSS1205`/`GSS1206` 及整模块 `preserved` 回退 `GSS1104` 已废除）。
+基础设施层在展开嵌套前按 [CSS 编译边界](../../../docs/ARCHITECTURE.md#css-admission) 拒绝未支持的 @ 规则（`GSS1002`）。本层接收已识别的结构，未登记属性仍可原子化。无法证明互斥或胜者时通过 `orderSlot` 保留各自的 atom 和来源顺序，不因排序歧义拒绝编译（旧版 `GSS1101`/`GSS1204`/`GSS1205`/`GSS1206` 及整模块 `preserved` 回退 `GSS1104` 已废除）。
 
 下表描述现行实现。开发排序逻辑前先读[模块内分级设计](../../../docs/PROPERTY-ORDER-DESIGN.md#rank-plan)。每个声明原子默认 rank 1，安全合并后分级。未配置时，模块内媒体竞争按书写顺序处理，同槽可以保序就不升级。
 

@@ -475,7 +475,7 @@ export function cssTokenBoundaries(text: string) {
     ) {
       urls.set(text.indexOf('(', token.start), token.end);
     }
-    if (token.type === TokenType.AtKeyword && text.slice(token.start, token.end).includes('\\')) {
+    if (token.type === TokenType.AtKeyword) {
       atKeywords.set(token.start, token.end);
     }
   }

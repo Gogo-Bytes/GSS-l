@@ -63,10 +63,10 @@ export function Card() {
 
 | 想了解什么 | 从这里读起 |
 | --- | --- |
-| 整体 V2 架构与契约？ | [V2 架构文档](docs/ARCHITECTURE.md)：无阻断全量 CSS 原子化、自然选择器与 `:global` 语义、零配置 `@media` / `@layer` 排序与零运行时编译替换。 |
+| 整体 V2 架构与契约？ | [V2 架构文档](docs/ARCHITECTURE.md)：CSS 编译边界与原子化、自然选择器与 `:global` 语义、零配置 `@media` / `@layer` 排序与零运行时编译替换。 |
 | 样式如何变成 CSS？ | [Compiler 设计入口](compiler/src/domain/README.md)：框架无关的核心绑定路径、处理声明；[排序与复用](docs/PROPERTY-ORDER-DESIGN.md)解释哪些声明可以共享 atom，哪些通过 `orderSlot` 保留顺序。 |
 | 动画也会原子化吗？ | class 上相同的 `animation` 或 `animation-name` 声明可以共享原子类；`@keyframes fade` 仍叫 `fade`，帧内声明不拆成类。[跨文件同名时不保证哪份定义生效](docs/ARCHITECTURE-DIRECTION.md#authored-animation-names)。需要不同效果请用不同名字。 |
-| 哪些 CSS 能写？ | 合法 CSS 零阻断编译：`.class` 默认本地作用域路径，`.card p` 等裸标签／属性无需 `:global()`，`:global(.ext)` 仅用于转义外部类名，纯全局规则（如 `body {}`、`:root {}`）原样透传；未知或未来 CSS 属性直接单声明原子化并跨文件复用。 |
+| 哪些 CSS 能写？ | [CSS 支持范围](docs/STATUS.md#css-coverage)中，`.class` 默认本地作用域路径，`.card p` 等裸标签／属性无需 `:global()`，`:global(.ext)` 仅用于转义外部类名，纯全局规则（如 `body {}`、`:root {}`）原样透传；未登记属性可直接原子化和复用。未支持的 @ 规则报 `GSS1002`。 |
 | JSX 为什么能直接传字符串？ | [V2 零运行时转换契约](docs/ARCHITECTURE.md)：`@gss-l/react` 在编译期将静态路径折叠为字符串字面量，跨组件直接作为普通 `string` 传递，不支持 `styles[variant]` 动态选路径（`GSS2002`）。 |
 | 生成的 CSS 如何加载？ | [Vite 宿主集成](integrations/vite/src/index.ts)：开发态 HMR 与生产态单 CSS 资源提取、资源 URL 绑定由宿主处理。开发与生产类名不同，SSR 与客户端应使用一致的命名模式。 |
 

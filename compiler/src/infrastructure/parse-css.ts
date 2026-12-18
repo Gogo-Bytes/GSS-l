@@ -7,11 +7,7 @@ import { declarationSource } from './postcss-declaration.js';
 /** The parser and its nodes always keep the original Input, including its source map. */
 export function parseCss(source: string | postcss.Input, from?: string): postcss.Root {
   const options = from === undefined ? undefined : { from };
-  if (
-    typeof source === 'string' &&
-    !source.includes('(') &&
-    !(source.includes('@') && source.includes('\\'))
-  ) {
+  if (typeof source === 'string' && !source.includes('(') && !source.includes('@')) {
     return postcss.parse(source, options);
   }
   const input = typeof source === 'string' ? new postcss.Input(source, options) : source;

@@ -195,7 +195,9 @@ describe('PostCSS adapter original-source provenance', () => {
     ]);
     const span = parsed.resources[0]!.source;
     expect(source.slice(span.start, span.end)).toContain('@KeYfRaMeS Spin { FrOm');
-    expect(parseStylesheet(id, '@Keyframes Spin { from { opacity: 0 } }').diagnostics).toEqual([]);
+    expect(
+      parseStylesheet(id, '@Keyframes Spin { from { opacity: 0 } }').diagnostics
+    ).toMatchObject([{ code: 'GSS1002', range: { start: 0, end: 10 } }]);
   });
 
   it('retains UTF-16 half-open spans through nesting splits, list expansion, CRLF and Unicode comments', () => {
