@@ -30,7 +30,7 @@ import type { NameAllocatorPort } from './name-allocator.js';
 import type { PlannedDeclaration } from './planned-declaration.js';
 import { renderWrappedCss } from './render-wrapped-css.js';
 import { planResource, type PlannedResource } from './resource-planning.js';
-import { renderModuleCode, toScopeSchema, type MutableScopeNode } from './scope-exports.js';
+import { renderModuleCode, toScopeExports, type MutableScopeNode } from './scope-exports.js';
 import { bindScopeConditions, renderNativeSelector } from './selector-rendering.js';
 import { collectAssetDependencies } from './stylesheet-assets.js';
 
@@ -194,12 +194,7 @@ function buildContributionResult(params: {
     getPhysicalDeclarations,
     getDeclarationOffsets
   } = params;
-  const exports = Object.fromEntries(
-    [...roots.entries()].map(([name, scope]) => [
-      name,
-      toScopeSchema(scope, nameAllocator.identities)
-    ])
-  );
+  const exports = toScopeExports(roots, nameAllocator.identities);
   const artifact: StyleModuleArtifact = {
     id: input.id,
     scopeSchema: { moduleId, exports },

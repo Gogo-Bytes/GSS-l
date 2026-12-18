@@ -16,6 +16,8 @@ export async function checkCurrentConditions(browser) {
   await checkStyleRuleLists(browser);
   await checkSvgGeometry(browser);
   await checkCompoundMarkers(browser);
+  await checkDeepClassReferences(browser);
+  await checkDynamicFunctions(browser);
   await checkHasListAgainstSibling(browser);
   await checkHasListValidity(browser);
   await checkObservedAnchors(browser);
@@ -746,6 +748,106 @@ async function checkSvgGeometry(browser) {
             : [1, 1, 2, 2, 0, 0, 'auto', 'auto', true, 4]
         );
       }
+    }
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkDeepClassReferences(browser) {
+  const source = `.group > .btn { display:block; margin-left:0 }
+    .group > :not(.check:first-child) + .btn { margin-left:calc(var(--stroke) * -1) }
+    .doc .block { display:block }
+    .doc .block pre:has(+ .copy) { min-height:52px }
+    .form .field { margin-left:-1px }
+    .form :where(.field) ~ label { padding-left:4px }
+    .field ~ .label { padding-right:5px }
+    .field:disabled ~ .label { opacity:.5 }`;
+  const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+  const update = session.replaceStylesheet({ id: '/p/Components.gss', source });
+  assert.deepEqual(update.diagnostics, []);
+  const { group, check, doc, copy, form, field } = update.module.scopeSchema.exports;
+  const page = await browser.newPage();
+  try {
+    for (const compiled of [false, true]) {
+      await page.setContent(`<!doctype html><style>${compiled ? session.finalize().css : source}</style>
+        <div style="--stroke:2px" class="${compiled ? group.selfClassName : 'group'}">
+          <i></i><button class="${compiled ? group.targets.btn.selfClassName : 'btn'}"></button>
+        </div>
+        <article class="${compiled ? doc.selfClassName : 'doc'}">
+          <div class="${compiled ? doc.targets.block.selfClassName : 'block'}">
+            <pre>code</pre><span class="${compiled ? copy.selfClassName : 'copy'}"></span>
+          </div>
+        </article>
+        <div class="${compiled ? form.selfClassName : 'form'}">
+          <input disabled class="${compiled ? form.targets.field.selfClassName : 'field'}">
+          <label class="${compiled ? field.targets.label.selfClassName : 'label'}"></label>
+        </div>`);
+      const states = await page.locator('input').evaluate(
+        (input, [exclude, sibling]) => {
+          const document = input.ownerDocument;
+          const style = (tag) => document.defaultView.getComputedStyle(document.querySelector(tag));
+          const read = () => [
+            style('button').marginLeft,
+            style('pre').minHeight,
+            style('input').marginLeft,
+            style('label').paddingLeft,
+            style('label').paddingRight,
+            style('label').opacity
+          ];
+          const initial = read();
+          input.classList.add(...sibling.split(' '));
+          document.querySelector('button').parentElement.style.setProperty('--stroke', '3px');
+          const combined = read();
+          document.querySelector('i').className = exclude;
+          document.querySelector('span').remove();
+          input.disabled = false;
+          return [initial, combined, read()];
+        },
+        compiled ? [check.selfClassName, field.selfClassName] : ['check', 'field']
+      );
+      assert.deepEqual(states, [
+        ['-2px', '52px', '-1px', '4px', compiled ? '0px' : '5px', compiled ? '1' : '0.5'],
+        ['-3px', '52px', '-1px', '4px', '5px', '0.5'],
+        ['0px', '0px', '-1px', '4px', '5px', '1']
+      ]);
+    }
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkDynamicFunctions(browser) {
+  const source = `.tile {
+    width: clamp(10px, round(up, var(--gap), 5px), 30px);
+    height: calc(var(--gap) + env(safe-area-inset-bottom, 0px));
+    color: light-dark(#126abc, oklch(80% .12 60));
+    background-color: color-mix(in oklab, currentcolor 50%, transparent);
+  }`;
+  const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+  const update = session.replaceStylesheet({ id: '/p/Tile.gss', source });
+  assert.deepEqual(update.diagnostics, []);
+  const page = await browser.newPage();
+  try {
+    const tile = update.module.scopeSchema.exports.tile.selfClassName;
+    await page.setContent(`<!doctype html><style>${source}\n${session.finalize().css}</style>
+      <div class="tile"></div><div class="${tile}"></div>`);
+    const [light, dark] = await page.locator('div').evaluateAll((nodes) => {
+      const root = nodes[0].ownerDocument.documentElement;
+      return ['light', 'dark'].map((scheme) => {
+        root.style.colorScheme = scheme;
+        root.style.setProperty('--gap', scheme === 'light' ? '12px' : '34px');
+        return nodes.map((el) => {
+          const s = el.ownerDocument.defaultView.getComputedStyle(el);
+          return [s.width, s.height, s.color, s.backgroundColor];
+        });
+      });
+    });
+    assert.deepEqual(light[0], light[1]);
+    assert.deepEqual(dark[0], dark[1]);
+    assert.deepEqual([light[0][0], dark[0][0]], ['15px', '30px']);
+    for (const [index, value] of light[0].entries()) {
+      assert.notEqual(value, dark[0][index]);
     }
   } finally {
     await page.close();

@@ -23,7 +23,7 @@ export const scope = [
   {
     feature: 'Compilation path',
     exercised:
-      'Both unchanged Board.gss and Detail.gss compile atomically: 2 atomic modules, 86 atomic rules, no fallback reasons or preserved business rules.',
+      'Both unchanged Board.gss and Detail.gss compile atomically: 2 atomic modules with no fallback reasons or preserved business rules.',
     limitation:
       'Bounded property-effect support adds only box-shadow, letter-spacing, text-transform and outline-offset. No shell-style bypass, atomization savings, arbitrary CSS or universal MVP acceptance claim.'
   },

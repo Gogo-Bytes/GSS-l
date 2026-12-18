@@ -4,6 +4,7 @@ export const scopeClassField = '$class';
 
 export type MutableScopeNode = {
   classNames: Set<string>;
+  referenceMarkers?: Set<string>;
   targets: Map<string, MutableScopeNode>;
 };
 
@@ -24,31 +25,41 @@ export function ensureScopePath(
   return current;
 }
 
-export function toScopeSchema(
-  scope: MutableScopeNode,
+export function addClassReference(
+  roots: Map<string, MutableScopeNode>,
+  name: string,
+  marker: string
+): void {
+  const scope = ensureScopePath(roots, [name]);
+  (scope.referenceMarkers ??= new Set()).add(marker);
+}
+
+export function toScopeExports(
+  roots: ReadonlyMap<string, MutableScopeNode>,
   identities?: ReadonlyMap<string, string>
-): ScopeNodeSchema {
-  return {
-    selfClassName: [...scope.classNames]
-      .sort((a, b) => {
-        const left = identities?.get(a) ?? a;
-        const right = identities?.get(b) ?? b;
-        if (left < right) {
-          return -1;
-        }
-        if (left > right) {
-          return 1;
-        }
-        return 0;
-      })
-      .join(' '),
-    targets: Object.fromEntries(
-      [...scope.targets.entries()].map(([name, target]) => [
-        name,
-        toScopeSchema(target, identities)
-      ])
-    )
+): Record<string, ScopeNodeSchema> {
+  const compare = (a: string, b: string) => {
+    const left = identities?.get(a) ?? a;
+    const right = identities?.get(b) ?? b;
+    return left < right ? -1 : left > right ? 1 : 0;
   };
+  // Native selectors see the final class of every path. Declaration and relation
+  // markers belong only to the paths selected by the planner.
+  function build(nodes: ReadonlyMap<string, MutableScopeNode>): Record<string, ScopeNodeSchema> {
+    return Object.fromEntries(
+      Array.from(nodes, ([name, scope]) => {
+        const references = roots.get(name)?.referenceMarkers ?? [];
+        return [
+          name,
+          {
+            selfClassName: [...scope.classNames, ...references].sort(compare).join(' '),
+            targets: build(scope.targets)
+          }
+        ];
+      })
+    );
+  }
+  return build(roots);
 }
 
 const reservedBindings = new Set([

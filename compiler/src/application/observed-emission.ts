@@ -4,7 +4,7 @@ import type { ObservedRelationIdentity } from '../domain/readable-name.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
 import type { ObservedDeclarationIdentity } from './planned-declaration.js';
-import { ensureScopePath } from './scope-exports.js';
+import { addClassReference, ensureScopePath } from './scope-exports.js';
 import {
   renderNativeSelector,
   renderNodeQualifiers,
@@ -247,7 +247,7 @@ function renderObservedBranch(
   const observedSelector = observation.observedClass
     ? (() => {
         const observedMarker = nameAllocator.createObservedMarker(relationIdentity);
-        ensureScopePath(roots, [observation.observedClass]).classNames.add(observedMarker);
+        addClassReference(roots, observation.observedClass, observedMarker);
         return `.${observedMarker}${observation.observedState ? `:${observation.observedState}` : ''}`;
       })()
     : renderNativeSelector(observation.observedResidual!, moduleId, nameAllocator, roots);

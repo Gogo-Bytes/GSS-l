@@ -16,7 +16,7 @@ import type {
 } from '../domain/readable-name.js';
 import type { DomWitness } from '../domain/selector-bindings.js';
 import type { NameAllocatorPort } from './name-allocator.js';
-import { ensureScopePath, type MutableScopeNode } from './scope-exports.js';
+import { addClassReference, type MutableScopeNode } from './scope-exports.js';
 
 export function renderObservedCombinator(
   relation: ObservedRelationIdentity['relation']
@@ -144,8 +144,8 @@ export function renderNativeSelector(
   const rewrite = (nodes: readonly selectorParser.Node[], global: boolean): void => {
     for (const node of [...nodes]) {
       if (node.type === 'class' && !global && isClassSelector(node.toString())) {
-        const marker = nameAllocator.createScopeMarker(moduleId, [node.value]);
-        ensureScopePath(roots, [node.value]).classNames.add(marker);
+        const marker = nameAllocator.createReferenceMarker(moduleId, node.value);
+        addClassReference(roots, node.value, marker);
         localMarkers?.add(marker);
         node.value = marker;
         continue;

@@ -247,6 +247,43 @@ describe('V2 CSS admission and atomic output', () => {
     expect(css).toContain(`@scope to (.${stop})`);
   });
 
+  it.each(['development', 'production'] as const)(
+    'shares local selector references with matching path ends only in %s',
+    (namingMode) => {
+      const session = createGssCompilerSession({ projectRoot: '/project', namingMode });
+      const id = '/project/Refs.gss';
+      const source = `.row .item { color: blue }
+        .row .other { color: green }
+        .item { color: red }
+        .item.active { opacity: .5 }
+        @scope (.item) { p { display: flex } }
+        .list:has(> .item) { display: grid }`;
+      const result = session.replaceStylesheet({ id, source });
+      expect(result.diagnostics).toEqual([]);
+      const { row, item } = result.module!.scopeSchema.exports;
+      const deep = row!.targets.item!.selfClassName.split(' ');
+      const shallow = item!.selfClassName.split(' ');
+      const { css, manifest } = session.finalize();
+      const markers = [
+        css.match(/@scope \(\.([\w-]+)\)/)?.[1],
+        css.match(/:has\(> \.([\w-]+)\)/)?.[1]
+      ];
+      for (const marker of markers) {
+        expect(shallow).toContain(marker);
+        expect(deep).toContain(marker);
+        expect(row!.targets.other!.selfClassName.split(' ')).not.toContain(marker);
+      }
+      for (const rule of manifest.rules.filter((r) => shallow.includes(r.className))) {
+        expect(deep).not.toContain(rule.className);
+      }
+      const updated = session.replaceStylesheet({ id, source: '.row .item { color: blue }' });
+      expect(
+        updated.module!.scopeSchema.exports.row!.targets.item!.selfClassName.split(' ')
+      ).toHaveLength(1);
+      expect(session.replaceStylesheet({ id, source }).module).toEqual(result.module);
+    }
+  );
+
   it('isolates identical @scope class references per module and shares native roots', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
     for (const id of ['/project/A.gss', '/project/B.gss']) {

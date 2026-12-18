@@ -12,6 +12,7 @@
 | 解析后的 selector 分支 | [parsed-stylesheet.ts](parsed-stylesheet.ts) | `ParsedSelectorNode` 绑定名称和条件。ownership 名称路径通过 `getOwnershipPath(nodes)` 按需派生，不存入规则、不缓存。展开前导 `:is()` 后的 `extraClassWeight` 仅补足[类权重](../../../docs/PROPERTY-ORDER-DESIGN.md#atomic-class-weight)，不增加路径节点或 DOM 条件。 |
 | 规则形态判断 | [rule-classification.ts](rule-classification.ts) | 谓词可重叠，不等同准入或 DOM 匹配；冲突检查还需单独排除 external target／condition。 |
 | Ownership 路径 | [ownership-path.ts](ownership-path.ts) | `getOwnershipPath` 从只读节点派生名称；实际 target／source 绑定独立。目标末节点相同，前缀按有序子序列匹配；声明胜出、关系规划、语义高度、背景准入和逻辑／物理冲突校验使用同一规则。这是 scope 组合关系，不证明 DOM 祖先或结构 selector。 |
+| 本地类引用 | [scope-exports.ts](../application/scope-exports.ts) | 原生选择器引用和观察对象按同模块路径末名共享标记。声明和结构端点仍按各自的规划路径导出。 |
 | 节点条件 | [parsed-stylesheet.ts](parsed-stylesheet.ts) | planner、语义高度与 ownership／结构输出直接读取同一 authored 节点的状态与属性，不合并 descendant 和结构 planner 的蕴含／互斥证明。 |
 | 条件与结构绑定 | [selector-bindings.ts](selector-bindings.ts) | 后代条件与结构关系共用完整绑定事实，先于各自的 effect 胜出筛选；原 rule 保留全部声明，绑定不保存可覆写的存活子集。ownership 前缀／尾部不是额外 DOM witness；结构入口要求真实运行时关系。planner 另建实例，不回写绑定；政策拒绝不等于无法绑定，尚非完整无优化输出。 |
 | 关系规划编排 | [plan-module-relations.ts](plan-module-relations.ts) | descendant、结构和 pseudo 按既有顺序规划与报告歧义；排序候选按原路径收集，candidate 与存活 instance 不能混用。 |

@@ -14,6 +14,10 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## CSS 处理边界
 
+- **真实样本**。整表检查 Bootstrap 5.3.3、Bulma 1.0.4、GitHub Markdown CSS 5.8.1、Mantine Core 7.17.8、Tailwind CSS 4.1.17 Preflight、Playwright Core 1.58.2 的五份界面 CSS 和 playground 的 `screen.css`，11 份均编译成功且本地类名集合吻合。第 12 份 Pico CSS 2.1.1 因 `@-moz-document` 明确报 `GSS1002`。
+- **组件对照**。Chromium 145、Firefox 146、WebKit 26 分别在三个视口和状态组合下对照完整原生样式与生产输出。11 份使用整表编译结果，Pico 仅在测试副本中移除上述厂商块。修复了深路径缺少本地引用标记导致的按钮组间距、圆角和代码块最小高度差异。[精简回归](../tests/browser/current-condition-check.mjs)还覆盖禁用表单项的[显式路径组合](ARCHITECTURE.md)。样本通过仅针对所测 DOM 和状态。
+- **现代函数**。独立探针改变主题、视口和变量，并排除无样式时结果相同的场景。18 组中有 16 组在上述三个引擎均生效且与原生一致，包括相对颜色、`color-mix()`、`light-dark()`、`round()`、`clamp()` 和 `env()`。另两组 `width: attr(data-gap px, 3px)` 和 `if(style(--state: active): 40px; else: 20px)` 仅在该版本 Chromium 生效。
+
 - [嵌套属性条件与转义类名](ARCHITECTURE.md)中的竖线不再导致整块样式丢失。Chromium、Firefox 和 WebKit 均已对照原生嵌套规则，核对 `[lang|=en]`、`[data-key="a|b"]`、`.a\|b` 在切换属性后对变量、简写和长手的影响。这项验证不涉及命名空间聚合。
 - [选择器参数](ARCHITECTURE.md)中的 `1.5px` 不再生成名为 `5px` 的导出，保留选择器里的 View Transition 名称也不再改写为本地类。
 - [Lightning CSS 分项对照](PROPERTY-ORDER-DESIGN.md#lightning-probe)可独立验证现有拆分语法。生产编译器仍使用原有安全拆分约束。

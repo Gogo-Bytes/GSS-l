@@ -553,7 +553,8 @@ try {
   );
   assert.deepEqual(fallbackReasons, []);
   assert.deepEqual(manifest.compiler.preservedRules, []);
-  assert.equal(manifest.compiler.rules.length, 137);
+  assert.equal(manifest.compiler.rules.length, 132);
+  assert.equal(manifest.compiler.rules.flatMap((rule) => rule.origins).length, 168);
   for (const property of ['box-shadow', 'letter-spacing', 'text-transform', 'outline-offset']) {
     assert.ok(
       manifest.compiler.rules.some((rule) => rule.property === property),

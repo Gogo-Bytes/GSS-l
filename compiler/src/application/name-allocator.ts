@@ -17,6 +17,7 @@ export type NameAllocatorPort = {
   readonly identities?: ReadonlyMap<string, string>;
   reserveExternalName(name: string): void;
   createScopeMarker(moduleId: string, path: readonly string[]): string;
+  createReferenceMarker(moduleId: string, name: string): string;
   createAtomicName(identity: PureDeclarationIdentity): string;
   createHasSubjectMarker(identity: ObservedRelationIdentity): string;
   createObservedMarker(identity: ObservedRelationIdentity): string;
@@ -92,6 +93,8 @@ export function createDefaultNameAllocator(
     },
     createScopeMarker: (moduleId, path) =>
       allocate(createReadableScopeMarker(moduleId, path), 'scope'),
+    createReferenceMarker: (moduleId, name) =>
+      allocate(`${createReadableScopeMarker(moduleId, [name])}--reference`, 'scope'),
     createSourceMarker: (moduleId, path, condition, layer) =>
       allocate(createReadableSourceMarker(moduleId, path, condition, layer), 'scope'),
     createAtomicName(identity) {
