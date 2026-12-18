@@ -75,7 +75,7 @@ export function emitAtomicRules(input: {
 
   const ownershipGroups = planOwnershipTargets(
     plannedDescendants ? [] : ownershipRules,
-    localRules
+    input.relationPlan.declaredPaths
   );
   emitOwnershipRules({
     ...context,

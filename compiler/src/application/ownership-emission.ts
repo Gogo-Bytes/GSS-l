@@ -14,7 +14,8 @@ import { ensureScopePath } from './scope-exports.js';
 import {
   canonicalAttributeCondition,
   renderNodeQualifiers,
-  renderWitnessSelector
+  renderWitnessSelector,
+  simpleStateKey
 } from './selector-rendering.js';
 
 export function emitOwnershipRules(
@@ -202,7 +203,7 @@ function resolveSingleWitnessStateKey(
   if (attribute) {
     return canonicalAttributeCondition(attribute);
   }
-  return states.length > 0 ? states.join(':') : 'self';
+  return simpleStateKey(states);
 }
 
 function emitPureOwnershipGroups(

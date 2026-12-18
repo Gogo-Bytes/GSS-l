@@ -1,6 +1,6 @@
 # GSS 支持范围与验证记录
 
-GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECTURE.md)）。全仓 12 个工作区包均已活跃，覆盖 `@gss-l/compiler`（零阻断全量合法 CSS 原子化与跨文件复用）、`@gss-l/react`（构建期零运行时静态路径字符串折叠）以及基于 `@gss-l/integration-preparation` 共享宿主核心层构建的四大宿主插件：`@gss-l/vite`、`@gss-l/webpack`、`@gss-l/rspack` 与 `@gss-l/rsbuild`（生产模式统一零运行时擦除）。历史架构演进背景见[架构方向](ARCHITECTURE-DIRECTION.md)与[属性排序设计](PROPERTY-ORDER-DESIGN.md)。
+GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECTURE.md)）。全仓 12 个工作区包均已活跃，覆盖 `@gss-l/compiler`（本地样式原子化、原生规则保留与跨文件复用）、`@gss-l/react`（构建期零运行时静态路径字符串折叠）以及基于 `@gss-l/integration-preparation` 共享宿主核心层构建的四大宿主插件：`@gss-l/vite`、`@gss-l/webpack`、`@gss-l/rspack` 与 `@gss-l/rsbuild`（生产模式统一零运行时擦除）。历史架构演进背景见[架构方向](ARCHITECTURE-DIRECTION.md)与[属性排序设计](PROPERTY-ORDER-DESIGN.md)。
 
 ## V2 核心契约概览
 
@@ -13,6 +13,10 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 <a id="css-coverage"></a>
 
 ## CSS 处理边界
+
+- 模块标记为 `atomic` 时仍可包含 `manifest.preservedRules`。纯全局规则和需要保留原生结构的选择器可以和本地原子共存。选择器中的本地类可改写为作用域标记。未知块状 at-rule 会原样保留，内部类不保证有本地导出。接入时应同时检查作用域导出与实际匹配结果。
+- [本地路径与伪元素](ARCHITECTURE.md)支持把不同媒体条件或层里的 `.title` 和 `.title::before` 组合到已声明的 `styles.panel.title`。保留 `::part(icon):hover` 的状态位置，`::slotted(.item)` 导出本地 `item`。使用 Shadow DOM 时仍需将对应样式放入正确的样式树。
+- CSS 解析与嵌套使用 PostCSS 工具链。属性写入依据 [Webref 生成表](../compiler/src/domain/webref-effects.generated.ts)和补充规则，[安全拆分](../compiler/src/domain/expand-safe-box.ts)另行判断。配置兼容目标时才使用 [Lightning CSS](../compiler/src/infrastructure/lightning-compatibility-transformer.ts) 做兼容转换。三引擎[属性写入审计](PROPERTY-ORDER-DESIGN.md#possible-writes)可发现排序遗漏，最终计算值仍由浏览器验证。
 
 - [模块内分级](PROPERTY-ORDER-DESIGN.md#rank-plan)已按 [#73](https://github.com/Gogo-Bytes/GSS-l/issues/73) 实施。默认 rank 1，合并安全的同值写入后分级。同级条件顺序已能保证作者顺序时不升级。正反断点的两模块共享三个版本。显式配置与源码冲突的最终优先级仍待决定。
 - 同文件同层的同名 `@keyframes` 与 `@property` 保留未配置的媒体竞争顺序。先写 640px 的 0.4，再写 1200px 横屏的 0.8，1280px 横屏下两者均为 0.8。顺序互换均为 0.4。同上下文的冲突诊断及跨文件动画名约定保持不变。

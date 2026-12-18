@@ -355,7 +355,9 @@ Node 22.22.3、zlib 1.3.1-e00f703、Brotli 1.1.0；gzip level 9、Brotli quality
 - `columns` 的写入包括 `column-width`、`column-count`、`column-height` 和隐式重置的 `column-wrap`。因此 `columns:2; column-wrap:nowrap` 应保留后写的 `nowrap`。依据是 [CSS Multi-column Layout 2](https://drafts.csswg.org/css-multicol-2/#columns)。
 - [CSS Borders 4 的单侧角形状简写](https://drafts.csswg.org/css-borders-4/#propdef-corner-top-shape)各写入两个角。`corner-top-shape` 与 `corner-left-shape` 都写左上角，另一个角仍各自生效。逻辑角和物理角的映射由浏览器决定，沿用 GSS 逻辑在前、物理在后的优先级。
 - [Compositing 1](https://drafts.csswg.org/compositing-1/#background-blend-mode) 要求 `background` 重置 `background-blend-mode`。本机 Chromium 145、Firefox 146、WebKit 26 在 `background-blend-mode:multiply; background:red` 下均保留 `multiply`。负责人决定保留两条声明及其竞争顺序，让浏览器判断重置，允许多一个原子。注册表保留可能发生的重置，[剪枝使用的写入集合](../compiler/src/domain/atomization-writes.ts)排除这项不确定写入。纯路径和带条件的规则共用这一判断。
-- [模块排序](../compiler/src/domain/module-order-policy.ts)把可能竞争的兼容拼写关联起来，例如 `page-break-inside` 与 `break-inside`、`-webkit-mask` 与 `mask-image`、`border-spacing` 与 `-webkit-border-horizontal-spacing`。同名去前缀后已登记的 `-webkit-` 属性及已核查的特殊映射只用于排序和复用限制，输出和原子身份保留原属性名。一个引擎接受别名，不代表另一引擎也接受，不能据此互删。`-webkit-margin-start` 按逻辑侧参与竞争，在同权重横排 LTR 下仍由物理 `margin-left` 胜出。
+- [模块排序](../compiler/src/domain/module-order-policy.ts)把可能竞争的兼容拼写关联起来，例如 `page-break-inside` 与 `break-inside`、`-webkit-mask` 与 `mask-image`、`border-spacing` 与 `-webkit-border-horizontal-spacing`。去掉 `-webkit-`、`-moz-` 或 `-epub-` 后已登记的属性及已核查的特殊映射（例如 `scroll-snap-margin` 和 `scroll-margin`）只用于排序和复用限制，输出和原子身份保留原属性名。一个引擎接受别名，不代表另一引擎也接受，不能据此互删。`-webkit-margin-start` 按逻辑侧参与竞争，在同权重横排 LTR 下仍由物理 `margin-left` 胜出。
+
+可运行 `pnpm --filter @gss-l/testing property-effects:audit --aliases`。在原有 Chromium 登记表检查之外，[审计脚本](../tests/browser/property-effects-audit.mjs)使用 Chromium、Firefox 和 WebKit 对 MDN 目录、浏览器暴露的属性与前缀候选逐项设置 `initial`，把 CSSOM 枚举的异名写入与模块排序判断对照。查看 `artifacts/property-effects-audit/aliases.json` 中各引擎的 `missing`。这些观察用于发现遗漏，不自动写入生产表，也不证明所有值、别名或隐式重置都已覆盖。
 
 登记写入不授权拆开动态值。测试覆盖[两种声明顺序与跨作用域组合](../compiler/test/fixed-module-ranks.test.ts)，并在[浏览器中切换变量](../tests/browser/declaration-fallback-check.mjs)，区分变量缺失、循环引用和替换后值不合法的结果。
 

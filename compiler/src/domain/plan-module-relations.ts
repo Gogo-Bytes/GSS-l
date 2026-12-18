@@ -40,10 +40,23 @@ export function planModuleRelations(
     contextualRules.length > 0 ||
     descendantRules.some((rule) => !isPureOwnershipRule(rule));
 
-  const declaredPaths = semanticRules.flatMap(({ nodes }) => {
-    const path = getOwnershipPath(nodes);
-    return path.map((_, index) => path.slice(0, index + 1));
-  });
+  const byPath = new Map<string, { path: readonly string[]; ownership: boolean }>();
+  for (const rule of semanticRules) {
+    const authoredPath = getOwnershipPath(rule.nodes);
+    authoredPath.forEach((_, index) => {
+      const path = authoredPath.slice(0, index + 1);
+      const key = path.join('\0');
+      const ownership = rule.relations
+        .slice(0, index)
+        .every((relation) => relation === 'descendant');
+      byPath.set(key, {
+        path,
+        ownership: ownership || (byPath.get(key)?.ownership ?? false)
+      });
+    });
+  }
+  const targets = [...byPath.values()];
+  const declaredPaths = targets.map(({ path }) => path);
 
   const plannedDescendants = hasDescendantConditions
     ? planDescendantConditions(
@@ -58,7 +71,7 @@ export function planModuleRelations(
     orderedRules
   );
 
-  const plannedPseudos = planPseudoElementConditions(localRules, orderedRules);
+  const plannedPseudos = planPseudoElementConditions(localRules, targets, orderedRules);
 
   const observedSubjects: OwnedTargetBinding[] = hasRules.map((rule) => ({
     rule,

@@ -17,8 +17,22 @@ const orderAliases = new Map<string, string>([
   ['-webkit-mask-position-y', 'mask-position'],
   ['mask-position-x', 'mask-position'],
   ['mask-position-y', 'mask-position'],
-  ['-webkit-mask-box-image', 'mask-border']
+  ['-webkit-mask-box-image', 'mask-border'],
+  ['-webkit-mask-source-type', 'mask-source-type'],
+  ['-webkit-text-decoration-skip', 'text-decoration-skip-ink'],
+  ['-webkit-font-smoothing', '-moz-osx-font-smoothing'],
+  ['-epub-text-combine', '-webkit-text-combine'],
+  ['-epub-writing-mode', 'writing-mode'],
+  ['supported-color-schemes', 'color-scheme'],
+  ['color-adjust', 'print-color-adjust'],
+  ['font-width', 'font-stretch']
 ]);
+for (const side of ['', '-top', '-right', '-bottom', '-left']) {
+  orderAliases.set(`scroll-snap-margin${side}`, `scroll-margin${side}`);
+}
+for (const suffix of ['align', 'direction', 'orient', 'pack', 'ordinal-group', 'flex']) {
+  orderAliases.set(`-webkit-box-${suffix}`, `-moz-box-${suffix}`);
+}
 for (const suffix of ['source', 'slice', 'width', 'outset', 'repeat']) {
   orderAliases.set(`-webkit-mask-box-image-${suffix}`, `mask-border-${suffix}`);
 }
@@ -32,7 +46,15 @@ for (const prefix of ['', 'min-', 'max-']) {
 }
 for (const property of [
   'app-region',
+  'column-fill',
   'column-span',
+  'perspective-origin-x',
+  'perspective-origin-y',
+  'transform-origin-x',
+  'transform-origin-y',
+  'transform-origin-z',
+  'text-underline-position',
+  'writing-mode',
   'hyphenate-character',
   'shape-image-threshold',
   'shape-margin',
@@ -46,11 +68,14 @@ for (const [legacy, side] of [
   ['start', 'inline-start'],
   ['end', 'inline-end']
 ]) {
-  for (const box of ['margin', 'padding', 'border']) {
-    orderAliases.set(`-webkit-${box}-${legacy}`, `${box}-${side}`);
-  }
-  for (const aspect of ['width', 'style', 'color']) {
-    orderAliases.set(`-webkit-border-${legacy}-${aspect}`, `border-${side}-${aspect}`);
+  const prefixes = legacy === 'start' || legacy === 'end' ? ['-moz-', '-webkit-'] : ['-webkit-'];
+  for (const prefix of prefixes) {
+    for (const box of ['margin', 'padding', 'border']) {
+      orderAliases.set(`${prefix}${box}-${legacy}`, `${box}-${side}`);
+    }
+    for (const aspect of ['width', 'style', 'color']) {
+      orderAliases.set(`${prefix}border-${legacy}-${aspect}`, `border-${side}-${aspect}`);
+    }
   }
 }
 
@@ -59,11 +84,10 @@ function orderProperty(property: string): string {
   if (alias) {
     return alias;
   }
-  if (!property.startsWith('-webkit-')) {
-    return property;
-  }
-  const standard = property.slice('-webkit-'.length);
-  return !standard.startsWith('-') && isRegisteredPropertyEffect(standard) ? standard : property;
+  const standard = property.replace(/^-(?:webkit|moz|epub)-/, '');
+  return standard !== property && !standard.startsWith('-') && isRegisteredPropertyEffect(standard)
+    ? standard
+    : property;
 }
 
 export function propertiesMayOverlapForModuleOrder(left: string, right: string): boolean {

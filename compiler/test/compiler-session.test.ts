@@ -1523,6 +1523,63 @@ describe('GssCompilerSession', () => {
     expect(compiler.finalize().manifest.rules).toHaveLength(1);
   });
 
+  it.each(['', '.other:hover { opacity: 0.5 }'])(
+    'binds terminal declarations across conditions and layers with %s',
+    (extra) => {
+      const compiler = createGssCompilerSession({ projectRoot: '/project' });
+      const result = compiler.replaceStylesheet({
+        id: 'Responsive.gss',
+        source: `.panel .title { margin: 2px }
+          .list .title p { color: red }
+          @layer ui { @media (min-width: 600px) {
+            .title { color: green }
+            .title::before { content: "!" }
+          } }
+          ${extra}`
+      });
+      const { panel, list, title } = result.module!.scopeSchema.exports;
+      expect(title!.selfClassName.split(' ')).toHaveLength(2);
+      for (const owner of [panel, list]) {
+        expect(owner!.targets.title!.selfClassName.split(' ')).toEqual(
+          expect.arrayContaining(title!.selfClassName.split(' '))
+        );
+      }
+    }
+  );
+
+  it('keeps an unknown :self predicate separate from unconditional atoms', () => {
+    const compiler = createGssCompilerSession({ projectRoot: '/project' });
+    const result = compiler.replaceStylesheet({
+      id: 'States.gss',
+      source: '.base { color:red } .test:self { color:red } .test:self::before { color:blue }'
+    });
+    const { base } = result.module!.scopeSchema.exports;
+    const css = compiler.finalize().css;
+    expect(css).toContain(`.${base!.selfClassName} {`);
+    expect(css).toContain(':self {');
+    expect(css).toContain(':self::before {');
+  });
+
+  it('binds local slotted selectors per module and preserves global and transition names', () => {
+    const compiler = createGssCompilerSession({ projectRoot: '/project' });
+    for (const id of ['A.gss', 'B.gss']) {
+      const result = compiler.replaceStylesheet({
+        id,
+        source: `.slot::slotted(:is(.item,:global(.ext))) {color:red}
+          .slot:has(.flag)::slotted(.item) {color:blue}
+          .card::view-transition-old(*.hero) {opacity:0}`
+      });
+      const { item, ext, hero } = result.module!.scopeSchema.exports;
+      expect(ext).toBeUndefined();
+      expect(hero).toBeUndefined();
+      const css = compiler.finalize().css;
+      expect(css).toContain(`::slotted(:is(.${item!.selfClassName},.ext))`);
+      expect(css).toContain(`)::slotted(.${item!.selfClassName})`);
+      expect(css).toContain('::view-transition-old(*.hero)');
+    }
+    expect(compiler.finalize().css.match(/::slotted\(:is/g)).toHaveLength(2);
+  });
+
   it('accumulates terminal pseudo declarations into declared descendant targets and structural prefixes', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
     const replacement = compiler.replaceStylesheet({

@@ -265,8 +265,10 @@ function localFunctionalStrength(
   if (
     path.externalTarget ||
     path.externalCondition ||
-    path.nodes.some((n) => n.pseudoElement || n.tagPrefix) ||
-    !path.nodes.some((n) => n.hasConditions.length > 0 || n.states.some((s) => s.includes('(')))
+    path.nodes.some((n) => n.tagPrefix) ||
+    !path.nodes.some(
+      (n) => n.pseudoElement || n.hasConditions.length > 0 || n.states.some((s) => s.includes('('))
+    )
   ) {
     return undefined;
   }
@@ -421,6 +423,7 @@ function parseOwnedCompound(
     hasConditions: [],
     externalQualifiers: [],
     pseudoElement: null,
+    pseudoSubject: null,
     terminalExternalClassOnlyCondition: undefined,
     terminalExternalClassCount: 0
   };
@@ -448,7 +451,10 @@ function parseOwnedCompound(
       states: shouldSortStates ? [...acc.states].sort() : acc.states,
       attributes: acc.attributes,
       hasConditions: acc.hasConditions,
-      pseudoElement: acc.pseudoElement
+      pseudoElement: acc.pseudoElement,
+      ...(acc.pseudoSubject && acc.pseudoSubject !== acc.pseudoElement
+        ? { pseudoSubject: acc.pseudoSubject }
+        : {})
     },
     terminalExternalClassOnlyCondition: acc.terminalExternalClassOnlyCondition,
     terminalExternalClassCount: acc.terminalExternalClassCount
@@ -485,6 +491,7 @@ type OwnedCompoundAccumulator = {
   hasConditions: ParsedHasGroup[];
   externalQualifiers: string[];
   pseudoElement: string | null;
+  pseudoSubject: string | null;
   terminalExternalClassOnlyCondition: string | undefined;
   terminalExternalClassCount: number;
 };
@@ -499,7 +506,12 @@ function applyOwnedPseudoPart(
     if (acc.pseudoElement !== null) {
       return false;
     }
+    acc.pseudoSubject = part.value.slice(2);
     acc.pseudoElement = part.toString().slice(2);
+    return true;
+  }
+  if (acc.pseudoElement !== null) {
+    acc.pseudoElement += part.toString();
     return true;
   }
   if (part.value === ':global') {

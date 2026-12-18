@@ -2,7 +2,7 @@ import type { GssDiagnostic } from '../public-types.js';
 import { propertySpelling } from './declaration-name.js';
 import { admittedPropertiesMayOverlap } from './module-order-policy.js';
 import type { ParsedDeclaration, ParsedStyleRule } from './parsed-stylesheet.js';
-import { isLocalElementRule, isPureOwnershipRule } from './rule-classification.js';
+import { isLocalElementRule, isPureOwnershipRule, pseudoSubject } from './rule-classification.js';
 
 export function declarationSequence(declaration: ParsedDeclaration): readonly ParsedDeclaration[] {
   const { fallbacks = [], important, value, source } = declaration;
@@ -114,7 +114,7 @@ function collectNonAdjacentOverlaps(rules: readonly ParsedStyleRule[]): Set<Pars
 function cascadeSubject(rule: ParsedStyleRule): string {
   return rule.externalTarget
     ? `ext:${rule.externalTarget.selector}`
-    : `el:${rule.nodes.at(-1)?.pseudoElement ?? ''}`;
+    : `el:${pseudoSubject(rule) ?? ''}`;
 }
 
 function rulesShareSubjectOverlap(a: ParsedStyleRule, b: ParsedStyleRule): boolean {

@@ -54,20 +54,9 @@ export function renderAttributeCondition(condition: ParsedAttributeCondition): s
   return attribute.toString();
 }
 
-export function renderStateSuffix(
-  states: readonly string[],
-  moduleId: string,
-  nameAllocator: NameAllocatorPort,
-  roots: Map<string, MutableScopeNode>,
-  localMarkers?: Set<string>
-): string {
-  return states
-    .map((state) =>
-      state === 'self'
-        ? ''
-        : renderNativeSelector(`:${state}`, moduleId, nameAllocator, roots, localMarkers)
-    )
-    .join('');
+export function simpleStateKey(states: readonly string[]): string {
+  const key = states.join(':');
+  return key === 'self' ? ':self' : key || 'self';
 }
 
 export function renderNodeQualifiers(
@@ -76,11 +65,13 @@ export function renderNodeQualifiers(
   nameAllocator: NameAllocatorPort,
   roots: Map<string, MutableScopeNode>,
   localMarkers?: Set<string>
-): { prefix: string; suffix: string } {
+) {
   const prefix = node.tagPrefix ?? '';
   const external = (node.externalQualifiers ?? []).join('');
   const attrs = node.attributes.map(renderAttributeCondition).join('');
-  const states = renderStateSuffix(node.states, moduleId, nameAllocator, roots, localMarkers);
+  const states = node.states
+    .map((state) => renderNativeSelector(`:${state}`, moduleId, nameAllocator, roots, localMarkers))
+    .join('');
   // Observations on an anchor (including an external target's owner) must
   // stay on that node. Each group is required, its alternatives form a list.
   const observations = node.hasConditions
@@ -97,11 +88,13 @@ export function renderNodeQualifiers(
       return `:has(${branches.join(',')})`;
     })
     .join('');
-  const pseudo = node.pseudoElement ? `::${node.pseudoElement}` : '';
-  return {
-    prefix,
-    suffix: `${external}${attrs}${states}${observations}${pseudo}`
-  };
+  const subjectSuffix = `${external}${attrs}${states}${observations}`;
+  const tail = node.pseudoElement ? `::${node.pseudoElement}` : '';
+  const pseudoSuffix =
+    node.pseudoSubject && !node.pseudoSubject.startsWith('view-transition')
+      ? renderNativeSelector(tail, moduleId, nameAllocator, roots, localMarkers)
+      : tail;
+  return { prefix, subjectSuffix, pseudoSuffix, suffix: subjectSuffix + pseudoSuffix };
 }
 
 export function bindScopeConditions(

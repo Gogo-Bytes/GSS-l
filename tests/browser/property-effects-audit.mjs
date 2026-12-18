@@ -4,7 +4,9 @@ import console from 'node:console';
 import { URL } from 'node:url';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { chromium } from 'playwright';
+import process from 'node:process';
+import { chromium, firefox, webkit } from 'playwright';
+import { propertiesMayOverlapForModuleOrder } from '../../compiler/dist/domain/module-order-policy.js';
 import { classifyPropertyEffect } from '../../compiler/dist/domain/property-effects.js';
 
 const require = createRequire(import.meta.url);
@@ -91,6 +93,55 @@ const controls = [
   return { property, injected };
 });
 
+async function auditOrderAliases(engine) {
+  const browser = await engine.launch();
+  try {
+    const page = await browser.newPage();
+    const observed = await page.evaluate((catalogNames) => {
+      const style = document.createElement('i').style;
+      const names = new Set(catalogNames);
+      for (const key in style) {
+        if (typeof style[key] !== 'string') {
+          continue;
+        }
+        names.add(
+          key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()).replace(/^webkit-/, '-webkit-')
+        );
+      }
+      for (const name of [...names]) {
+        if (!name.startsWith('-')) {
+          for (const prefix of ['-webkit-', '-moz-', '-epub-']) {
+            names.add(prefix + name);
+          }
+        }
+      }
+      const writes = [];
+      for (const property of names) {
+        if (property === 'all') {
+          continue;
+        }
+        style.cssText = '';
+        style.setProperty(property, 'initial');
+        for (const effect of style) {
+          if (property !== effect) {
+            writes.push([property, effect]);
+          }
+        }
+      }
+      return writes;
+    }, Object.keys(catalog));
+    const missing = observed.filter(
+      ([property, effect]) => !propertiesMayOverlapForModuleOrder(property, effect)
+    );
+    console.log(
+      `${engine.name()} ${browser.version()} — ${observed.length} writes, ${missing.length} missing order relationships`
+    );
+    return { engine: engine.name(), version: browser.version(), observed, missing };
+  } finally {
+    await browser.close();
+  }
+}
+
 const report = {
   catalog: `mdn-data@${require('mdn-data/package.json').version}`,
   chromium: engine,
@@ -109,4 +160,12 @@ console.log(
 );
 for (const row of candidates) {
   console.log(`${row.property} (${row.kind}, ${row.status}): ${row.missing.join(', ')}`);
+}
+
+if (process.argv.includes('--aliases')) {
+  const engines = [];
+  for (const engine of [chromium, firefox, webkit]) {
+    engines.push(await auditOrderAliases(engine));
+  }
+  await writeFile(new URL('aliases.json', dir), JSON.stringify(engines, null, 2) + '\n');
 }

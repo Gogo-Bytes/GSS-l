@@ -65,6 +65,8 @@ export type ParsedSelectorNode = {
   readonly attributes: readonly ParsedAttributeCondition[];
   readonly hasConditions: readonly ParsedHasGroup[];
   readonly pseudoElement: string | null;
+  /** Distinct arguments or trailing states can still match the same part or slotted node. */
+  readonly pseudoSubject?: string;
 };
 
 export type ParsedSelector = {

@@ -11,7 +11,11 @@ import { boundPredicates } from '../domain/selector-bindings.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
 import { ensureScopePath } from './scope-exports.js';
-import { renderNodeQualifiers, renderWitnessSelector } from './selector-rendering.js';
+import {
+  renderNodeQualifiers,
+  renderWitnessSelector,
+  simpleStateKey
+} from './selector-rendering.js';
 
 export function emitPseudoRules(
   input: AtomicEmissionContext & {
@@ -50,8 +54,8 @@ function emitPseudoInstance(
   const node = rule.nodes.at(-1)!;
   const pseudoElement = node.pseudoElement!;
   const localMarkers = new Set<string>();
-  const { prefix, suffix } = renderNodeQualifiers(
-    { ...node, pseudoElement: null },
+  const { prefix, suffix, subjectSuffix } = renderNodeQualifiers(
+    node,
     moduleId,
     nameAllocator,
     roots,
@@ -60,7 +64,7 @@ function emitPseudoInstance(
   const hasExtraTests = Boolean(
     node.attributes.length > 0 || node.tagPrefix || node.externalQualifiers?.length
   );
-  const state = hasExtraTests ? `compound:${prefix}|${suffix}` : node.states.join(':') || 'self';
+  const state = hasExtraTests ? `compound:${prefix}|${subjectSuffix}` : simpleStateKey(node.states);
   const stateMarkers = [...localMarkers];
   const classWeight = witnesses[0]!.classWeight;
 
@@ -84,7 +88,7 @@ function emitPseudoInstance(
     };
     const className = nameAllocator.createAtomicName(identity);
     scope.classNames.add(className);
-    const fullSelector = `${prefix}${`.${className}`.repeat(classWeight)}${suffix}::${pseudoElement}`;
+    const fullSelector = `${prefix}${`.${className}`.repeat(classWeight)}${suffix}`;
     rules.push({
       kind: state === 'self' ? 'pure-atom' : 'contextual-atom',
       identity,

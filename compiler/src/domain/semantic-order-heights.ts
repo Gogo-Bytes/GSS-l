@@ -60,6 +60,23 @@ function collectTiedStrengths(family: readonly OrderOccurrence[]): Set<string> {
   return tiedStrengths;
 }
 
+function samePseudoStrength(a: OrderOccurrence, b: OrderOccurrence): boolean {
+  const pseudo = a.instance.rule.nodes.at(-1)?.pseudoElement;
+  if (!pseudo) {
+    return true;
+  }
+  // A host state can tie a state on the part itself. Only equal tails
+  // allow us to compare host refinements without reordering that tie.
+  if (pseudo !== b.instance.rule.nodes.at(-1)?.pseudoElement) {
+    return false;
+  }
+  const left = occurrenceStrength(a);
+  const right = occurrenceStrength(b);
+  return left !== undefined && right !== undefined
+    ? left === right
+    : a.instance.specificity === b.instance.specificity;
+}
+
 export function semanticOrderHeights(
   family: readonly OrderOccurrence[],
   withinNativeStrength = false
@@ -75,6 +92,7 @@ export function semanticOrderHeights(
       }
     }
     if (
+      !samePseudoStrength(a, b) ||
       isOpaqueRule(a.instance.rule) ||
       isOpaqueRule(b.instance.rule) ||
       !propertiesMayOverlapForModuleOrder(a.propertyKey, b.propertyKey) ||

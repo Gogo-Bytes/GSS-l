@@ -44,6 +44,34 @@ it.each(['.a::before, .a::after', '.a::after, .a::before'])(
   }
 );
 
+it('retains zero-weight host refinement when another part is declared', () => {
+  for (const extra of ['', '.other::part(other){color:blue}']) {
+    const session = compile(
+      '.card:where(:hover)::part(icon){color:green}.card::part(icon){color:red}' + extra
+    );
+    expect(
+      session
+        .finalize()
+        .manifest.rules.filter((rule) => matchingSelector(rule).includes('::part(icon)'))
+        .map((rule) => rule.value)
+    ).toEqual(['red', 'green']);
+  }
+});
+
+it('preserves ties between the slot state and slotted class qualifiers', () => {
+  const host = '.slot:hover::slotted(.item){color:blue}';
+  const assigned = '.slot::slotted(.item.active){color:red}';
+  for (const pair of [
+    [host, assigned],
+    [assigned, host]
+  ]) {
+    const session = compile('.slot::slotted(.item){color:green}' + pair.join(''));
+    expect(session.finalize().manifest.rules.map((rule) => rule.value)).toEqual(
+      pair[0] === host ? ['green', 'blue', 'red'] : ['green', 'red', 'blue']
+    );
+  }
+});
+
 function rulesFor(session: ReturnType<typeof compile>, path: string[]) {
   let node = { selfClassName: '', targets: session.getScopeSchema('/project/Fixed.gss')!.exports };
   for (const part of path) {
@@ -1409,7 +1437,13 @@ it.each([
   ['-webkit-border-before:3px solid red', 'border-block-start-color:blue'],
   ['-webkit-user-select:none', 'user-select:text'],
   ['-webkit-transform:translateX(5px)', 'transform:none'],
-  ['-webkit-background-clip:text', 'background:blue']
+  ['-webkit-background-clip:text', 'background:blue'],
+  ['-moz-transform:translateX(20px)', 'transform:none'],
+  ['-moz-margin-start:3px', 'margin-inline-start:8px'],
+  ['-webkit-writing-mode:vertical-rl', 'writing-mode:horizontal-tb'],
+  ['scroll-snap-margin:2px', 'scroll-margin-left:7px'],
+  ['font-width:normal', 'font-stretch:condensed'],
+  ['print-color-adjust:exact', 'color-adjust:economy']
 ])('orders overlapping writes %s and %s across composable scopes', (a, b) => {
   for (const pair of [
     [a, b],

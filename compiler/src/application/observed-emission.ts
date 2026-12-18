@@ -67,12 +67,12 @@ function emitObservedSubject(input: AtomicEmissionContext, subject: OwnedTargetB
   const groups = lastNode.hasConditions;
 
   // The subject uses relation-specific markers and list witnesses below.
-  const { prefix: subjectPrefix, suffix: subjectSuffix } = renderNodeQualifiers(
-    { ...lastNode, hasConditions: [] },
-    moduleId,
-    nameAllocator,
-    roots
-  );
+  const {
+    prefix: subjectPrefix,
+    suffix: subjectSuffix,
+    subjectSuffix: nonPseudoSubjectSuffix,
+    pseudoSuffix
+  } = renderNodeQualifiers({ ...lastNode, hasConditions: [] }, moduleId, nameAllocator, roots);
   const { ancestorPrefixSelector, hasRuntimeAncestors } = renderObservedAncestors(
     input,
     rule,
@@ -87,12 +87,6 @@ function emitObservedSubject(input: AtomicEmissionContext, subject: OwnedTargetB
 
   const renderBranch = (observation: ParsedHasCondition) =>
     renderObservedBranch(input, observation, layer, effectiveCondition, targetPath);
-
-  // Pseudo-elements (`::before`) must follow `:has(...)` at the very end of the compound selector.
-  const pseudoSuffix = lastNode.pseudoElement ? `::${lastNode.pseudoElement}` : '';
-  const nonPseudoSubjectSuffix = pseudoSuffix
-    ? subjectSuffix.slice(0, -pseudoSuffix.length)
-    : subjectSuffix;
 
   if (groups.length !== 1) {
     emitMultiGroupObserved({

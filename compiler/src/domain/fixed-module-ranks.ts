@@ -18,7 +18,7 @@ import {
   mediaDisjoint,
   type RuleOrderConfig
 } from './rule-order-planner.js';
-import { hasNodeDomTests } from './rule-classification.js';
+import { hasNodeDomTests, pseudoSubject } from './rule-classification.js';
 import { semanticOrderHeights } from './semantic-order-heights.js';
 
 type Version = { rank: number; conditions: ParsedStyleRule['conditions'] };
@@ -148,8 +148,7 @@ function collectOverlapFamily(
           first.instance.rule.conditions,
           config
         ) !== 0 ||
-        other.instance.rule.nodes.at(-1)?.pseudoElement !==
-          first.instance.rule.nodes.at(-1)?.pseudoElement ||
+        pseudoSubject(other.instance.rule) !== pseudoSubject(first.instance.rule) ||
         other.declaration.important !== first.declaration.important ||
         !overlap(family[i]!, other)
       ) {

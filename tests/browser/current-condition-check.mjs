@@ -19,6 +19,7 @@ export async function checkCurrentConditions(browser) {
   await checkHasListAgainstSibling(browser);
   await checkHasListValidity(browser);
   await checkObservedAnchors(browser);
+  await checkShadowSelectors(browser);
   await checkNativeAttributeSubjects(browser);
   await checkTextEmphasis(browser);
   await checkLanguageDirection(browser);
@@ -1673,6 +1674,45 @@ async function checkOwnedCurrentConditions(browser) {
         await page.close();
       }
     }
+  }
+}
+
+async function checkShadowSelectors(browser) {
+  const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+  const result = session.replaceStylesheet({
+    id: '/p/Shadow.gss',
+    source: `.card::part(icon) {color:black}
+      .card:hover::part(icon) {color:green}
+      .card::part(icon):hover {color:red}
+      .slot::slotted(.item) {color:blue}`
+  });
+  assert.deepEqual(result.diagnostics, []);
+  const { card, slot, item } = result.module.scopeSchema.exports;
+  const css = session.finalize().css;
+  const page = await browser.newPage();
+  try {
+    await page.setContent(`<style>${css}</style>
+      <x-card class="${card.selfClassName}" style="display:block;padding:30px">
+        <span class="${item.selfClassName}">item</span>
+      </x-card>`);
+    const host = page.locator('x-card');
+    await host.evaluate(
+      (el, { css, slot }) => {
+        el.attachShadow({ mode: 'open' }).innerHTML =
+          `<style>${css}</style><span part="icon">icon</span><slot class="${slot}"></slot>`;
+      },
+      { css, slot: slot.selfClassName }
+    );
+    const color = (el) =>
+      el.evaluate((node) => node.ownerDocument.defaultView.getComputedStyle(node).color);
+    const icon = page.locator('[part="icon"]');
+    await host.hover({ position: { x: 5, y: 5 } });
+    assert.equal(await color(icon), 'rgb(0, 128, 0)');
+    await icon.hover();
+    assert.equal(await color(icon), 'rgb(255, 0, 0)');
+    assert.equal(await color(page.getByText('item', { exact: true })), 'rgb(0, 0, 255)');
+  } finally {
+    await page.close();
   }
 }
 

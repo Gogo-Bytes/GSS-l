@@ -1299,6 +1299,7 @@ async function checkOverlappingWrites(page) {
     border-spacing: 2px; -webkit-border-horizontal-spacing: 5px;
     mask-position: 2px 3px; -webkit-mask-position-x: 7px;
     transform: none; -webkit-transform: translateX(5px);
+    writing-mode: horizontal-tb; -webkit-writing-mode: vertical-rl;
     --inset: var(--space, 1px 2px); padding: var(--inset); padding-left: calc(var(--edge, 2px) + 1px);
     margin-left: 5px; margin: var(--space, 4px);
   }`;
@@ -1335,6 +1336,7 @@ async function checkOverlappingWrites(page) {
           s.backgroundBlendMode,
           s.borderSpacing,
           s.maskPosition,
+          s.writingMode,
           s.transform
         ];
       }, variables);
@@ -1348,6 +1350,7 @@ async function checkOverlappingWrites(page) {
           'multiply',
           '5px 2px',
           '7px 3px',
+          'vertical-rl',
           'matrix(1, 0, 0, 1, 5, 0)'
         ],
         `${variables} in ${css}`
