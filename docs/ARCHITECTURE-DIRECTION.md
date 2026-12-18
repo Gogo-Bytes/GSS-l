@@ -35,6 +35,8 @@ GSS 以 CSS 为输入，生成可组合的 scope 引用、原子 CSS 与必要�
 
 ### 负责人决定：GSS 分配路径上的类，浏览器匹配条件
 
+[#77 的路径组合契约](ARCHITECTURE.md)明确涵盖来源标记。下文 #68 实验中暂时保留结构关系精确路径的限制不再适用于来源标记。选择 `styles.form.field` 已经具备 `.field` 的来源资格，仍须由浏览器检查真实条件。
+
 同一模块的本地规则，先按 [ownership 路径](#scope-path-selection)确定哪些 scope 携带目标 atom，哪些 scope 携带条件来源 marker。属性和状态写在哪个节点就保留在哪个节点；显式组合符及其约束的真实 DOM 关系也保留。**不为条件数量、分布或可能同时命中另设准入门槛。** 例如 `.p[x] > .b[y]:focus`、`.p[x][y] > .b:focus`、`.p[x] + .b:focus` 都应接受，都属于 `styles.p.b`；前两条检查父子，第三条检查紧邻兄弟，不能把三条改写成同一个 DOM 条件。
 
 以 `.a[data-mode=on] .b { color:red }`、`.a[data-mode=off] .b { color:blue }` 为例，完整输出如下（类名示意，并非命名 API）：

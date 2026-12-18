@@ -11,11 +11,7 @@ import { boundPredicates } from '../domain/selector-bindings.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
 import { ensureScopePath } from './scope-exports.js';
-import {
-  renderNodeQualifiers,
-  renderWitnessSelector,
-  simpleStateKey
-} from './selector-rendering.js';
+import { renderBoundRelation, renderNodeQualifiers, simpleStateKey } from './selector-rendering.js';
 
 export function emitPseudoRules(
   input: AtomicEmissionContext & {
@@ -126,19 +122,12 @@ function emitMultiWitnessPseudo(
     witnessKey: [...boundPredicates(instance), `::${rule.nodes.at(-1)!.pseudoElement!}`].join('|'),
     ...(!sameStringArray(authoredPath, targetPath) ? { authoredPath } : {})
   };
-  const targetMarker = nameAllocator.createTargetMarker(relationIdentity);
-  const selector = renderWitnessSelector(witnesses, ({ path }, i) => {
-    const marker =
-      i === witnesses.length - 1
-        ? targetMarker
-        : nameAllocator.createContextMarker(relationIdentity, i, path);
-    ensureScopePath(roots, path).classNames.add(marker);
-    return {
-      prefix: renderedWitnesses[i]!.prefix,
-      marker,
-      suffix: renderedWitnesses[i]!.suffix
-    };
-  });
+  const { selector, targetMarker } = renderBoundRelation(
+    input,
+    witnesses,
+    relationIdentity,
+    renderedWitnesses
+  );
   for (const declaration of declarations) {
     const write = declarationFor(declaration);
     if (!write) {

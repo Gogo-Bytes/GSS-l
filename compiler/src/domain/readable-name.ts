@@ -134,7 +134,8 @@ export function createReadableSourceMarker(
   moduleId: string,
   path: readonly string[],
   condition?: string,
-  layer?: string | null
+  layer?: string | null,
+  excluded?: readonly string[]
 ): string {
   return [
     'gss-s',
@@ -143,7 +144,8 @@ export function createReadableSourceMarker(
     condition && condition !== 'base'
       ? `condition_${encodeReadableNamePart(condition)}`
       : undefined,
-    `path_${encodePath(path)}`
+    `path_${encodePath(path)}`,
+    excluded ? `before_${encodePath(excluded)}` : undefined
   ]
     .filter((part): part is string => part !== undefined)
     .join('--');

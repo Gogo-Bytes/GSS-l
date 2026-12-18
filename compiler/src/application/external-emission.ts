@@ -4,7 +4,11 @@ import { isPureOwnershipRule } from '../domain/rule-classification.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
 import { ensureScopePath } from './scope-exports.js';
-import { renderNodeQualifiers, renderRelationCombinator } from './selector-rendering.js';
+import {
+  renderAnchorPrefix,
+  renderNodeQualifiers,
+  renderRelationCombinator
+} from './selector-rendering.js';
 
 /**
  * Emit external-condition (`.editor:global(.active)`) and external-target (`.card p`, `.card > ul > li`, `.editor :global(.ext)`) rules.
@@ -18,25 +22,6 @@ export function emitExternalRules(
 ): void {
   emitAnchorGroup(input, input.sameNodeAnchors, 'same-node');
   emitAnchorGroup(input, input.externalAnchors, 'external');
-}
-
-function renderAnchorPrefix(
-  input: AtomicEmissionContext,
-  rule: OwnedTargetBinding['rule'],
-  targetPath: readonly string[]
-): string {
-  const { moduleId, nameAllocator, roots } = input;
-  const parts: string[] = [];
-  for (let index = 0; index < targetPath.length - 1; index += 1) {
-    const path = targetPath.slice(0, index + 1);
-    const marker = nameAllocator.createScopeMarker(moduleId, path);
-    ensureScopePath(roots, path).classNames.add(marker);
-    const node = rule.nodes[index]!;
-    const { prefix, suffix } = renderNodeQualifiers(node, moduleId, nameAllocator, roots);
-    const rel = renderRelationCombinator(rule.relations[index]!);
-    parts.push(`${prefix}.${marker}${suffix}${rel ? ` ${rel} ` : ' '}`);
-  }
-  return parts.join('');
 }
 
 function emitAnchorGroup(
@@ -95,7 +80,7 @@ function emitAnchorGroup(
         ...write
       };
       const className = nameAllocator.createAtomicName(identity);
-      scope.classNames.add(className);
+      scope.sourceMarkers.set(className, undefined);
       const classSelector = `.${className}`.repeat(classWeight);
       const emittedSelector =
         mode === 'same-node'

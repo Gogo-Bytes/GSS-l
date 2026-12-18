@@ -17,7 +17,6 @@ export type NameAllocatorPort = {
   readonly identities?: ReadonlyMap<string, string>;
   reserveExternalName(name: string): void;
   createScopeMarker(moduleId: string, path: readonly string[]): string;
-  createReferenceMarker(moduleId: string, name: string): string;
   createAtomicName(identity: PureDeclarationIdentity): string;
   createHasSubjectMarker(identity: ObservedRelationIdentity): string;
   createObservedMarker(identity: ObservedRelationIdentity): string;
@@ -25,7 +24,8 @@ export type NameAllocatorPort = {
     moduleId: string,
     path: readonly string[],
     condition?: string,
-    layer?: string | null
+    layer?: string | null,
+    excluded?: readonly string[]
   ): string;
   createTargetMarker(identity: ContextualRelationIdentity): string;
   createContextMarker(
@@ -92,11 +92,9 @@ export function createDefaultNameAllocator(
       }
     },
     createScopeMarker: (moduleId, path) =>
-      allocate(createReadableScopeMarker(moduleId, path), 'scope'),
-    createReferenceMarker: (moduleId, name) =>
-      allocate(`${createReadableScopeMarker(moduleId, [name])}--reference`, 'scope'),
-    createSourceMarker: (moduleId, path, condition, layer) =>
-      allocate(createReadableSourceMarker(moduleId, path, condition, layer), 'scope'),
+      allocate(`${createReadableScopeMarker(moduleId, path)}--subject`, 'scope'),
+    createSourceMarker: (moduleId, path, condition, layer, excluded) =>
+      allocate(createReadableSourceMarker(moduleId, path, condition, layer, excluded), 'scope'),
     createAtomicName(identity) {
       const canonical = createReadableAtomicName({
         ...identity,

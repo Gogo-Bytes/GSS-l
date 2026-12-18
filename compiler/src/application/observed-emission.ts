@@ -1,15 +1,16 @@
+import { hasNodeDomTests } from '../domain/rule-classification.js';
 import type { OwnedTargetBinding } from '../domain/order-occurrences.js';
 import type { ParsedHasCondition, ParsedHasGroup } from '../domain/parsed-stylesheet.js';
 import type { ObservedRelationIdentity } from '../domain/readable-name.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
 import type { ObservedDeclarationIdentity } from './planned-declaration.js';
-import { addClassReference, ensureScopePath } from './scope-exports.js';
+import { ensureScopePath } from './scope-exports.js';
 import {
   renderNativeSelector,
   renderNodeQualifiers,
   renderObservedCombinator,
-  renderRelationCombinator
+  renderAnchorPrefix
 } from './selector-rendering.js';
 
 export function emitObservedRules(
@@ -20,41 +21,6 @@ export function emitObservedRules(
   for (const subject of input.subjects) {
     emitObservedSubject(input, subject);
   }
-}
-
-function renderObservedAncestors(
-  input: AtomicEmissionContext,
-  rule: OwnedTargetBinding['rule'],
-  targetPath: readonly string[]
-): { ancestorPrefixSelector: string; hasRuntimeAncestors: boolean } {
-  const { moduleId, nameAllocator, roots } = input;
-  const hasRuntimeAncestors =
-    rule.relations.some((r) => r !== 'descendant') ||
-    rule.nodes
-      .slice(0, -1)
-      .some(
-        (n) =>
-          n.states.length > 0 ||
-          n.attributes.length > 0 ||
-          Boolean(n.tagPrefix) ||
-          Boolean(n.externalQualifiers?.length) ||
-          n.hasConditions.length > 0
-      );
-
-  if (!hasRuntimeAncestors || rule.nodes.length <= 1) {
-    return { ancestorPrefixSelector: '', hasRuntimeAncestors };
-  }
-  const parts: string[] = [];
-  for (let i = 0; i < rule.nodes.length - 1; i += 1) {
-    const ancNode = rule.nodes[i]!;
-    const ancPath = targetPath.slice(0, i + 1);
-    const ancMarker = nameAllocator.createScopeMarker(moduleId, ancPath);
-    ensureScopePath(roots, ancPath).classNames.add(ancMarker);
-    const { prefix, suffix } = renderNodeQualifiers(ancNode, moduleId, nameAllocator, roots);
-    const rel = renderRelationCombinator(rule.relations[i]!);
-    parts.push(`${prefix}.${ancMarker}${suffix}${rel ? ` ${rel} ` : ' '}`);
-  }
-  return { ancestorPrefixSelector: parts.join(''), hasRuntimeAncestors };
 }
 
 function emitObservedSubject(input: AtomicEmissionContext, subject: OwnedTargetBinding): void {
@@ -73,11 +39,13 @@ function emitObservedSubject(input: AtomicEmissionContext, subject: OwnedTargetB
     subjectSuffix: nonPseudoSubjectSuffix,
     pseudoSuffix
   } = renderNodeQualifiers({ ...lastNode, hasConditions: [] }, moduleId, nameAllocator, roots);
-  const { ancestorPrefixSelector, hasRuntimeAncestors } = renderObservedAncestors(
-    input,
-    rule,
-    targetPath
-  );
+  const hasRuntimeAncestors =
+    rule.relations.some((r) => r !== 'descendant') ||
+    rule.nodes.slice(0, -1).some((node) => hasNodeDomTests(node) || node.hasConditions.length > 0);
+
+  const ancestorPrefixSelector = hasRuntimeAncestors
+    ? renderAnchorPrefix(input, rule, targetPath)
+    : '';
   const subjectClassRepeat =
     (hasRuntimeAncestors ? 1 : rule.nodes.length) + (rule.extraClassWeight ?? 0);
   const effectiveCondition =
@@ -120,7 +88,7 @@ function emitObservedSubject(input: AtomicEmissionContext, subject: OwnedTargetB
 
   for (const { observation, relationIdentity, observedSelector, observedCombinator } of branches) {
     const subjectMarker = nameAllocator.createHasSubjectMarker(relationIdentity);
-    ensureScopePath(roots, targetPath).classNames.add(subjectMarker);
+    ensureScopePath(roots, targetPath).sourceMarkers.set(subjectMarker, undefined);
     const witness =
       branches.length > 1 ? `:where(:has(${observedCombinator}${observedSelector}))` : '';
     const selector = `${ancestorPrefixSelector}${subjectPrefix}${`.${subjectMarker}`.repeat(subjectClassRepeat)}${nonPseudoSubjectSuffix}:has(${nativeList})${witness}${pseudoSuffix}`;
@@ -191,8 +159,8 @@ function emitMultiGroupObserved(input: {
     moduleOrder,
     renderBranch
   } = input;
-  const subjectMarker = nameAllocator.createScopeMarker(moduleId, targetPath);
-  ensureScopePath(roots, targetPath).classNames.add(subjectMarker);
+  const subjectMarker = nameAllocator.createSourceMarker(moduleId, targetPath);
+  ensureScopePath(roots, targetPath).sourceMarkers.set(subjectMarker, undefined);
   const conditions = groups.map((group) => {
     const alternatives = group.alternatives.map((observation) => {
       const { observedCombinator, observedSelector } = renderBranch(observation);
@@ -247,7 +215,10 @@ function renderObservedBranch(
   const observedSelector = observation.observedClass
     ? (() => {
         const observedMarker = nameAllocator.createObservedMarker(relationIdentity);
-        addClassReference(roots, observation.observedClass, observedMarker);
+        ensureScopePath(roots, [observation.observedClass]).sourceMarkers.set(
+          observedMarker,
+          undefined
+        );
         return `.${observedMarker}${observation.observedState ? `:${observation.observedState}` : ''}`;
       })()
     : renderNativeSelector(observation.observedResidual!, moduleId, nameAllocator, roots);

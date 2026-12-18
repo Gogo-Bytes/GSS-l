@@ -5,11 +5,10 @@ import { boundPredicates } from '../domain/selector-bindings.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
 import type { ContextualDeclarationIdentity } from './planned-declaration.js';
-import { ensureScopePath } from './scope-exports.js';
 import {
   canonicalAttributeCondition,
-  renderNodeQualifiers,
-  renderWitnessSelector
+  renderBoundRelation,
+  renderNodeQualifiers
 } from './selector-rendering.js';
 
 export function emitStructuralRules(
@@ -85,26 +84,13 @@ function emitStructuralInstance(
     targetPath
   };
 
-  const targetMarker = nameAllocator.createTargetMarker(relationIdentity);
-  const markers = witnesses.map(({ path }, index) => {
-    let marker: string;
-    if (index === 0 && !hasNodeDomTests(firstNode)) {
-      marker = nameAllocator.createSourceMarker(moduleId, sourcePath, condition, layer);
-    } else if (index === witnesses.length - 1) {
-      marker = targetMarker;
-    } else {
-      marker = nameAllocator.createContextMarker(relationIdentity, index, path);
-    }
-    ensureScopePath(roots, path).classNames.add(marker);
-    return marker;
-  });
-
-  const selector = renderWitnessSelector(witnesses, (_, i) => ({
-    prefix: renderedWitnesses[i]!.prefix,
-    marker: markers[i]!,
-    suffix: renderedWitnesses[i]!.suffix
-  }));
-
+  const { selector, targetMarker } = renderBoundRelation(
+    input,
+    witnesses,
+    relationIdentity,
+    renderedWitnesses,
+    !hasNodeDomTests(firstNode)
+  );
   for (const declaration of declarations) {
     const write = declarationFor(declaration);
     if (!write) {

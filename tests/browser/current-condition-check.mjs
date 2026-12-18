@@ -17,6 +17,8 @@ export async function checkCurrentConditions(browser) {
   await checkSvgGeometry(browser);
   await checkCompoundMarkers(browser);
   await checkDeepClassReferences(browser);
+  await checkSourceComposition(browser);
+  await checkRepeatedSources(browser);
   await checkDynamicFunctions(browser);
   await checkHasListAgainstSibling(browser);
   await checkHasListValidity(browser);
@@ -784,7 +786,7 @@ async function checkDeepClassReferences(browser) {
           <label class="${compiled ? field.targets.label.selfClassName : 'label'}"></label>
         </div>`);
       const states = await page.locator('input').evaluate(
-        (input, [exclude, sibling]) => {
+        (input, exclude) => {
           const document = input.ownerDocument;
           const style = (tag) => document.defaultView.getComputedStyle(document.querySelector(tag));
           const read = () => [
@@ -796,22 +798,136 @@ async function checkDeepClassReferences(browser) {
             style('label').opacity
           ];
           const initial = read();
-          input.classList.add(...sibling.split(' '));
+          const label = document.querySelector('label');
+          label.before(document.createElement('b'));
           document.querySelector('button').parentElement.style.setProperty('--stroke', '3px');
-          const combined = read();
+          const separated = read();
           document.querySelector('i').className = exclude;
           document.querySelector('span').remove();
           input.disabled = false;
-          return [initial, combined, read()];
+          const enabled = read();
+          input.disabled = true;
+          input.before(label);
+          return [initial, separated, enabled, read()];
         },
-        compiled ? [check.selfClassName, field.selfClassName] : ['check', 'field']
+        compiled ? check.selfClassName : 'check'
       );
       assert.deepEqual(states, [
-        ['-2px', '52px', '-1px', '4px', compiled ? '0px' : '5px', compiled ? '1' : '0.5'],
+        ['-2px', '52px', '-1px', '4px', '5px', '0.5'],
         ['-3px', '52px', '-1px', '4px', '5px', '0.5'],
-        ['0px', '0px', '-1px', '4px', '5px', '1']
+        ['0px', '0px', '-1px', '4px', '5px', '1'],
+        ['0px', '0px', '-1px', '0px', '0px', '1']
       ]);
     }
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkSourceComposition(browser) {
+  const source = `.form .field { color:blue }
+  .field { color:red; padding-left:7px }
+  .field[data-on] .caption { opacity:.6 }
+  .field[data-on] .caption::before { content:"on" }
+  .field > .item + .label { margin-left:11px }
+  .field + .note { margin-right:8px }
+  .field:has(> .item) { padding-right:9px }
+  .field:has(> .item):has(> .label) { padding-bottom:10px }
+  .field strong { padding-top:12px }
+  .field:global(.selected) { padding-top:4px }
+  .form .field .item { display:block }
+  .other .item { display:block }`;
+  const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+  const update = session.replaceStylesheet({ id: '/p/Chain.gss', source });
+  assert.deepEqual(update.diagnostics, []);
+  const { form, field, other } = update.module.scopeSchema.exports;
+  const deep = form.targets.field;
+  const page = await browser.newPage();
+  try {
+    await page.setContent(`<!doctype html><style>${session.finalize().css}</style>
+      <section class="${deep.selfClassName} selected" data-on>
+        <i class="${deep.targets.item.selfClassName}"></i>
+        <label class="${field.targets.item.targets.label.selfClassName}"></label>
+        <strong class="${field.targets.caption.selfClassName}"></strong>
+      </section><aside class="${field.targets.note.selfClassName}"></aside>`);
+    const states = await page.locator('section').evaluate((section, unrelated) => {
+      const { ownerDocument: doc } = section;
+      const style = (tag, pseudo) =>
+        doc.defaultView.getComputedStyle(doc.querySelector(tag), pseudo);
+      const read = () => [
+        style('section').color,
+        style('section').padding,
+        style('strong').opacity,
+        style('strong', '::before').content,
+        style('strong').paddingTop,
+        style('label').marginLeft,
+        style('aside').marginRight
+      ];
+      const initial = read();
+      const item = section.querySelector('i');
+      item.className = unrelated;
+      const differentPath = read();
+      item.remove();
+      section.removeAttribute('data-on');
+      section.classList.remove('selected');
+      section.after(doc.createElement('div'));
+      return [initial, differentPath, read()];
+    }, other.targets.item.selfClassName);
+    assert.deepEqual(states, [
+      ['rgb(0, 0, 255)', '4px 9px 10px 7px', '0.6', '"on"', '12px', '11px', '8px'],
+      ['rgb(0, 0, 255)', '4px 9px 10px 7px', '0.6', '"on"', '12px', '0px', '8px'],
+      ['rgb(0, 0, 255)', '0px 0px 0px 7px', '1', 'none', '12px', '0px', '0px']
+    ]);
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkRepeatedSources(browser) {
+  const source = `.p[x] > .p[y] > .b { padding-left:1px }
+    .p[x] > .p[y] > .b:has(i) { padding-right:2px }
+    .p[x] > .p[y] > .b strong { padding-top:3px }
+    .p[x] > .p[y] strong { padding-bottom:4px }
+    .p + .p { margin-right:6px }
+    .p + .note { margin-left:5px }`;
+  const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+  const update = session.replaceStylesheet({ id: '/p/Repeated.gss', source });
+  assert.deepEqual(update.diagnostics, []);
+  const { p } = update.module.scopeSchema.exports;
+  const inner = p.targets.p;
+  const page = await browser.newPage();
+  try {
+    await page.setContent(`<!doctype html><style>${session.finalize().css}</style>
+      <section x class="${p.selfClassName}"><div y class="${inner.selfClassName}">
+        <article class="${inner.targets.b.selfClassName}"><i></i><strong></strong></article>
+      </div></section><aside class="${p.targets.note.selfClassName}"></aside>
+      <i class="${p.selfClassName}"></i><i class="${inner.selfClassName}"></i><i class="${inner.selfClassName}"></i>`);
+    assert.deepEqual(
+      await page
+        .locator('body > i')
+        .evaluateAll((nodes) =>
+          nodes.map((el) => el.ownerDocument.defaultView.getComputedStyle(el).marginRight)
+        ),
+      ['0px', '6px', '6px']
+    );
+    const states = await page.locator('section').evaluate((outer, repeated) => {
+      const doc = outer.ownerDocument;
+      const style = (tag) => doc.defaultView.getComputedStyle(doc.querySelector(tag));
+      const read = () => [
+        style('article').paddingLeft,
+        style('article').paddingRight,
+        style('strong').paddingTop,
+        style('strong').paddingBottom,
+        style('aside').marginLeft
+      ];
+      const initial = read();
+      outer.className = repeated;
+      return [initial, read()];
+    }, inner.selfClassName);
+    assert.deepEqual(states, [
+      ['1px', '2px', '3px', '4px', '5px'],
+      ['0px', '0px', '0px', '0px', '5px']
+    ]);
   } finally {
     await page.close();
   }

@@ -53,6 +53,8 @@ export function Card() {
 
 如果再声明 `.title { font-weight: bold }`，`styles.card.title` 会组合浅层的粗体和深层的红色；单用 `styles.title` 只能取得浅层样式，即使这个标题恰好渲染在卡片里。`Title` 收到的是字符串，不是样式节点：需要标题类名就传 `styles.card.title`，不要先传 `styles.card` 再让子组件取 `.title`。[路径与 DOM 的设计说明](docs/ARCHITECTURE-DIRECTION.md#scope-path-selection)
 
+深路径也会带上关系所需的标记。例如同时声明 `.form .field` 和 `.field:disabled ~ .label`，输入框只需 `styles.form.field`，标签使用 `styles.field.label`。输入框禁用且标签是它的后续兄弟时，标签规则才生效。
+
 ## 接入项目
 
 - **React + Vite：** 在现有 Vite React 插件旁配置 `gss({ adapter: gssReact() })`。构建期静态内联会将 `styles.card.title`、`styles['card-header']` 及局部不可变别名直接替换为类名字符串，生产包零 `.gss` JS 运行时对象。包尚未发布，可在仓库内运行 `corepack pnpm vite-template:check` 与 `corepack pnpm framework-ssr:check` 验证模板与 SSR 接入。

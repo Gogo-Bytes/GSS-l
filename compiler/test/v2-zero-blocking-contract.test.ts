@@ -284,6 +284,46 @@ describe('V2 CSS admission and atomic output', () => {
     }
   );
 
+  it.each(['development', 'production'] as const)(
+    'composes source markers by ordered prefix without copying losing declarations in %s',
+    (namingMode) => {
+      const session = createGssCompilerSession({ projectRoot: '/project', namingMode });
+      const id = '/project/Form.gss';
+      const source = `.field { color:red; padding-left:7px }
+        .form .row .field { color:blue }
+        .row .form .field { display:block }
+        .field.active { opacity:.8 }
+        .field ~ .label { opacity:.6 }
+        .field:disabled ~ .label { opacity:.5 }
+        @media (min-width:1px) { .form .row .field > .note { opacity:.4 } }
+        .form .group .row .field { display:flex }`;
+      const result = session.replaceStylesheet({ id, source });
+      expect(result.diagnostics).toEqual([]);
+      const { form, field, row } = result.module!.scopeSchema.exports;
+      const deep = form!.targets.group!.targets.row!.targets.field!.selfClassName.split(' ');
+      const reversed = row!.targets.form!.targets.field!.selfClassName.split(' ');
+      const shallow = field!.selfClassName.split(' ');
+      const { css, manifest } = session.finalize();
+      for (const rule of manifest.rules.filter((r) => r.property === 'color')) {
+        expect(shallow.includes(rule.className)).toBe(rule.value === 'red');
+        expect(deep.includes(rule.className)).toBe(rule.value === 'blue');
+      }
+      expect(deep).toContain(manifest.rules.find((r) => r.property === 'padding-left')!.className);
+      expect(deep).not.toContain(manifest.rules.find((r) => r.value === '.8')!.className);
+      const sources = [...css.matchAll(/\.([\w-]+)(?::disabled)? ([~>]) \./g)];
+      expect(sources).toHaveLength(3);
+      for (const [, marker, edge] of sources) {
+        expect(deep).toContain(marker);
+        expect(shallow.includes(marker!)).toBe(edge === '~');
+        expect(reversed.includes(marker!)).toBe(edge === '~');
+      }
+      expect(new Set(deep).size).toBe(deep.length);
+      const next = session.replaceStylesheet({ id, source: '.form .row .field { color:blue }' });
+      expect(Object.keys(next.module!.scopeSchema.exports)).toEqual(['form']);
+      expect(session.replaceStylesheet({ id, source }).module).toEqual(result.module);
+    }
+  );
+
   it('isolates identical @scope class references per module and shares native roots', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
     for (const id of ['/project/A.gss', '/project/B.gss']) {

@@ -13,6 +13,7 @@ import type { PlannedOwnershipGroup } from './ownership-planning.js';
 import { ensureScopePath } from './scope-exports.js';
 import {
   canonicalAttributeCondition,
+  renderBoundRelation,
   renderNodeQualifiers,
   renderWitnessSelector,
   simpleStateKey
@@ -162,19 +163,12 @@ function emitMultiWitnessDescendant(
     ...testField,
     ...(!sameStringArray(authoredPath, targetPath) ? { authoredPath } : {})
   };
-  const targetMarker = nameAllocator.createTargetMarker(relationIdentity);
-  const selector = renderWitnessSelector(witnesses, ({ path }, i) => {
-    const marker =
-      i === witnesses.length - 1
-        ? targetMarker
-        : nameAllocator.createContextMarker(relationIdentity, i, path);
-    ensureScopePath(roots, path).classNames.add(marker);
-    return {
-      prefix: renderedWitnesses[i]!.prefix,
-      marker,
-      suffix: renderedWitnesses[i]!.suffix
-    };
-  });
+  const { selector, targetMarker } = renderBoundRelation(
+    input,
+    witnesses,
+    relationIdentity,
+    renderedWitnesses
+  );
   appendContextualInstanceRules({
     rules,
     instance,

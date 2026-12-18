@@ -1,10 +1,11 @@
+import { matchesOwnedTarget } from '../domain/ownership-path.js';
 import type { ScopeNodeSchema } from '../public-types.js';
 
 export const scopeClassField = '$class';
 
 export type MutableScopeNode = {
   classNames: Set<string>;
-  referenceMarkers?: Set<string>;
+  sourceMarkers: Map<string, readonly string[] | undefined>;
   targets: Map<string, MutableScopeNode>;
 };
 
@@ -15,7 +16,11 @@ export function ensureScopePath(
   let siblings = roots;
   let current: MutableScopeNode | undefined;
   for (const name of path) {
-    current = siblings.get(name) ?? { classNames: new Set(), targets: new Map() };
+    current = siblings.get(name) ?? {
+      classNames: new Set(),
+      sourceMarkers: new Map(),
+      targets: new Map()
+    };
     siblings.set(name, current);
     siblings = current.targets;
   }
@@ -25,13 +30,23 @@ export function ensureScopePath(
   return current;
 }
 
-export function addClassReference(
-  roots: Map<string, MutableScopeNode>,
-  name: string,
-  marker: string
-): void {
-  const scope = ensureScopePath(roots, [name]);
-  (scope.referenceMarkers ??= new Set()).add(marker);
+type MarkerSource = { path: readonly string[]; markers: MutableScopeNode['sourceMarkers'] };
+
+function indexMarkerSources(roots: ReadonlyMap<string, MutableScopeNode>) {
+  const sources = new Map<string, MarkerSource[]>();
+  function visit(nodes: ReadonlyMap<string, MutableScopeNode>, prefix: readonly string[]) {
+    for (const [name, scope] of nodes) {
+      const path = [...prefix, name];
+      if (scope.sourceMarkers.size) {
+        const group = sources.get(name) ?? [];
+        group.push({ path, markers: scope.sourceMarkers });
+        sources.set(name, group);
+      }
+      visit(scope.targets, path);
+    }
+  }
+  visit(roots, []);
+  return sources;
 }
 
 export function toScopeExports(
@@ -43,23 +58,38 @@ export function toScopeExports(
     const right = identities?.get(b) ?? b;
     return left < right ? -1 : left > right ? 1 : 0;
   };
-  // Native selectors see the final class of every path. Declaration and relation
-  // markers belong only to the paths selected by the planner.
-  function build(nodes: ReadonlyMap<string, MutableScopeNode>): Record<string, ScopeNodeSchema> {
+  // Only source markers compose here. Copying a whole export would reintroduce
+  // discarded declarations and bypass the planner's target bindings.
+  const sources = indexMarkerSources(roots);
+  function build(
+    nodes: ReadonlyMap<string, MutableScopeNode>,
+    prefix: readonly string[]
+  ): Record<string, ScopeNodeSchema> {
     return Object.fromEntries(
       Array.from(nodes, ([name, scope]) => {
-        const references = roots.get(name)?.referenceMarkers ?? [];
+        const path = [...prefix, name];
+        const classes = new Set(scope.classNames);
+        for (const source of sources.get(name) ?? []) {
+          if (!matchesOwnedTarget(source.path, path)) {
+            continue;
+          }
+          for (const [marker, excluded] of source.markers) {
+            if (!excluded || !matchesOwnedTarget(excluded, path)) {
+              classes.add(marker);
+            }
+          }
+        }
         return [
           name,
           {
-            selfClassName: [...scope.classNames, ...references].sort(compare).join(' '),
-            targets: build(scope.targets)
+            selfClassName: [...classes].sort(compare).join(' '),
+            targets: build(scope.targets, path)
           }
         ];
       })
     );
   }
-  return build(roots);
+  return build(roots, []);
 }
 
 const reservedBindings = new Set([

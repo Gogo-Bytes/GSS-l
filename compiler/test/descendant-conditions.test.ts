@@ -56,13 +56,14 @@ describe('Compiler descendant condition ownership', () => {
     const { session, scope } = compile(
       '.group .panel .leaf { color: black; } .panel[data-ready] .leaf { color: red; }'
     );
-    const source = scope('group.panel').selfClassName;
+    const sources = scope('group.panel').selfClassName.split(' ');
     const target = scope('group.panel.leaf')
       .selfClassName.split(' ')
       .find((name) => name.startsWith('gss-t'));
-    expect(source).toBeDefined();
     expect(target).toBeDefined();
-    expect(session.finalize().css).toContain(`.${source}[data-ready] .${target}`);
+    expect(sources).toContain(scope('panel').selfClassName);
+    const css = session.finalize().css;
+    expect(sources.some((source) => css.includes(`.${source}[data-ready] .${target}`))).toBe(true);
   });
 
   it.each([
@@ -226,9 +227,11 @@ describe('Compiler descendant condition ownership', () => {
       .leaf!.selfClassName.split(' ')
       .find((name) => name.startsWith('gss-t'));
     expect(target).toBeDefined();
-    const source = panel.selfClassName;
-    expect(source).toBeDefined();
-    expect(compiler.finalize().css).toContain(`.${source}[data-mode="ready"] .${target}`);
+    const sources = panel.selfClassName.split(' ');
+    const css = compiler.finalize().css;
+    expect(sources.some((source) => css.includes(`.${source}[data-mode="ready"] .${target}`))).toBe(
+      true
+    );
   });
 });
 
