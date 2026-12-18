@@ -2,12 +2,16 @@ import { selectorSpecificity } from '@csstools/selector-specificity';
 import type postcss from 'postcss';
 import selectorParser, {
   type Attribute,
-  type ClassName,
   type Combinator,
   type Node,
   type Pseudo
 } from 'postcss-selector-parser';
-import { asciiLowercase, serializeIdentifier, trimCssWhitespace } from '../domain/css-syntax.js';
+import {
+  asciiLowercase,
+  isViewTransitionPseudo,
+  serializeIdentifier,
+  trimCssWhitespace
+} from '../domain/css-syntax.js';
 import type {
   ParsedAttributeCondition,
   ParsedHasGroup,
@@ -17,6 +21,7 @@ import type {
 } from '../domain/parsed-stylesheet.js';
 import { isPureOwnershipRule } from '../domain/rule-classification.js';
 import {
+  isClassNode,
   parseAttributeCondition,
   parseFunctionalState,
   parseHasConditions
@@ -62,9 +67,7 @@ function distributeLeadingLocalIs(branch: selectorParser.Selector) {
     (branch.nodes.length === 1 || branch.nodes[1]?.type === 'combinator') &&
     // Leave invalid alternatives in the forgiving list for the browser.
     first.nodes.every((inner) =>
-      splitTopLevelCompounds(inner.nodes)?.every((compound) =>
-        compound.nodes.every((node) => node.type === 'class')
-      )
+      splitTopLevelCompounds(inner.nodes)?.every((compound) => compound.nodes.every(isClassNode))
     )
   ) {
     const rest = branch.nodes.slice(1);
@@ -94,7 +97,7 @@ export function collectExternalClassesAndCheckLocal(
 
   const visit = (nodes: readonly Node[], insideGlobal: boolean): void => {
     for (const node of nodes) {
-      if (node.type === 'class') {
+      if (isClassNode(node)) {
         if (insideGlobal) {
           externalClasses.add(node.value);
         } else {
@@ -102,7 +105,7 @@ export function collectExternalClassesAndCheckLocal(
         }
         continue;
       }
-      if (node.type === 'pseudo') {
+      if (node.type === 'pseudo' && !isViewTransitionPseudo(node.value)) {
         const isGlobal = node.value === ':global';
         if (isGlobal) {
           hasExplicitGlobal = true;
@@ -312,7 +315,7 @@ function splitTopLevelCompounds(nodes: readonly Node[]): RawCompound[] | undefin
 }
 
 function hasTopLevelLocalClass(compound: readonly Node[]): boolean {
-  return compound.some((node) => node.type === 'class');
+  return compound.some(isClassNode);
 }
 
 function serializeUnwrappedTail(compounds: readonly RawCompound[]): string {
@@ -520,7 +523,7 @@ function applyOwnedPseudoPart(
     }
     const inner = part.nodes[0]!;
     const innerStr = inner.toString();
-    const allClasses = inner.nodes.every((n) => n.type === 'class');
+    const allClasses = inner.nodes.every(isClassNode);
     if (isTerminalOwned && allClasses && comp.nodes.at(-1) === part && !acc.tagPrefix) {
       acc.terminalExternalClassOnlyCondition =
         (acc.terminalExternalClassOnlyCondition ?? '') + innerStr;
@@ -575,8 +578,8 @@ function applyCompoundPart(
     acc.tagPrefix += part.toString();
     return true;
   }
-  if (part.type === 'class') {
-    const clsName = (part as ClassName).value;
+  if (isClassNode(part)) {
+    const clsName = part.value;
     if (acc.primaryName === undefined) {
       acc.primaryName = clsName;
     } else {

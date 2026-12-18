@@ -1,5 +1,10 @@
 import selectorParser from 'postcss-selector-parser';
-import { mapScopeSelectors, serializeIdentifier } from '../domain/css-syntax.js';
+import {
+  isClassSelector,
+  isViewTransitionPseudo,
+  mapScopeSelectors,
+  serializeIdentifier
+} from '../domain/css-syntax.js';
 import type {
   ParsedAttributeCondition,
   ParsedCondition,
@@ -90,10 +95,9 @@ export function renderNodeQualifiers(
     .join('');
   const subjectSuffix = `${external}${attrs}${states}${observations}`;
   const tail = node.pseudoElement ? `::${node.pseudoElement}` : '';
-  const pseudoSuffix =
-    node.pseudoSubject && !node.pseudoSubject.startsWith('view-transition')
-      ? renderNativeSelector(tail, moduleId, nameAllocator, roots, localMarkers)
-      : tail;
+  const pseudoSuffix = node.pseudoSubject
+    ? renderNativeSelector(tail, moduleId, nameAllocator, roots, localMarkers)
+    : tail;
   return { prefix, subjectSuffix, pseudoSuffix, suffix: subjectSuffix + pseudoSuffix };
 }
 
@@ -139,14 +143,14 @@ export function renderNativeSelector(
   const root = selectorParser().astSync(source);
   const rewrite = (nodes: readonly selectorParser.Node[], global: boolean): void => {
     for (const node of [...nodes]) {
-      if (node.type === 'class' && !global) {
+      if (node.type === 'class' && !global && isClassSelector(node.toString())) {
         const marker = nameAllocator.createScopeMarker(moduleId, [node.value]);
         ensureScopePath(roots, [node.value]).classNames.add(marker);
         localMarkers?.add(marker);
         node.value = marker;
         continue;
       }
-      if (node.type !== 'pseudo' || !node.nodes) {
+      if (node.type !== 'pseudo' || !node.nodes || isViewTransitionPseudo(node.value)) {
         continue;
       }
       if (node.value === ':global' && node.nodes.length === 1) {

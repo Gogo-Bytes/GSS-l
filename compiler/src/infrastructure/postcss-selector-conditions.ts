@@ -1,8 +1,12 @@
 import type { Attribute, ClassName, Combinator, Node, Pseudo } from 'postcss-selector-parser';
-import { serializeIdentifier, trimCssWhitespace } from '../domain/css-syntax.js';
+import { isClassSelector, serializeIdentifier, trimCssWhitespace } from '../domain/css-syntax.js';
 import type { ParsedAttributeCondition, ParsedHasCondition } from '../domain/parsed-stylesheet.js';
 
 const selectorListStates = new Set(['not', 'is', 'where']);
+
+export function isClassNode(node: Node): node is ClassName {
+  return node.type === 'class' && isClassSelector(node.toString());
+}
 
 export function parseHasConditions(pseudo: Pseudo): readonly ParsedHasCondition[] | undefined {
   const conditions: ParsedHasCondition[] = [];
@@ -41,7 +45,7 @@ function parseHasSelector(nodes: readonly Node[]): ParsedHasCondition | undefine
     return undefined;
   }
 
-  if (observed.type === 'class') {
+  if (isClassNode(observed)) {
     const localClass = parseObservedLocalClass(relation, observed, observedNodes);
     if (localClass) {
       return localClass;
@@ -98,7 +102,7 @@ function parseSingleObservedResidual(
     observed.value === ':global' &&
     observed.nodes.length === 1 &&
     observed.nodes[0]!.nodes.length > 0 &&
-    observed.nodes[0]!.nodes.every((part) => part.type === 'class')
+    observed.nodes[0]!.nodes.every(isClassNode)
   ) {
     return {
       relation,

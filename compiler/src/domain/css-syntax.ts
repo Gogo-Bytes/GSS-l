@@ -219,12 +219,30 @@ function decodeIdentToken(
   };
 }
 
+// Selector parsers can report the fractional part of a number as a class
+// inside a functional pseudo. An escaped leading digit still forms an ident.
+export function isClassSelector(text: string): boolean {
+  const [dot, name, extra] = cssTokens(trimCssWhitespace(text));
+  return (
+    dot?.type === cssToken.Delim && dot.raw[1] === '.' && name?.type === cssToken.Ident && !extra
+  );
+}
+
 export function wholeIdentifier(text: string) {
   const tokens = cssTokens(text);
   if (tokens.length !== 1 || tokens[0]!.type !== TokenType.Ident) {
     return undefined;
   }
   return decodeIdentToken(text, tokens[0]!);
+}
+
+export function isViewTransitionPseudo(value: string): boolean {
+  if (!value.startsWith('::')) {
+    return false;
+  }
+  const name = value.slice(2);
+  const decoded = name.includes('\\') ? wholeIdentifier(name)?.value : name;
+  return asciiLowercase(decoded ?? '').startsWith('view-transition-');
 }
 
 export function resourceIdentifier(text: string): string | undefined {

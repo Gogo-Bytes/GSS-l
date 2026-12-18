@@ -320,6 +320,34 @@ describe('V2 Zero-Blocking Universal Atomic CSS Contract', () => {
     );
   });
 
+  it('keeps decimal arguments distinct from local classes in atomic and preserved selectors', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
+    const result = session.replaceStylesheet({
+      id: '/project/Arguments.gss',
+      source: String.raw`.card:future(1.5, .5px, .5%, .\35, .child) {color:red}
+        .box > div:future(3.14) .label {color:blue}
+        .root > div .item::\76 iew-transition-old(*.transition) {opacity:0}
+        :is(.card, .card%) {display:block}`
+    });
+    const scopes = result.module!.scopeSchema.exports;
+    expect(Object.keys(scopes).sort()).toEqual([
+      '5',
+      'box',
+      'card',
+      'child',
+      'item',
+      'label',
+      'root'
+    ]);
+    const { css } = session.finalize();
+    expect(css).toContain(
+      `:future(1.5, .5px, .5%, .${scopes['5']!.selfClassName}, .${scopes.child!.selfClassName})`
+    );
+    expect(css).toContain('div:future(3.14)');
+    expect(css).toContain(String.raw`::\76 iew-transition-old(*.transition)`);
+    expect(css).toContain('.card%)');
+  });
+
   it('atomizes unknown, vendor, and future CSS properties directly and deduplicates across modules', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
     const a = session.replaceStylesheet({

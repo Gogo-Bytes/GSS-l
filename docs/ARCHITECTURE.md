@@ -9,6 +9,7 @@
    - 选择器中的 `.class` 默认视为本地作用域节点，构成静态路径（如 `.card .title` 对应 `styles.card.title`）；无条件前缀段按有序子序列参与编译期组合，不要求真实 DOM 祖先。
    - 已声明路径在模块内共享。若基础样式声明 `.panel .title`，媒体条件或其他层内的 `.title` 和 `.title::before` 都挂到 `styles.panel.title`。匹配仍保留各自的条件和层，剪枝只在同一上下文内进行。结构关系不会因此变成静态祖先关系。
    - `.card:hover::part(icon)` 和 `.card::part(icon):hover` 分别检查宿主与部件的状态。不同参数或状态仍可能匹配同一个部件，排序考虑这种竞争，剪枝保留完整选择器的区别。`.slot::slotted(.item)` 使用本地 `styles.item` 标记，`::slotted(:global(.item))` 使用外部类。见[Shadow DOM 对照](../tests/browser/current-condition-check.mjs)。
+   - 解析器把函数参数中的点号标为 class 时，编译器还会检查 CSS 词法。比如 `:future(1.5px, .item)` 只改写 `.item`，转义数字开头的类仍能导出。`::view-transition-old(*.hero)` 中的 `hero` 属于过渡名称匹配，原子和保留选择器都不把它当作 DOM class。
    - `:global(.cls)` 仅用于显式引用外部普通全局类名。
    - `@scope (.panel) to (.stop) { .card { … } }` 的根和边界均绑定本地标记，分别挂载 `styles.panel` 与 `styles.stop`。内部仍使用 `styles.card`。浏览器根据真实 DOM 判断作用域，`@scope` 不会自动增加路径前缀。外部根可以写成 `@scope (:global(.panel))`。
    - `.panel { @scope (&) { color: red } }` 用父选择器绑定作用域起点。直接写在作用域中的声明以零权重匹配作用域根。详见[嵌套和声明顺序](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)。

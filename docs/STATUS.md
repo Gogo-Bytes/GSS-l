@@ -14,7 +14,11 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## CSS 处理边界
 
-- 模块标记为 `atomic` 时仍可包含 `manifest.preservedRules`。纯全局规则和需要保留原生结构的选择器可以和本地原子共存。选择器中的本地类可改写为作用域标记。未知块状 at-rule 会原样保留，内部类不保证有本地导出。接入时应同时检查作用域导出与实际匹配结果。
+- [选择器参数](ARCHITECTURE.md)中的 `1.5px` 不再生成名为 `5px` 的导出，保留选择器里的 View Transition 名称也不再改写为本地类。
+- [Lightning CSS 分项对照](PROPERTY-ORDER-DESIGN.md#lightning-probe)可独立验证现有拆分语法。生产编译器仍使用原有安全拆分约束。
+- **未知规则的本地作用域待决定**。Firefox 146 能执行 `@-moz-document url-prefix() { .card .title { color: red } }`。目前 GSS 保留原始类名，页面里的同名普通类可能变红，只挂编译后类名的元素却不匹配。`.card { @future { color: red } }` 中的块在当前编译结果中缺失。两者需要分别考虑内部选择器的语义和父规则内的声明次序。
+
+- 模块标记为 `atomic` 时仍可包含 `manifest.preservedRules`。纯全局规则和需要保留原生结构的选择器可以和本地原子共存。选择器中的本地类可改写为作用域标记。顶层未知块状 at-rule 的内部类可能保留字面拼写且没有对应的本地导出。样式规则里的未知 at-rule 可能整体丢失。接入时应同时检查作用域导出与实际匹配结果。
 - [本地路径与伪元素](ARCHITECTURE.md)支持把不同媒体条件或层里的 `.title` 和 `.title::before` 组合到已声明的 `styles.panel.title`。保留 `::part(icon):hover` 的状态位置，`::slotted(.item)` 导出本地 `item`。使用 Shadow DOM 时仍需将对应样式放入正确的样式树。
 - CSS 解析与嵌套使用 PostCSS 工具链。属性写入依据 [Webref 生成表](../compiler/src/domain/webref-effects.generated.ts)和补充规则，[安全拆分](../compiler/src/domain/expand-safe-box.ts)另行判断。配置兼容目标时才使用 [Lightning CSS](../compiler/src/infrastructure/lightning-compatibility-transformer.ts) 做兼容转换。三引擎[属性写入审计](PROPERTY-ORDER-DESIGN.md#possible-writes)可发现排序遗漏，最终计算值仍由浏览器验证。
 

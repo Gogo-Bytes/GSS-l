@@ -17,6 +17,7 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p acceptance/task-board/tsconfig.json && tsc -p acceptance/article/tsconfig.json",
     "property-effects:audit": "pnpm --filter @gss-l/compiler build && node browser/property-effects-audit.mjs",
+    "lightning-css:audit": "pnpm --filter @gss-l/compiler build && node browser/lightning-css-audit.mjs",
     "browser:reference": "vite browser --host 127.0.0.1 --port 4178 --strictPort",
     "browser:check": "node browser/check.mjs",
     "framework-ssr:check": "node acceptance/framework-ssr/check.mjs",

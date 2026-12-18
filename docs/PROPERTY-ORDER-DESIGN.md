@@ -361,6 +361,24 @@ Node 22.22.3、zlib 1.3.1-e00f703、Brotli 1.1.0；gzip level 9、Brotli quality
 
 登记写入不授权拆开动态值。测试覆盖[两种声明顺序与跨作用域组合](../compiler/test/fixed-module-ranks.test.ts)，并在[浏览器中切换变量](../tests/browser/declaration-fallback-check.mjs)，区分变量缺失、循环引用和替换后值不合法的结果。
 
+<a id="lightning-probe"></a>
+
+### Lightning CSS 分项对照
+
+运行 `pnpm --filter @gss-l/testing lightning-css:audit`。该[独立探针](../tests/browser/lightning-css-audit.mjs)读取编译器安装的 Lightning CSS，通过 [Declaration visitor](https://lightningcss.dev/transforms.html) 观察简写的 AST。测试将 GSS 分配出的每条长手单独解析，逐个比较对应的具名字段。同时在 Chromium、Firefox 和 WebKit 设置原始简写，检查 CSSOM 枚举出的长手名称和值。完整结果写入 `artifacts/property-effects-audit/lightning.json`。
+
+在 1.33.0 上，现有 16 个盒模型简写可解析出物理四边或逻辑起止项。对照集包含现有分配器接受的 156 组静态样本，共 472 个长手值。该检查覆盖分项分配，未授权更多上下文做拆分，也不代表所有 CSS 的最终计算值。另有 16 组边界输入供版本升级时复查。
+
+| 输入 | 实测 | 对编译器的影响 |
+| --- | --- | --- |
+| `padding: -5px` | 有四边 AST，三个浏览器均未写入任何长手 | 解析成功不足以证明值有效 |
+| `padding: var(--space, 3px 4px)`、`margin: inherit` | visitor 给出 `unparsed` | 保留整条声明，不猜测变量替换或继承结果 |
+| `margin: calc(1px + 2px)`、`margin: 1.00000001px` | 分别被序列化为 `3px` 和 `1px` | AST 无法还原原文精度、声明身份和来源 |
+| `border: solid red` | AST 有宽度、样式、颜色三项，三个浏览器均枚举出 17 个写入 | 重置仍需 Webref 和浏览器证据 |
+| `--theme: 2px 4px`、`future-layout: 1px 2px` | 均为 `custom`，浏览器仅接受前者 | 自定义属性和未来普通属性仍须区分 |
+
+若后续采用结构化分项，建议先在基础设施层旁路比对并保留原 token 与来源。分项可用性、整条声明有效性、属性写入关系和当前上下文能否拆开应分别判定。现阶段不将整表转换结果交给排序或复用，也不引入新运行时依赖。
+
 ### 对其他复合属性应用同一决策
 
 先查明 shorthand 实际写入或重置的所有 longhand，再判断每个 effect 的胜出声明。同一规则、同一 effect 且原生强度相同时，按声明位置决定覆盖；属性名更长、longhand 更具体或固定属性键靠后，都不构成额外优先级。较强的 `!important` 先于声明位置；涉及其他规则时还要保留原生强度、可比较上下文和已证明的 GSS 所有权／结构语义。展开后同名 effect 在不同 scope 中竞争时，排序必须保留它们之间需要的相对顺序：rank 是表达这一顺序的机制，不是让 longhand 总胜出的规则。对尚不能安全展开的 shorthand，也必须保留其与竞争声明的必要顺序和实际效果。
