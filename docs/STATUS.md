@@ -14,6 +14,8 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## CSS 处理边界
 
+- **同名属性和状态**。原子化分别保留 `[disabled]` 与 `:disabled`、`[checked]` 与 `:checked`。在 [Bootstrap 复选框回归](../tests/browser/current-condition-check.mjs)中，直接禁用输入框或禁用父级 `fieldset` 都应使后续标签透明度变为 0.5。
+
 - **[来源标记组合 #77](https://github.com/Gogo-Bytes/GSS-l/issues/77)**。深路径包含兼容的来源标记，输入框单用 `styles.form.field` 即可触发 `.field:disabled ~ .label`。React + Vite 生产预览在 Chromium、Firefox、WebKit 分别验证禁用、启用和交换顺序，标签透明度依次为 0.5、1、1。回归还覆盖中间节点、重复名称、伪元素、外部目标和 `:has()`，见[路径契约](ARCHITECTURE.md)。
 
 - **真实样本**。整表检查 Bootstrap 5.3.3、Bulma 1.0.4、GitHub Markdown CSS 5.8.1、Mantine Core 7.17.8、Tailwind CSS 4.1.17 Preflight、Playwright Core 1.58.2 的五份界面 CSS 和 playground 的 `screen.css`，11 份均编译成功且本地类名集合吻合。第 12 份 Pico CSS 2.1.1 因 `@-moz-document` 明确报 `GSS1002`。

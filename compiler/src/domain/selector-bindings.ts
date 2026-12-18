@@ -38,17 +38,13 @@ type WitnessBinding = Pick<ConditionBinding<DescendantRule>, 'witnesses' | 'rule
 export function boundPredicates({ witnesses, rule }: WitnessBinding): string[] {
   return witnesses.flatMap((w) => {
     const node = rule.nodes[w.nodeIndex]!;
-    const extras = [
-      ...(node.tagPrefix ? [`tag:${node.tagPrefix}`] : []),
-      ...(node.externalQualifiers ?? []).map((q) => `ext:${q}`),
-      ...node.states,
-      ...node.attributes.map((a) =>
-        a.operator === 'native'
-          ? a.selector
-          : `${a.attribute}${a.operator ?? ''}${a.operator === '=' ? a.value : ''}`
-      )
+    // An input can match :disabled through a fieldset without having [disabled].
+    return [
+      ...(node.tagPrefix ? [JSON.stringify([w.path, 'tag', node.tagPrefix])] : []),
+      ...(node.externalQualifiers ?? []).map((q) => JSON.stringify([w.path, 'external', q])),
+      ...node.states.map((state) => JSON.stringify([w.path, 'state', state])),
+      ...node.attributes.map((attr) => JSON.stringify([w.path, 'attribute', attr]))
     ];
-    return extras.map((test) => `${w.path.join('/')}::${test}`);
   });
 }
 

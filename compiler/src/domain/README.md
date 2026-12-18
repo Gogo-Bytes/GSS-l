@@ -13,7 +13,7 @@
 | 规则形态判断 | [rule-classification.ts](rule-classification.ts) | 谓词可重叠，不等同准入或 DOM 匹配；冲突检查还需单独排除 external target／condition。 |
 | Ownership 路径 | [ownership-path.ts](ownership-path.ts) | `getOwnershipPath` 从只读节点派生名称；实际 target／source 绑定独立。目标末节点相同，前缀按有序子序列匹配；声明胜出、关系规划、语义高度、背景准入和逻辑／物理冲突校验使用同一规则。这是 scope 组合关系，不证明 DOM 祖先或结构 selector。 |
 | 本地类引用 | [scope-exports.ts](../application/scope-exports.ts) | 深路径按 `matchesOwnedTarget` 组合兼容来源的标记。单类引用只要求末名相同。声明仍由规划器选出，真实关系仍由 DOM 匹配。 |
-| 节点条件 | [parsed-stylesheet.ts](parsed-stylesheet.ts) | planner、语义高度与 ownership／结构输出直接读取同一 authored 节点的状态与属性，不合并 descendant 和结构 planner 的蕴含／互斥证明。 |
+| 节点条件 | [parsed-stylesheet.ts](parsed-stylesheet.ts) | 条件身份包含实际路径、条件类型和参数。即使名字相同，属性与伪类也不能相互剪枝，例如 `[checked]` 与 `:checked`。后代与结构关系分别证明蕴含和互斥。 |
 | 条件与结构绑定 | [selector-bindings.ts](selector-bindings.ts) | 后代条件与结构关系共用完整绑定事实，先于各自的 effect 胜出筛选；原 rule 保留全部声明，绑定不保存可覆写的存活子集。ownership 前缀／尾部不是额外 DOM witness；结构入口要求真实运行时关系。planner 另建实例，不回写绑定；政策拒绝不等于无法绑定，尚非完整无优化输出。 |
 | 关系规划编排 | [plan-module-relations.ts](plan-module-relations.ts) | descendant、结构和 pseudo 按既有顺序规划与报告歧义；排序候选按原路径收集，candidate 与存活 instance 不能混用。 |
 | 排序 occurrence 身份 | [order-occurrences.ts](order-occurrences.ts) | 声明对象、selector 分支和 target／source／observation 绑定共同标识 occurrence；它不是可复用 atom 的身份。收集保留剪枝前的声明及位置。 |

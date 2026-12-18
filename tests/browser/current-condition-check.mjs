@@ -764,7 +764,7 @@ async function checkDeepClassReferences(browser) {
     .form .field { margin-left:-1px }
     .form :where(.field) ~ label { padding-left:4px }
     .field ~ .label { padding-right:5px }
-    .field:disabled ~ .label { opacity:.5 }`;
+    .field[disabled] ~ .label, .field:disabled ~ .label { opacity:.5 }`;
   const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
   const update = session.replaceStylesheet({ id: '/p/Components.gss', source });
   assert.deepEqual(update.diagnostics, []);
@@ -781,10 +781,10 @@ async function checkDeepClassReferences(browser) {
             <pre>code</pre><span class="${compiled ? copy.selfClassName : 'copy'}"></span>
           </div>
         </article>
-        <div class="${compiled ? form.selfClassName : 'form'}">
+        <fieldset class="${compiled ? form.selfClassName : 'form'}">
           <input disabled class="${compiled ? form.targets.field.selfClassName : 'field'}">
           <label class="${compiled ? field.targets.label.selfClassName : 'label'}"></label>
-        </div>`);
+        </fieldset>`);
       const states = await page.locator('input').evaluate(
         (input, exclude) => {
           const document = input.ownerDocument;
@@ -799,12 +799,14 @@ async function checkDeepClassReferences(browser) {
           ];
           const initial = read();
           const label = document.querySelector('label');
+          input.disabled = false;
+          input.parentElement.disabled = true;
           label.before(document.createElement('b'));
           document.querySelector('button').parentElement.style.setProperty('--stroke', '3px');
           const separated = read();
           document.querySelector('i').className = exclude;
           document.querySelector('span').remove();
-          input.disabled = false;
+          input.parentElement.disabled = false;
           const enabled = read();
           input.disabled = true;
           input.before(label);

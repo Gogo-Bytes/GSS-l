@@ -96,6 +96,10 @@ describe('Compiler structural relation implication', () => {
   );
 
   it.each([
+    '.input[disabled] ~ .label, .input:disabled ~ .label { color:red }',
+    '.input:checked + .label { color:red } .input[checked] + .label { color:blue }',
+    '.input[checked] .label { color:red } .input:checked .label { color:blue }',
+    '.input:checked { color:red } .input[checked] { color:blue }',
     '.input[data-mode] + .label { color: red; } .input[data-mode=ready] + .label { color: blue; }',
     '.input[data-mode] > .label { color: red; } .input[data-mode=""] > .label { color: blue; }',
     '.input:checked + .label { color: red; } .input:disabled ~ .label { color: blue; }',
