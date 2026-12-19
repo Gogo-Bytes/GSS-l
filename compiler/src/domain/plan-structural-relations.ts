@@ -118,7 +118,7 @@ function implies(a: Constraint, b: Constraint): boolean {
 function constraintForInstance(instance: ComparisonInstance): Constraint {
   const witnesses = instance.witnesses ?? [];
   const edges = witnesses.flatMap((w) => (w.incoming === null ? [] : [w.incoming]));
-  const hasRuntime = edges.some((edge) => edge !== 'descendant');
+  const hasRuntime = edges.length > 1 || edges.some((edge) => edge !== 'descendant');
   return {
     targetPath: instance.targetPath,
     ...(instance.sourcePath ? { sourcePath: instance.sourcePath } : {}),

@@ -273,9 +273,11 @@ describe('V2 CSS admission and atomic output', () => {
         expect(deep).toContain(marker);
         expect(row!.targets.other!.selfClassName.split(' ')).not.toContain(marker);
       }
-      for (const rule of manifest.rules.filter((r) => shallow.includes(r.className))) {
-        expect(deep).not.toContain(rule.className);
-      }
+      expect(new Set(markers).size).toBe(1);
+      expect(manifest.rules.find((rule) => rule.property === 'opacity')!.className).toBe(
+        markers[0]
+      );
+      expect(deep).not.toContain(manifest.rules.find((rule) => rule.value === 'red')!.className);
       const updated = session.replaceStylesheet({ id, source: '.row .item { color: blue }' });
       expect(
         updated.module!.scopeSchema.exports.row!.targets.item!.selfClassName.split(' ')
@@ -285,7 +287,7 @@ describe('V2 CSS admission and atomic output', () => {
   );
 
   it.each(['development', 'production'] as const)(
-    'composes source markers by ordered prefix without copying losing declarations in %s',
+    'shares the field mark while preserving path-specific declarations in %s',
     (namingMode) => {
       const session = createGssCompilerSession({ projectRoot: '/project', namingMode });
       const id = '/project/Form.gss';
@@ -309,13 +311,12 @@ describe('V2 CSS admission and atomic output', () => {
         expect(deep.includes(rule.className)).toBe(rule.value === 'blue');
       }
       expect(deep).toContain(manifest.rules.find((r) => r.property === 'padding-left')!.className);
-      expect(deep).not.toContain(manifest.rules.find((r) => r.value === '.8')!.className);
+      const fieldMark = manifest.rules.find((r) => r.value === '.8')!.className;
       const sources = [...css.matchAll(/\.([\w-]+)(?::disabled)? ([~>]) \./g)];
       expect(sources).toHaveLength(3);
-      for (const [, marker, edge] of sources) {
-        expect(deep).toContain(marker);
-        expect(shallow.includes(marker!)).toBe(edge === '~');
-        expect(reversed.includes(marker!)).toBe(edge === '~');
+      expect(sources.map((m) => m[1])).toEqual([fieldMark, fieldMark, fieldMark]);
+      for (const path of [shallow, deep, reversed]) {
+        expect(path).toContain(fieldMark);
       }
       expect(new Set(deep).size).toBe(deep.length);
       const next = session.replaceStylesheet({ id, source: '.form .row .field { color:blue }' });
@@ -425,12 +426,45 @@ describe('V2 CSS admission and atomic output', () => {
     expect(card.committed && article.committed).toBe(true);
     expect(card.diagnostics).toEqual([]);
     expect(article.diagnostics).toEqual([]);
-    expect(card.module!.scopeSchema.exports.card!.selfClassName).toBe(
-      article.module!.scopeSchema.exports.article!.selfClassName
-    );
+    const a = card.module!.scopeSchema.exports.card!.selfClassName;
+    const b = article.module!.scopeSchema.exports.article!.selfClassName;
+    expect(a).not.toBe(b);
+    expect(a).toMatch(/^\S+$/);
+    expect(b).toMatch(/^\S+$/);
     const snapshot = session.finalize();
     expect(snapshot.manifest.rules).toHaveLength(3);
-    expect(snapshot.manifest.rules.every((r) => r.sources.length === 2)).toBe(true);
+    for (const rule of snapshot.manifest.rules) {
+      expect(rule.sources).toEqual(['Article.gss', 'Card.gss']);
+      expect(rule.origins).toHaveLength(2);
+      const suffix = rule.property === 'font-weight' ? '> ul > li:first-child' : 'p';
+      expect(rule.selector).toBe(`.${b} ${suffix}, .${a} ${suffix}`);
+    }
+    session.invalidate('/project/Article.gss');
+    expect(session.finalize().css).not.toContain(`.${b}`);
+    expect(session.finalize().css).toContain(`.${a} p`);
+  });
+
+  it('uses one content marker for heading lists, local relations and nested exports', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const headings = Array.from({ length: 6 }, (_, i) => `.content h${i + 1}`);
+    const result = session.replaceStylesheet({
+      id: '/project/Content.gss',
+      source: `
+      ${headings.join(',')} { color:red; font-weight:bold; line-height:1.5 }
+      .content .tabs li + li {margin-top:0}
+      .content.is-small {font-size:12px}
+      .media .content:not(:last-child) {margin-bottom:1em}
+    `
+    });
+    const { content, media } = result.module!.scopeSchema.exports;
+    const mark = content!.selfClassName;
+    expect(mark).toMatch(/^\S+$/);
+    const { manifest } = session.finalize();
+    const headingRules = manifest.rules.filter((r) => r.selector.startsWith(`.${mark} h`));
+    expect(headingRules).toHaveLength(18);
+    expect(media!.targets.content!.selfClassName.split(' ').sort()).toEqual(
+      [mark, manifest.rules.find((r) => r.property === 'margin-bottom')!.className].sort()
+    );
   });
 
   it('distributes nested selector lists cleanly without GSS1101 errors', () => {

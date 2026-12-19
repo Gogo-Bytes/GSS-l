@@ -1,11 +1,13 @@
 import { matchesOwnedTarget } from '../domain/ownership-path.js';
+import type { NameAllocatorPort } from './name-allocator.js';
 import type { ScopeNodeSchema } from '../public-types.js';
 
 export const scopeClassField = '$class';
 
 export type MutableScopeNode = {
   classNames: Set<string>;
-  sourceMarkers: Map<string, readonly string[] | undefined>;
+  marker?: string;
+  inheritedAtoms?: Set<string>;
   targets: Map<string, MutableScopeNode>;
 };
 
@@ -18,7 +20,6 @@ export function ensureScopePath(
   for (const name of path) {
     current = siblings.get(name) ?? {
       classNames: new Set(),
-      sourceMarkers: new Map(),
       targets: new Map()
     };
     siblings.set(name, current);
@@ -30,23 +31,35 @@ export function ensureScopePath(
   return current;
 }
 
-type MarkerSource = { path: readonly string[]; markers: MutableScopeNode['sourceMarkers'] };
+export function bindClassMarker(
+  roots: Map<string, MutableScopeNode>,
+  moduleId: string,
+  allocator: NameAllocatorPort,
+  path: readonly string[]
+): string {
+  const scope = ensureScopePath(roots, path);
+  return (scope.marker ??= allocator.createClassMarker(moduleId, path.at(-1)!));
+}
 
-function indexMarkerSources(roots: ReadonlyMap<string, MutableScopeNode>) {
-  const sources = new Map<string, MarkerSource[]>();
+function indexBindings(roots: ReadonlyMap<string, MutableScopeNode>) {
+  const markers = new Map<string, string>();
+  const inherited = new Map<string, { path: readonly string[]; atoms: Set<string> }[]>();
   function visit(nodes: ReadonlyMap<string, MutableScopeNode>, prefix: readonly string[]) {
     for (const [name, scope] of nodes) {
       const path = [...prefix, name];
-      if (scope.sourceMarkers.size) {
-        const group = sources.get(name) ?? [];
-        group.push({ path, markers: scope.sourceMarkers });
-        sources.set(name, group);
+      if (scope.marker) {
+        markers.set(name, scope.marker);
+      }
+      if (scope.inheritedAtoms) {
+        const group = inherited.get(name) ?? [];
+        group.push({ path, atoms: scope.inheritedAtoms });
+        inherited.set(name, group);
       }
       visit(scope.targets, path);
     }
   }
   visit(roots, []);
-  return sources;
+  return { markers, inherited };
 }
 
 export function toScopeExports(
@@ -58,9 +71,7 @@ export function toScopeExports(
     const right = identities?.get(b) ?? b;
     return left < right ? -1 : left > right ? 1 : 0;
   };
-  // Only source markers compose here. Copying a whole export would reintroduce
-  // discarded declarations and bypass the planner's target bindings.
-  const sources = indexMarkerSources(roots);
+  const { markers, inherited } = indexBindings(roots);
   function build(
     nodes: ReadonlyMap<string, MutableScopeNode>,
     prefix: readonly string[]
@@ -69,13 +80,14 @@ export function toScopeExports(
       Array.from(nodes, ([name, scope]) => {
         const path = [...prefix, name];
         const classes = new Set(scope.classNames);
-        for (const source of sources.get(name) ?? []) {
-          if (!matchesOwnedTarget(source.path, path)) {
-            continue;
-          }
-          for (const [marker, excluded] of source.markers) {
-            if (!excluded || !matchesOwnedTarget(excluded, path)) {
-              classes.add(marker);
+        const marker = markers.get(name);
+        if (marker) {
+          classes.add(marker);
+        }
+        for (const source of inherited.get(name) ?? []) {
+          if (matchesOwnedTarget(source.path, path)) {
+            for (const atom of source.atoms) {
+              classes.add(atom);
             }
           }
         }

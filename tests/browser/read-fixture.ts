@@ -303,7 +303,7 @@ export async function readDocument(
       (rule) =>
         rule instanceof (frame.contentWindow as Window & typeof globalThis).CSSStyleRule &&
         (rule as CSSStyleRule).selectorText.includes(':checked') &&
-        /:where\(:has\(\.g-observed-[^:)]+\)\)$/.test((rule as CSSStyleRule).selectorText)
+        /:where\(:has\(\.[\w-]+\)\)$/.test((rule as CSSStyleRule).selectorText)
     );
     const rule = sheet.cssRules[index] as CSSStyleRule | undefined;
     if (index < 0 || !rule) {
@@ -378,7 +378,7 @@ export async function readDocument(
     const index = [...sheet.cssRules].findIndex(
       (rule) =>
         rule instanceof (frame.contentWindow as Window & typeof globalThis).CSSStyleRule &&
-        (rule as CSSStyleRule).selectorText.includes('.g-context-') &&
+        / \+ \.[\w-]+ \.[\w-]+ \.[\w-]+$/.test((rule as CSSStyleRule).selectorText) &&
         (rule as CSSStyleRule).style.color === 'red'
     );
     const rule = sheet.cssRules[index] as CSSStyleRule | undefined;

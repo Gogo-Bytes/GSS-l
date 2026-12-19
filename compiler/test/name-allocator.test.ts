@@ -41,11 +41,7 @@ it('routes preserved and contextual marker names through the allocator, not anim
   const defaults = createDefaultNameAllocator();
   const compiler = createCompilerSession({ projectRoot: '/project' }, { parseStylesheet }, () => ({
     ...defaults,
-    createScopeMarker: () => 'test-scope',
-    createSourceMarker: () => 'test-source',
-    createTargetMarker: () => 'test-target',
-    createHasSubjectMarker: () => 'test-has-subject',
-    createObservedMarker: () => 'test-observed'
+    createClassMarker: (_moduleId, name) => 'test-' + name
   }));
 
   expect(
@@ -62,7 +58,7 @@ it('routes preserved and contextual marker names through the allocator, not anim
       source: '.fallback.active { future-paint: red; }'
     }).committed
   ).toBe(true);
-  expect(compiler.finalize().css).toContain('.test-scope');
+  expect(compiler.finalize().css).toContain('.test-fallback:is(.test-active)');
 
   expect(
     compiler.replaceStylesheet({
@@ -70,8 +66,7 @@ it('routes preserved and contextual marker names through the allocator, not anim
       source: '.input + .label .icon { color: red; }'
     }).committed
   ).toBe(true);
-  expect(compiler.finalize().css).toContain('.test-source + .');
-  expect(compiler.finalize().css).toContain('.test-target');
+  expect(compiler.finalize().css).toContain('.test-input + .test-label .test-icon');
 
   expect(
     compiler.replaceStylesheet({
@@ -79,5 +74,5 @@ it('routes preserved and contextual marker names through the allocator, not anim
       source: '.card:has(> .error) { color: red; }'
     }).committed
   ).toBe(true);
-  expect(compiler.finalize().css).toContain('.test-has-subject:has(> .test-observed)');
+  expect(compiler.finalize().css).toContain('.test-card:has(> .test-error)');
 });

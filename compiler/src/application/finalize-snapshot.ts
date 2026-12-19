@@ -67,21 +67,27 @@ function collectOrderedResources(modules: ReadonlyMap<string, ModuleContribution
 }
 
 function collectOrderedRules(
-  modules: ReadonlyMap<string, ModuleContribution>,
+  modules: readonly ModuleContribution[],
   effectiveOrderConfig: GssCompilerConfig
 ) {
   const uniqueRules = new Map<
     string,
-    { rule: PlannedDeclaration; sources: Set<string>; origins: Origin[] }
+    { rule: PlannedDeclaration; sources: Set<string>; origins: Origin[]; selectors: Set<string> }
   >();
-  for (const contribution of modules.values()) {
+  for (const contribution of modules) {
     for (const rule of contribution.rules) {
-      const identityKey = canonicalRuleDedupKey(rule);
+      const atomKey = createReadableAtomicName(rule.identity);
+      const identityKey =
+        rule.identity.state.startsWith('external:') && !rule.identity.ownership
+          ? atomKey
+          : atomKey + '\0' + rule.selector;
       const registered = uniqueRules.get(identityKey) ?? {
         rule,
+        selectors: new Set<string>(),
         sources: new Set<string>(),
         origins: []
       };
+      registered.selectors.add(rule.selector);
       registered.sources.add(contribution.artifact.scopeSchema.moduleId);
       registered.origins.push({
         moduleId: contribution.artifact.scopeSchema.moduleId,
@@ -90,6 +96,13 @@ function collectOrderedRules(
         ...(rule.declarationOffsets ? { declarationOffsets: rule.declarationOffsets } : {})
       });
       uniqueRules.set(identityKey, registered);
+    }
+  }
+  // Equal external atoms can have distinct local anchors. Keep the first
+  // module's class as the stable manifest representative for the selector list.
+  for (const entry of uniqueRules.values()) {
+    if (entry.selectors.size > 1) {
+      entry.rule = { ...entry.rule, selector: [...entry.selectors].join(', ') };
     }
   }
   return [...uniqueRules.values()].sort((left, right) =>
@@ -119,7 +132,7 @@ export function finalizeSnapshot(
     effectiveLayers.length > 0 ? { ...config, layers: effectiveLayers } : config;
 
   const orderedResources = collectOrderedResources(modules);
-  const orderedRules = collectOrderedRules(modules, effectiveOrderConfig);
+  const orderedRules = collectOrderedRules(sortedContributions, effectiveOrderConfig);
 
   const orderedGlobalBlocks = sortedContributions.flatMap(({ preservedBlocks }) => preservedBlocks);
 
@@ -219,40 +232,6 @@ function renderRule(rule: PlannedDeclaration, resolve: AssetUrlResolver): string
     rule.wrappers ?? [],
     rule.layer
   );
-}
-
-/** Single deterministic identity key for cross-module atomic rule deduplication. */
-function canonicalRuleDedupKey(rule: PlannedDeclaration): string {
-  const id = rule.identity;
-  // Use the same identity fields for class allocation and cross-file sharing.
-  if ('state' in id) {
-    return createReadableAtomicName(id);
-  }
-
-  const fallbacks =
-    id.fallbackValues
-      ?.map((f) => `${f.property ?? ''}\x1d${f.value}\x1d${f.assetValue ? '1' : '0'}`)
-      .join('\x1e') ?? '';
-  const baseWrite = `${id.property}\x1f${id.value}\x1f${id.assetValue ? '1' : '0'}\x1f${fallbacks}\x1f${id.important ? '1' : '0'}\x1f${id.atomRank ?? 1}\x1f${id.orderSlot ?? 1}`;
-
-  if ('subjectPath' in id) {
-    return `obs\x1f${id.moduleId}\x1f${id.layer ?? ''}\x1f${id.condition ?? ''}\x1f${id.subjectPath.join('/')}\x1f${rule.selector}\x1f${baseWrite}`;
-  }
-  return [
-    'ctx',
-    id.moduleId,
-    id.layer ?? '',
-    id.condition ?? '',
-    id.relations.join('/'),
-    id.sourceState ?? '',
-    id.sourceAttribute ?? '',
-    id.targetSuffix ?? '',
-    id.witnessKey ?? '',
-    id.sourcePath.join('/'),
-    id.targetPath.join('/'),
-    (id.authoredPath ?? []).join('/'),
-    baseWrite
-  ].join('\x1f');
 }
 
 function buildOutputBlocks(input: {

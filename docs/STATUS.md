@@ -14,7 +14,9 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## CSS 处理边界
 
-- <a id="class-mark-gap"></a>**[同一类共用一个身份 mark](ARCHITECTURE.md#class-mark)（已定，待实现）**。当前编译器仍用多个后代 atom 类名标记同一来源，还会按路径排除同名父节点。[现有浏览器测试](../tests/browser/current-condition-check.mjs)中的 `checkRepeatedSources` 仍断言两层都用 `styles.p.p` 时不命中。该断言记录旧行为，后续应按真实 DOM 和属性验收。
+- <a id="class-mark"></a>**[同一类共用一个身份 mark](ARCHITECTURE.md#class-mark)**。同文件内按本地类名绑定，跨文件共享后代声明时保留每个本地锚点。[编译器回归](../compiler/test/v2-zero-blocking-contract.test.ts)覆盖六级标题的 18 个声明分支、跨模块聚合和撤销。[浏览器回归](../tests/browser/current-condition-check.mjs)覆盖两层都用 `styles.p.p` 时的命中、移除属性和插入中间元素后的失效。
+
+- **带条件的祖先**。[重复来源对照](../tests/browser/fixtures.ts)中，`.a:disabled .b .c` 只有在禁用的 `.a` 内存在包住 `.c` 的 `.b` 时才命中。`.b` 只出现在该祖先外面时，目标保持黑色。
 
 - **同名属性和状态**。原子化分别保留 `[disabled]` 与 `:disabled`、`[checked]` 与 `:checked`。在 [Bootstrap 复选框回归](../tests/browser/current-condition-check.mjs)中，直接禁用输入框或禁用父级 `fieldset` 都应使后续标签透明度变为 0.5。
 

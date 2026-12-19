@@ -41,6 +41,16 @@ describe('descendant binding before optimization', () => {
     expect(bind('.root .item { color:red }', paths)[0]!.bindings).toHaveLength(1);
   });
 
+  it('retains plain nodes after a condition without enumerating their repeated embeddings', () => {
+    const [target] = bind('.group .a[x] .b .c { color:red }', [['group', 'a', 'b', 'b', 'c']]);
+    expect(target!.bindings).toHaveLength(1);
+    expect(target!.bindings[0]!.witnesses.map((w) => [w.path.at(-1), w.incoming])).toEqual([
+      ['a', null],
+      ['b', 'descendant'],
+      ['c', 'descendant']
+    ]);
+  });
+
   it('retains each ordered conditioned tuple as a different order occurrence', () => {
     const targets = bind('.p[x] .p[y] .b { color:blue }', [['p', 'p', 'p', 'b']]);
     const { candidates } = planDescendantConditions(targets);

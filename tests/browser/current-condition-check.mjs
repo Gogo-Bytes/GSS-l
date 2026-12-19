@@ -877,7 +877,7 @@ async function checkSourceComposition(browser) {
     }, other.targets.item.selfClassName);
     assert.deepEqual(states, [
       ['rgb(0, 0, 255)', '4px 9px 10px 7px', '0.6', '"on"', '12px', '11px', '8px'],
-      ['rgb(0, 0, 255)', '4px 9px 10px 7px', '0.6', '"on"', '12px', '0px', '8px'],
+      ['rgb(0, 0, 255)', '4px 9px 10px 7px', '0.6', '"on"', '12px', '11px', '8px'],
       ['rgb(0, 0, 255)', '0px 0px 0px 7px', '1', 'none', '12px', '0px', '0px']
     ]);
   } finally {
@@ -924,12 +924,53 @@ async function checkRepeatedSources(browser) {
       ];
       const initial = read();
       outer.className = repeated;
-      return [initial, read()];
+      const sameClass = read();
+      outer.removeAttribute('x');
+      const withoutAttribute = read();
+      outer.setAttribute('x', '');
+      const wrapper = doc.createElement('div');
+      wrapper.append(outer.firstElementChild);
+      outer.append(wrapper);
+      return [initial, sameClass, withoutAttribute, read()];
     }, inner.selfClassName);
     assert.deepEqual(states, [
       ['1px', '2px', '3px', '4px', '5px'],
+      ['1px', '2px', '3px', '4px', '5px'],
+      ['0px', '0px', '0px', '0px', '5px'],
       ['0px', '0px', '0px', '0px', '5px']
     ]);
+    const chain =
+      '.a[x] .c{color:red}.a[x] .b .c{color:blue}.a[x] .b > .c::before{content:"child"}';
+    const tree = session.replaceStylesheet({ id: '/p/Chain.gss', source: chain });
+    assert.deepEqual(tree.diagnostics, []);
+    const { a } = tree.module.scopeSchema.exports;
+    const b = a.targets.b;
+    for (const [css, outer, middle, target] of [
+      [chain, 'a', 'b', 'c'],
+      [session.finalize().css, a.selfClassName, b.selfClassName, b.targets.c.selfClassName]
+    ]) {
+      await page.setContent(
+        `<style>${css}</style><section class="${outer}" x><div class="${middle}"><span class="${target}"></span></div></section>`
+      );
+      const readings = await page.locator('span').evaluate((node) => {
+        const middle = node.parentElement;
+        const outer = middle.parentElement;
+        const style = (el, pseudo) => node.ownerDocument.defaultView.getComputedStyle(el, pseudo);
+        const read = () => [style(node).color, style(node, '::before').content];
+        const direct = read();
+        const wrapper = node.ownerDocument.createElement('div');
+        middle.append(wrapper);
+        wrapper.append(node);
+        const indirect = read();
+        outer.append(node);
+        return [direct, indirect, read()];
+      });
+      assert.deepEqual(readings, [
+        ['rgb(0, 0, 255)', '"child"'],
+        ['rgb(0, 0, 255)', 'none'],
+        ['rgb(255, 0, 0)', 'none']
+      ]);
+    }
   } finally {
     await page.close();
   }
@@ -1314,27 +1355,28 @@ async function checkConditionedPrefix(browser) {
       assert.deepEqual(update.diagnostics, []);
       const { a, active } = update.module.scopeSchema.exports,
         mid = a.targets.gap.targets.mid;
-      const native = `.a:is([x]) .m[y] ${edge} .b:is(.active){color:blue}`;
-      for (const [css, parent, middle, target, flag] of [
-        [native, 'a', 'm', 'b', 'active'],
+      for (const [css, parent, gapClass, middle, target, flag] of [
+        [source, 'a', 'gap', 'mid', 'b', 'active'],
         [
           session.finalize().css,
           a.selfClassName,
+          a.targets.gap.selfClassName,
           mid.selfClassName,
           mid.targets.b.selfClassName,
           active.selfClassName
         ]
       ]) {
-        for (const [x, y, enabled, gap, hit] of [
+        for (const [x, y, enabled, wrap, hit, gap = true] of [
           [true, true, true, false, true],
           [false, true, true, false, false],
           [true, false, true, false, false],
           [true, true, false, false, false],
-          [true, true, true, true, edge === ' ']
+          [true, true, true, true, edge === ' '],
+          [true, true, true, false, false, false]
         ]) {
           const leaf = `<i class="${target} ${enabled ? flag : ''}"></i>`;
           await page.setContent(
-            `<style>i{color:red}${css}</style><div class="${parent}" ${x ? 'x' : ''}><div class="${middle}" ${y ? 'y' : ''}>${gap ? `<div>${leaf}</div>` : leaf}</div></div>`
+            `<style>i{color:red}${css}</style><div class="${parent}" ${x ? 'x' : ''}><div class="${gap ? gapClass : ''}"><div class="${middle}" ${y ? 'y' : ''}>${wrap ? `<div>${leaf}</div>` : leaf}</div></div></div>`
           );
           assert.equal(
             await page
@@ -1387,8 +1429,8 @@ async function checkExclusiveWitnesses(browser) {
         const update = session.replaceStylesheet({ id: '/p/S.gss', source });
         assert.deepEqual(update.diagnostics, []);
         const a = update.module.scopeSchema.exports.a;
-        assert.equal(new Set(a.selfClassName.split(' ')).size, 2);
-        assert.equal(new Set(a.targets.b.selfClassName.split(' ')).size, 2);
+        assert.match(a.selfClassName, /^\S+$/);
+        assert.equal(session.finalize().manifest.rules.length, 2);
         const marked = html
           .replaceAll('class=a', `class="${a.selfClassName}"`)
           .replace('class=b', `class="${a.targets.b.selfClassName}"`);
@@ -1527,7 +1569,7 @@ async function checkChildConditions(browser) {
       assert.deepEqual(update.diagnostics, []);
       const { panel, button } = update.module.scopeSchema.exports;
       for (const [css, parent, deep, shallow] of [
-        [rules('button', 'owned'), 'panel', 'button owned', 'button'],
+        [rules('button', 'button'), 'panel', 'button', 'button'],
         [
           session.finalize().css,
           panel.selfClassName,
@@ -1568,7 +1610,7 @@ async function checkChildConditions(browser) {
         }, shallow);
         const red = 'rgb(255, 0, 0)',
           winner = blueLast ? 'rgb(0, 0, 255)' : 'rgb(0, 128, 0)';
-        assert.deepEqual(readings, [red, winner, red, red, winner, red, winner, red]);
+        assert.deepEqual(readings, [red, winner, red, red, winner, red, winner, winner]);
       }
     }
   } finally {

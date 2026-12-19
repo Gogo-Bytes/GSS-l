@@ -1,17 +1,13 @@
+import { emitRelationDeclarations } from './structural-emission.js';
 import { getOwnershipPath } from '../domain/ownership-path.js';
 import type { ParsedStyleRule } from '../domain/parsed-stylesheet.js';
 import type { DescendantInstance } from '../domain/plan-descendant-conditions.js';
-import { sameStringArray } from '../domain/plan-structural-relations.js';
-import type {
-  ContextualRelationIdentity,
-  PureDeclarationIdentity
-} from '../domain/readable-name.js';
+import type { PureDeclarationIdentity } from '../domain/readable-name.js';
 import { isPseudoElementRule } from '../domain/rule-classification.js';
-import { boundPredicates } from '../domain/selector-bindings.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
 import { ensureScopePath } from './scope-exports.js';
-import { renderBoundRelation, renderNodeQualifiers, simpleStateKey } from './selector-rendering.js';
+import { renderNodeQualifiers, simpleStateKey } from './selector-rendering.js';
 
 export function emitPseudoRules(
   input: AtomicEmissionContext & {
@@ -43,7 +39,7 @@ function emitPseudoInstance(
   const scope = ensureScopePath(roots, targetPath);
 
   if (witnesses.length > 1) {
-    emitMultiWitnessPseudo(input, instance);
+    emitRelationDeclarations(input, instance);
     return;
   }
 
@@ -94,58 +90,6 @@ function emitPseudoInstance(
       layer,
       relationRank,
       source: declaration.source
-    });
-  }
-}
-
-function emitMultiWitnessPseudo(
-  input: AtomicEmissionContext,
-  instance: DescendantInstance<ParsedStyleRule>
-): void {
-  const { rules, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
-  const { rule, targetPath, declarations, relationRank, witnesses } = instance;
-  const wrappers = rule.conditions;
-  const condition = ruleCondition(rule);
-  const layer = rule.layer;
-  const sourcePath = witnesses[0]!.path;
-  const authoredPath = getOwnershipPath(rule.nodes);
-  const renderedWitnesses = witnesses.map(({ nodeIndex }) =>
-    renderNodeQualifiers(rule.nodes[nodeIndex]!, moduleId, nameAllocator, roots)
-  );
-  const relationIdentity: ContextualRelationIdentity = {
-    moduleId,
-    layer,
-    condition,
-    sourcePath,
-    targetPath,
-    relations: rule.relations.slice(instance.sourceIndex),
-    witnessKey: [...boundPredicates(instance), `::${rule.nodes.at(-1)!.pseudoElement!}`].join('|'),
-    ...(!sameStringArray(authoredPath, targetPath) ? { authoredPath } : {})
-  };
-  const { selector, targetMarker } = renderBoundRelation(
-    input,
-    witnesses,
-    relationIdentity,
-    renderedWitnesses
-  );
-  for (const declaration of declarations) {
-    const write = declarationFor(declaration);
-    if (!write) {
-      continue;
-    }
-    rules.push({
-      kind: 'contextual-atom',
-      className: targetMarker,
-      selector: selectorListBranch(rule, selector),
-      wrappers,
-      layer,
-      relationRank,
-      source: declaration.source,
-      identity: {
-        ...relationIdentity,
-        ...moduleOrder.get(declaration, instance),
-        ...write
-      }
     });
   }
 }

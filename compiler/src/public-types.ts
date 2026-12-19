@@ -89,6 +89,7 @@ export type FinalizedGssSnapshot = {
     preservedRules: readonly GssManifestOrigin[];
     rules: readonly {
       kind: 'pure-atom' | 'contextual-atom';
+      /** First anchor in module order. Shared declarations can have multiple anchors in selector. */
       className: string;
       selector: string;
       property: string;

@@ -457,7 +457,7 @@ it.each([false, true])(
     );
     const observed = targetRules(session, ['item']);
     expect(observed).toHaveLength(2);
-    expect(new Set(observed.map((rule) => rule.className)).size).toBe(2);
+    expect(new Set(observed.map((rule) => rule.className)).size).toBe(1);
     expect(observed.every((rule) => rule.value === '2px')).toBe(true);
     expect(observed.map((rule) => rule.selector).join(' ')).toContain(':has(.x)');
     expect(observed.map((rule) => rule.selector).join(' ')).toContain(':has(.y)');

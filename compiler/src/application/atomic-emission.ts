@@ -16,7 +16,7 @@ import { planOwnershipTargets } from './ownership-planning.js';
 import type { PlannedDeclaration } from './planned-declaration.js';
 import { emitPseudoRules } from './pseudo-emission.js';
 import type { MutableScopeNode } from './scope-exports.js';
-import { emitStructuralRules } from './structural-emission.js';
+import { emitRelationDeclarations } from './structural-emission.js';
 
 export function emitAtomicRules(input: {
   moduleId: string;
@@ -86,7 +86,9 @@ export function emitAtomicRules(input: {
 
   emitPseudoRules({ ...context, localRules, instances: plannedPseudos.instances });
   emitObservedRules({ ...context, subjects: observedSubjects });
-  emitStructuralRules({ ...context, instances: plannedStructural.instances });
+  for (const instance of plannedStructural.instances) {
+    emitRelationDeclarations(context, instance);
+  }
   emitExternalRules({ ...context, sameNodeAnchors, externalAnchors });
 
   return { rules };

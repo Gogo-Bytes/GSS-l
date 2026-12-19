@@ -15,7 +15,10 @@ function groupKey(candidate: DescendantInstance<DescendantRule>): string {
   const layer = candidate.rule.layer ?? '';
   const conditions = candidate.rule.conditions.map((c) => `${c.kind}:${c.query}`).join('&&');
   const source = (candidate.sourcePath ?? []).join('\0');
-  const preds = predicate(candidate).join('\0');
+  const chain = candidate.witnesses
+    .slice(1, -1)
+    .map((w) => candidate.rule.nodes[w.nodeIndex]!.name);
+  const preds = JSON.stringify([chain, predicate(candidate)]);
   return `${layer}\x1f${conditions}\x1f${source}\x1f${preds}`;
 }
 

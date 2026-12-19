@@ -19,37 +19,10 @@ export type PureDeclarationIdentity = {
   important: boolean;
 };
 
-export type ObservedRelationIdentity = {
-  moduleId: string;
-  layer?: string | null;
-  condition?: string;
-  subjectPath: readonly string[];
-  relation: 'descendant' | 'child' | 'adjacent' | 'general-sibling';
-  observedClass?: string;
-  observedState?: string;
-  observedResidual?: string;
-};
-
-export type ContextualRelationIdentity = {
-  moduleId: string;
-  layer?: string | null;
-  condition?: string;
-  relations: readonly ('descendant' | 'child' | 'adjacent' | 'general-sibling')[];
-  authoredPath?: readonly string[];
-  sourceState?: string;
-  sourceAttribute?: string;
-  targetSuffix?: string;
-  witnessKey?: string;
-  sourcePath: readonly string[];
-  targetPath: readonly string[];
-};
-
-export function createReadableScopeMarker(moduleId: string, path: readonly string[]): string {
-  return [
-    'gss-s',
-    `module_${encodeReadableNamePart(moduleId)}`,
-    `path_${path.length ? encodePath(path) : ''}`
-  ].join('--');
+export function createReadableScopeMarker(moduleId: string, name: string): string {
+  return ['gss-s', `module_${encodeReadableNamePart(moduleId)}`, `path_${encodePath([name])}`].join(
+    '--'
+  );
 }
 
 export function createReadableAtomicName(identity: PureDeclarationIdentity): string {
@@ -87,123 +60,6 @@ function renderOwnershipSegments(ownership: NonNullable<PureDeclarationIdentity[
     `target_${encodePath(ownership.path)}`,
     `specificity_${ownership.specificity}`
   ];
-}
-
-export function createReadableHasSubjectMarker(identity: ObservedRelationIdentity): string {
-  return [
-    'gss-hs',
-    `module_${encodeReadableNamePart(identity.moduleId)}`,
-    identity.layer ? `layer_${encodeReadableNamePart(identity.layer)}` : undefined,
-    identity.condition && identity.condition !== 'base'
-      ? `condition_${encodeReadableNamePart(identity.condition)}`
-      : undefined,
-    `subject_${encodePath(identity.subjectPath)}`,
-    `relation_${encodeReadableNamePart(identity.relation)}`,
-    identity.observedState ? `state_${encodeReadableNamePart(identity.observedState)}` : undefined,
-    renderObservedNamePart(identity)
-  ]
-    .filter((part): part is string => part !== undefined)
-    .join('--');
-}
-
-export function createReadableObservedMarker(identity: ObservedRelationIdentity): string {
-  return [
-    'gss-ho',
-    `module_${encodeReadableNamePart(identity.moduleId)}`,
-    identity.layer ? `layer_${encodeReadableNamePart(identity.layer)}` : undefined,
-    identity.condition && identity.condition !== 'base'
-      ? `condition_${encodeReadableNamePart(identity.condition)}`
-      : undefined,
-    `subject_${encodePath(identity.subjectPath)}`,
-    `relation_${encodeReadableNamePart(identity.relation)}`,
-    identity.observedState ? `state_${encodeReadableNamePart(identity.observedState)}` : undefined,
-    renderObservedNamePart(identity)
-  ]
-    .filter((part): part is string => part !== undefined)
-    .join('--');
-}
-
-function renderObservedNamePart(identity: ObservedRelationIdentity): string {
-  if (identity.observedClass) {
-    return `observed_${encodeReadableNamePart(identity.observedClass)}`;
-  }
-  return `residual_${encodeReadableNamePart(identity.observedResidual ?? '')}`;
-}
-
-export function createReadableSourceMarker(
-  moduleId: string,
-  path: readonly string[],
-  condition?: string,
-  layer?: string | null,
-  excluded?: readonly string[]
-): string {
-  return [
-    'gss-s',
-    `module_${encodeReadableNamePart(moduleId)}`,
-    layer ? `layer_${encodeReadableNamePart(layer)}` : undefined,
-    condition && condition !== 'base'
-      ? `condition_${encodeReadableNamePart(condition)}`
-      : undefined,
-    `path_${encodePath(path)}`,
-    excluded ? `before_${encodePath(excluded)}` : undefined
-  ]
-    .filter((part): part is string => part !== undefined)
-    .join('--');
-}
-
-export function createReadableTargetMarker(identity: ContextualRelationIdentity): string {
-  return [
-    'gss-t',
-    `module_${encodeReadableNamePart(identity.moduleId)}`,
-    identity.layer ? `layer_${encodeReadableNamePart(identity.layer)}` : undefined,
-    identity.condition && identity.condition !== 'base'
-      ? `condition_${encodeReadableNamePart(identity.condition)}`
-      : undefined,
-    `relation_${encodeRelations(identity.relations)}`,
-    identity.sourceState ? `state_${encodeReadableNamePart(identity.sourceState)}` : undefined,
-    identity.sourceAttribute
-      ? `condition_${encodeReadableNamePart(identity.sourceAttribute)}`
-      : undefined,
-    identity.targetSuffix
-      ? `target-test_${encodeReadableNamePart(identity.targetSuffix)}`
-      : undefined,
-    identity.witnessKey ? `tests_${encodeReadableNamePart(identity.witnessKey)}` : undefined,
-    ...(identity.authoredPath ? [`authored_${encodePath(identity.authoredPath)}`] : []),
-    `source_${encodePath(identity.sourcePath)}`,
-    `target_${encodePath(identity.targetPath)}`
-  ]
-    .filter((part): part is string => part !== undefined)
-    .join('--');
-}
-
-export function createReadableContextMarker(
-  identity: ContextualRelationIdentity,
-  position: number,
-  path: readonly string[]
-): string {
-  return [
-    'gss-c',
-    `module_${encodeReadableNamePart(identity.moduleId)}`,
-    identity.layer ? `layer_${encodeReadableNamePart(identity.layer)}` : undefined,
-    identity.condition && identity.condition !== 'base'
-      ? `condition_${encodeReadableNamePart(identity.condition)}`
-      : undefined,
-    `relation_${encodeRelations(identity.relations)}`,
-    identity.sourceState ? `state_${encodeReadableNamePart(identity.sourceState)}` : undefined,
-    identity.sourceAttribute
-      ? `condition_${encodeReadableNamePart(identity.sourceAttribute)}`
-      : undefined,
-    identity.witnessKey ? `tests_${encodeReadableNamePart(identity.witnessKey)}` : undefined,
-    `position_${position}`,
-    `path_${encodePath(path)}`,
-    `target_${encodePath(identity.targetPath)}`
-  ]
-    .filter((part): part is string => part !== undefined)
-    .join('--');
-}
-
-function encodeRelations(relations: ContextualRelationIdentity['relations']): string {
-  return encodeReadableNamePart(relations.join('/'));
 }
 
 function escapePathSegment(segment: string, separator: string): string {

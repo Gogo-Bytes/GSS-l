@@ -75,7 +75,7 @@ describe('observed selector-list specificity', () => {
       const owned = scopes.owned!.selfClassName;
       const redRules = compiler.finalize().manifest.rules.filter((rule) => rule.value === 'red');
       expect(redRules).toHaveLength(2);
-      expect(new Set(redRules.map((rule) => rule.className)).size).toBe(2);
+      expect(new Set(redRules.map((rule) => rule.className)).size).toBe(1);
       // Native :has(div .local,.owned) has (0,1,1); :where keeps the branch witness at zero.
       for (const rule of redRules) {
         expect(rule.selector).toContain(
@@ -145,27 +145,19 @@ describe('observed selector-list specificity', () => {
       const css = compiler.finalize().css;
       const subject = replacement.module?.scopeSchema.exports.card?.selfClassName
         .split(' ')
-        .find((name) => name.includes('--observed_error'));
+        .find((name) => name.startsWith('gss-s--'));
       const observed = replacement.module?.scopeSchema.exports.error?.selfClassName;
 
       expect(replacement).toMatchObject({ committed: true, diagnostics: [] });
-      expect(subject).toBe(
-        'gss-hs--module_src_2f_card_2e_gss--subject_card--relation_descendant--observed_error'
-      );
+      expect(subject).toBe('gss-s--module_src_2f_card_2e_gss--path_card');
       expect(observed).toBeDefined();
-      const warningSubject = replacement.module?.scopeSchema.exports.card?.selfClassName
-        .split(' ')
-        .find((name) => name.includes('--state_hover--observed_warning'));
-      const warningObserved = replacement.module?.scopeSchema.exports.warning?.selfClassName
-        .split(' ')
-        .find((name) => name.includes('--observed_warning'));
-      expect(warningSubject).toBeDefined();
+      const warningObserved = replacement.module?.scopeSchema.exports.warning?.selfClassName;
       expect(warningObserved).toBeDefined();
       expect(css).toContain(
         `.${subject}:has(.${observed},.${warningObserved}:hover):where(:has(.${observed})) {\n  color: red;\n}`
       );
       expect(css).toContain(
-        `.${warningSubject}:has(.${observed},.${warningObserved}:hover):where(:has(.${warningObserved}:hover)) {\n  color: red;\n}`
+        `.${subject}:has(.${observed},.${warningObserved}:hover):where(:has(.${warningObserved}:hover)) {\n  color: red;\n}`
       );
       const blueRule = css.split('\n\n').find((rule) => rule.includes('color: blue;'));
       expect(blueRule).toContain('[data-active="yes"]');
@@ -186,7 +178,7 @@ describe('observed selector-list specificity', () => {
       const redRules = css.split('\n\n').filter((rule) => rule.includes('color: red;'));
       const subject = replacement.module?.scopeSchema.exports.card?.selfClassName
         .split(' ')
-        .find((name) => name.includes('--observed_error'));
+        .find((name) => name.startsWith('gss-s--'));
       const observed = replacement.module?.scopeSchema.exports.error?.selfClassName;
 
       expect(replacement).toMatchObject({ committed: true, diagnostics: [] });
@@ -248,23 +240,17 @@ describe('observed selector-list specificity', () => {
       source: '.card:has(button, .error) { color: red; }'
     });
     const css = compiler.finalize().css;
-    const subject = replacement.module?.scopeSchema.exports.card?.selfClassName
-      .split(' ')
-      .find((name) => name.includes('--residual_'));
-    const errorSubject = replacement.module?.scopeSchema.exports.card?.selfClassName
-      .split(' ')
-      .find((name) => name.includes('--observed_error'));
+    const subject = replacement.module?.scopeSchema.exports.card?.selfClassName;
     const observed = replacement.module?.scopeSchema.exports.error?.selfClassName;
 
     expect(replacement).toMatchObject({ committed: true, diagnostics: [] });
     expect(subject).toBeDefined();
-    expect(errorSubject).toBeDefined();
     expect(observed).toBeDefined();
     expect(css).toContain(
       `.${subject}:has(button,.${observed}):where(:has(button)) {\n  color: red;\n}`
     );
     expect(css).toContain(
-      `.${errorSubject}:has(button,.${observed}):where(:has(.${observed})) {\n  color: red;\n}`
+      `.${subject}:has(button,.${observed}):where(:has(.${observed})) {\n  color: red;\n}`
     );
   });
 });

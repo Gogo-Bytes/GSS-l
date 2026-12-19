@@ -141,7 +141,7 @@ function replaceSessionStylesheet(
     names: new Map(nameAllocator.identities),
     rules: prepared.rules.map((rule) => ({
       ...rule,
-      orderKey: nameAllocator.identities.get(rule.className) ?? rule.className
+      orderKey: rule.orderKey ?? nameAllocator.identities.get(rule.className) ?? rule.className
     }))
   });
   return {

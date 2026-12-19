@@ -1,14 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   createReadableAtomicName,
-  createReadableContextMarker,
-  createReadableHasSubjectMarker,
-  createReadableObservedMarker,
   createReadableScopeMarker,
-  createReadableSourceMarker,
-  createReadableTargetMarker,
-  type ContextualRelationIdentity,
-  type ObservedRelationIdentity,
   type PureDeclarationIdentity
 } from '../domain/readable-name.js';
 import type { GssCompilerConfig } from '../public-types.js';
@@ -16,23 +9,8 @@ import type { GssCompilerConfig } from '../public-types.js';
 export type NameAllocatorPort = {
   readonly identities?: ReadonlyMap<string, string>;
   reserveExternalName(name: string): void;
-  createScopeMarker(moduleId: string, path: readonly string[]): string;
+  createClassMarker(moduleId: string, name: string): string;
   createAtomicName(identity: PureDeclarationIdentity): string;
-  createHasSubjectMarker(identity: ObservedRelationIdentity): string;
-  createObservedMarker(identity: ObservedRelationIdentity): string;
-  createSourceMarker(
-    moduleId: string,
-    path: readonly string[],
-    condition?: string,
-    layer?: string | null,
-    excluded?: readonly string[]
-  ): string;
-  createTargetMarker(identity: ContextualRelationIdentity): string;
-  createContextMarker(
-    identity: ContextualRelationIdentity,
-    position: number,
-    path: readonly string[]
-  ): string;
 };
 
 export type NameAllocator = NameAllocatorPort & {
@@ -91,10 +69,8 @@ export function createDefaultNameAllocator(
         identities.set(name, identity);
       }
     },
-    createScopeMarker: (moduleId, path) =>
-      allocate(`${createReadableScopeMarker(moduleId, path)}--subject`, 'scope'),
-    createSourceMarker: (moduleId, path, condition, layer, excluded) =>
-      allocate(createReadableSourceMarker(moduleId, path, condition, layer, excluded), 'scope'),
+    createClassMarker: (moduleId, name) =>
+      allocate(createReadableScopeMarker(moduleId, name), 'scope'),
     createAtomicName(identity) {
       const canonical = createReadableAtomicName({
         ...identity,
@@ -103,14 +79,7 @@ export function createDefaultNameAllocator(
           : {})
       });
       return allocate(canonical, `${label(identity.property)}-${label(identity.value)}`);
-    },
-    createHasSubjectMarker: (identity) =>
-      allocate(createReadableHasSubjectMarker(identity), 'subject'),
-    createObservedMarker: (identity) =>
-      allocate(createReadableObservedMarker(identity), 'observed'),
-    createTargetMarker: (identity) => allocate(createReadableTargetMarker(identity), 'target'),
-    createContextMarker: (identity, position, path) =>
-      allocate(createReadableContextMarker(identity, position, path), 'context')
+    }
   };
   return allocator;
 }

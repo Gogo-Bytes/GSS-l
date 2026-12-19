@@ -8,21 +8,16 @@ import {
 import type {
   ParsedAttributeCondition,
   ParsedCondition,
-  ParsedSelectorNode
+  ParsedSelectorNode,
+  SelectorRelation
 } from '../domain/parsed-stylesheet.js';
-import type {
-  ContextualRelationIdentity,
-  ObservedRelationIdentity
-} from '../domain/readable-name.js';
 import type { OwnedTargetBinding } from '../domain/order-occurrences.js';
 import type { DomWitness } from '../domain/selector-bindings.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import type { NameAllocatorPort } from './name-allocator.js';
-import { ensureScopePath, type MutableScopeNode } from './scope-exports.js';
+import { bindClassMarker, type MutableScopeNode } from './scope-exports.js';
 
-export function renderObservedCombinator(
-  relation: ObservedRelationIdentity['relation']
-): '' | '> ' | '+ ' | '~ ' {
+export function renderObservedCombinator(relation: SelectorRelation): '' | '> ' | '+ ' | '~ ' {
   if (relation === 'child') {
     return '> ';
   }
@@ -146,8 +141,7 @@ export function renderNativeSelector(
   const rewrite = (nodes: readonly selectorParser.Node[], global: boolean): void => {
     for (const node of [...nodes]) {
       if (node.type === 'class' && !global && isClassSelector(node.toString())) {
-        const marker = nameAllocator.createSourceMarker(moduleId, [node.value]);
-        ensureScopePath(roots, [node.value]).sourceMarkers.set(marker, undefined);
+        const marker = bindClassMarker(roots, moduleId, nameAllocator, [node.value]);
         localMarkers?.add(marker);
         node.value = marker;
         continue;
@@ -172,76 +166,22 @@ export function renderNativeSelector(
   return root.toString();
 }
 
-function bindRelationSource(
-  { roots, nameAllocator, moduleId }: AtomicEmissionContext,
-  path: readonly string[],
-  sourceChain: readonly string[],
-  identity?: ContextualRelationIdentity,
-  position?: number
-): string {
-  // In a.b.a.c the second a cannot witness a[x] .b .c. Valid later
-  // embeddings have their own markers and must not inherit the first role.
-  const next = sourceChain.indexOf(path.at(-1)!, path.length);
-  const excluded = next < 0 ? undefined : sourceChain.slice(0, next + 1);
-  const marker =
-    identity && position !== undefined
-      ? nameAllocator.createContextMarker(identity, position, path)
-      : nameAllocator.createSourceMarker(
-          moduleId,
-          path,
-          identity?.condition,
-          identity?.layer,
-          excluded
-        );
-  ensureScopePath(roots, path).sourceMarkers.set(marker, excluded);
-  return marker;
-}
-
 export function renderAnchorPrefix(
   input: AtomicEmissionContext,
   rule: OwnedTargetBinding['rule'],
   targetPath: readonly string[]
 ): string {
   const { moduleId, nameAllocator, roots } = input;
-  // A bare external target makes even the final local class a source.
-  const sourceChain = rule.externalTarget ? targetPath : targetPath.slice(0, -1);
   const parts: string[] = [];
   for (let index = 0; index < targetPath.length - 1; index += 1) {
     const path = targetPath.slice(0, index + 1);
-    const marker = bindRelationSource(input, path, sourceChain);
+    const marker = bindClassMarker(roots, moduleId, nameAllocator, path);
     const node = rule.nodes[index]!;
     const { prefix, suffix } = renderNodeQualifiers(node, moduleId, nameAllocator, roots);
     const rel = renderRelationCombinator(rule.relations[index]!);
     parts.push(`${prefix}.${marker}${suffix}${rel ? ` ${rel} ` : ' '}`);
   }
   return parts.join('');
-}
-
-export function renderBoundRelation(
-  input: AtomicEmissionContext,
-  witnesses: readonly DomWitness[],
-  identity: ContextualRelationIdentity,
-  qualifiers: readonly { prefix: string; suffix: string }[],
-  simpleSource = false
-) {
-  const targetMarker = input.nameAllocator.createTargetMarker(identity);
-  const sourceChain = identity.targetPath.slice(0, -1);
-  const selector = renderWitnessSelector(witnesses, ({ path }, index) => {
-    const qualifier = qualifiers[index]!;
-    if (index === witnesses.length - 1) {
-      ensureScopePath(input.roots, path).classNames.add(targetMarker);
-      return { ...qualifier, marker: targetMarker };
-    }
-    const marker = bindRelationSource(
-      input,
-      path,
-      sourceChain,
-      identity,
-      index === 0 && simpleSource ? undefined : index
-    );
-    return { ...qualifier, marker };
-  });
-  return { selector, targetMarker };
 }
 
 export function renderWitnessSelector(
@@ -261,9 +201,7 @@ export function renderWitnessSelector(
     .join('');
 }
 
-export function renderRelationCombinator(
-  relation: ContextualRelationIdentity['relations'][number]
-): '>' | '+' | '~' | '' {
+export function renderRelationCombinator(relation: SelectorRelation): '>' | '+' | '~' | '' {
   if (relation === 'child') {
     return '>';
   }

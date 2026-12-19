@@ -204,20 +204,22 @@ describe.each(['error', 'preserve-module'] as const)(
     });
 
     it.each(['background-color', 'background'])(
-      'keeps previously admitted external %s input without a rank seed',
+      'preserves both source orders for competing external %s without a rank seed',
       (property) => {
         const session = createGssCompilerSession({ projectRoot: '/project', atomizationFallback });
-        expect(
-          session.replaceStylesheet({
-            id: '/project/A.gss',
-            source: `.button:hover { background-color: red; } .root :global([aria-pressed="true"]) { ${property}: green; }`
-          })
-        ).toMatchObject({ committed: true, diagnostics: [] });
-        expect(session.finalize().css).toContain('--rank_');
-        expect(session.finalize().manifest.rules.map((rule) => rule.value)).toEqual([
-          'red',
-          'green'
-        ]);
+        const local = '.button:hover { background-color: red; }';
+        const external = `.root :global([aria-pressed="true"]) { ${property}: green; }`;
+        const orderedValues = (source: string) => {
+          expect(session.replaceStylesheet({ id: '/project/A.gss', source })).toMatchObject({
+            committed: true,
+            diagnostics: []
+          });
+          const { css, manifest } = session.finalize();
+          expect(css).toContain('[aria-pressed="true"]');
+          return manifest.rules.map((rule) => rule.value);
+        };
+        expect(orderedValues(`${local} ${external}`)).toEqual(['red', 'green']);
+        expect(orderedValues(`${external} ${local}`)).toEqual(['green', 'red']);
       }
     );
 

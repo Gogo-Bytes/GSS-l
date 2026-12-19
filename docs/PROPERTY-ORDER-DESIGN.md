@@ -22,9 +22,11 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 变量写入相同不改变模块准入。含 `.unused{--t\6fne:.75}.note{width:40px;inline-size:80px}` 时，只挂 `.note`：宿主把转义名序列化为 `--tone` 而触发整模块 preserved 时，宽度仍是 `80px`；没有兼容转换时，既有 atomic 顺序仍给出 `40px`。同样，不用解码后的名字新增或豁免重复声明（`GSS1204`）和可同时命中的条件冲突（`GSS1205`）。
 
+[本地类标记](ARCHITECTURE.md#class-mark)只表达模块内的类身份。路径专属声明仍通过 atom 选择。对 `.card h1` 和 `.panel h1`，无条件单节点锚点的后代规则可以按声明身份聚合，保留各自的选择器。后代选择器、列表有效性保护、权重、层、条件、rank、排序槽和写入必须一致。manifest 的 `selector` 包含全部分支，`className` 取模块顺序中的首个锚点，`origins` 保留各个来源。
+
 对于 `:is(.flag)`、`:not(.flag)` 等包含本地类的状态，atom 身份还包含渲染 selector 时实际引用的 scope marker，按首次引用顺序记录。两个模块各自声明的 `.flag` 绑定不同；即使函数源码和声明值相同，也必须分开生成。目标路径本身不额外参与这项判断。同一模块引用相同 marker 时仍按原有条件复用，纯全局条件和不引用本地 marker 的状态沿用原身份。
 
-无层声明在编译器中使用 `null`，具名层使用完整层名。内部规范身份中，普通无层 atom 编码为 `layer_unlayered`，真正名为 `unlayered` 的层编码为 `named-layer_unlayered`；输出名称使用下述分模式短名。层内筛选、marker、CSS wrapper 和资源归属都应根据实际层判断，普通与 important 的跨层覆盖交给浏览器。
+无层声明在编译器中使用 `null`，具名层使用完整层名。内部规范身份中，普通无层 atom 编码为 `layer_unlayered`，真正名为 `unlayered` 的层编码为 `named-layer_unlayered`；输出名称使用下述分模式短名。层内筛选、CSS wrapper 和资源归属都应根据实际层判断，普通与 important 的跨层覆盖交给浏览器。
 
 ### 逻辑单侧边框：识别写入不等于切换整模块输出
 
@@ -261,7 +263,7 @@ button.button { color: blue }
 ### 短名实现与验证
 
 - 独立 Compiler 使用 `namingMode: 'development' | 'production'`，默认 development。Vite 按 serve/build，webpack／Rspack 按 development／其他 mode 自动选择；Rsbuild 沿用 Rspack。SSR 与客户端必须使用相同命名模式，不能用开发 `ssrLoadModule` 生成的 HTML 搭配生产 CSS。
-- 生产名为 `g` 加 SHA-256 前六字节的 base64url，共九字符。开发 atom 为 `g-<property>-<value>-<digest>`；每段标签把非字母数字连字符替换为连字符并截到 32 字符。marker 使用 scope/subject/observed/target/context 标签。标签不承担唯一性，source map／manifest origins 仍承担定位。
+- 生产名为 `g` 加 SHA-256 前六字节的 base64url，共九字符。开发 atom 为 `g-<property>-<value>-<digest>`；每段标签把非字母数字连字符替换为连字符并截到 32 字符。同一模块的本地类按名称共用 `scope` 标记。标签不承担唯一性，source map／manifest origins 仍承担定位。
 - 既有无损长名编码保留为内部规范身份和稳定排序尾键，不再直接输出。引用的局部 marker 先还原完整身份再摘要，避免模式影响下游身份。scope class 列表和最终规则尾键按规范身份排序，绝不按 hash 排序；原排序、复用和 selector 强度不变。
 - 每次候选贡献使用独立名称登记表。session 用完整身份及 owner 集合核对所有已提交模块，包含待替换旧版本，防止开发更新时新旧身份占用同名。同身份共享允许；不同身份报 `GSS1402`，失败不更新 generation、schema 或 CSS，也不保留候选占用。成功替换／invalidate 释放不再使用的名字。
 - 检测包括各类生成的 class 和 GSS 源码中已知的 `:global()` class；动画名不占用 class 名称。不声称扫描其他普通 CSS、运行时 class 或独立构建的产物；这些不在同一会话的完整集合中。不会为了避碰撞自动延长或重编号。

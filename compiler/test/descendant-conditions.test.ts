@@ -59,7 +59,7 @@ describe('Compiler descendant condition ownership', () => {
     const sources = scope('group.panel').selfClassName.split(' ');
     const target = scope('group.panel.leaf')
       .selfClassName.split(' ')
-      .find((name) => name.startsWith('gss-t'));
+      .find((name) => name.startsWith('gss-s--'));
     expect(target).toBeDefined();
     expect(sources).toContain(scope('panel').selfClassName);
     const css = session.finalize().css;
@@ -225,7 +225,7 @@ describe('Compiler descendant condition ownership', () => {
     const panel = compiler.getScopeSchema('/project/Tree.gss')!.exports.group!.targets.panel!;
     const target = panel.targets
       .leaf!.selfClassName.split(' ')
-      .find((name) => name.startsWith('gss-t'));
+      .find((name) => name.startsWith('gss-s--'));
     expect(target).toBeDefined();
     const sources = panel.selfClassName.split(' ');
     const css = compiler.finalize().css;
@@ -397,9 +397,13 @@ describe('Compiler descendant condition cascade', () => {
     (reverse) => {
       const source = ['.a:disabled .c { color: red; }', '.a:disabled .b .c { color: blue; }'];
       const { rules } = compile((reverse ? source.reverse() : source).join('\n'));
-      expect(declarationValues(rules('a.c'), 'color')).toEqual(['red']);
-      expect(declarationValues(rules('a.b.c'), 'color')).toEqual(['blue']);
-      expect(classSpecificity(rules('a.b.c')[0]!.selector)).toBe(4);
+      const colors = rules('a.b.c');
+      expect(colors).toHaveLength(2);
+      for (const rule of colors) {
+        const [color] = declarationValues([rule], 'color');
+        expect(classSpecificity(rule.selector)).toBe(color === 'blue' ? 4 : 3);
+      }
+      expect(declarationValues(colors, 'color').sort()).toEqual(['blue', 'red']);
     }
   );
 
@@ -415,19 +419,23 @@ describe('Compiler descendant condition cascade', () => {
     }
   );
 
-  it('prunes equal-specificity winners only within the same proven runtime predicate', () => {
-    const { rules } = compile(
+  it('keeps distinct intermediate elements under the same ancestor condition', () => {
+    const { rules, scope } = compile(
       [
         '.a:disabled .b .c { color: red; }',
         '.a:disabled .d .c { color: blue; }',
         '.a .b .d .c {}'
       ].join('\n')
     );
-    expect(declarationValues(rules('a.b.d.c'), 'color')).toEqual(['blue']);
-    expect(declarationValues(rules('a.b.c'), 'color')).toEqual(['red']);
+    const colors = rules('a.b.d.c');
+    expect(declarationValues(colors, 'color')).toEqual(['red', 'blue']);
+    const mark = (path: string) => '.' + scope(path).selfClassName;
+    expect(colors.map((r) => r.selector)).toEqual(
+      ['a.b', 'a.d'].map((path) => `${mark('a')}:disabled ${mark(path)} ${mark('a.b.d.c')}`)
+    );
   });
 
-  it('binds repeated source names only where the remaining suffix embeds after that source', () => {
+  it('shares the source class across repeated paths while retaining the selected target', () => {
     const { rules, scope } = compile(
       [
         '.a:disabled .b .c { color: blue; }',
@@ -443,8 +451,8 @@ describe('Compiler descendant condition cascade', () => {
     const inner = scope('a.b.a').selfClassName.split(' ');
     expect(sources('a.b.a.c')).toHaveLength(1);
     expect(outer).toContain(sources('a.b.a.c')[0]);
-    expect(inner).not.toContain(sources('a.b.a.c')[0]);
-    expect(sources('a.b.a.b.c')).toHaveLength(2);
+    expect(inner).toEqual(outer);
+    expect(sources('a.b.a.b.c')).toEqual(sources('a.b.a.c'));
     expect(sources('a.b.a.b.c').some((source) => inner.includes(source))).toBe(true);
   });
 
@@ -475,7 +483,7 @@ describe('Compiler descendant condition cascade', () => {
     );
     const target = rules('a.b.c');
     expect(declarationValues(target, 'margin')).toEqual(['1px 2px 3px 4px']);
-    expect(declarationValues(target, 'margin-left')).toEqual([]);
+    expect(declarationValues(target, 'margin-left')).toEqual(['9px']);
     expect(declarationValues(target, 'padding')).toEqual(['5px 6px 7px 8px']);
     expect(declarationValues(target, 'padding-left')).toEqual(['10px']);
     expect(

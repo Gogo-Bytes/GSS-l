@@ -106,25 +106,22 @@ export function bindDescendantConditions<R extends DescendantRule>(
     targetPath,
     bindings: rules.flatMap((rule) => {
       const sourceIndex = rule.nodes.findIndex(hasNodeDomTests);
-      const ancestors = rule.nodes.slice(0, -1).flatMap((n, i) => (hasNodeDomTests(n) ? [i] : []));
       const weight = selectorClassWeight(rule);
-      return descendantWitnesses(getOwnershipPath(rule.nodes), targetPath, ancestors, weight).map(
-        (witnesses) => {
-          const sourcePath = sourceIndex < 0 ? undefined : witnesses[0]!.path;
-          const specificity = witnesses.reduce(
-            (sum, w) => sum + nodeStrength(rule, w.nodeIndex),
-            weight
-          );
-          return {
-            rule,
-            targetPath,
-            sourceIndex,
-            witnesses,
-            ...(sourcePath ? { sourcePath } : {}),
-            specificity
-          };
-        }
-      );
+      return descendantWitnesses(rule.nodes, targetPath, sourceIndex, weight).map((witnesses) => {
+        const sourcePath = sourceIndex < 0 ? undefined : witnesses[0]!.path;
+        const specificity = witnesses.reduce(
+          (sum, w) => sum + nodeStrength(rule, w.nodeIndex),
+          weight
+        );
+        return {
+          rule,
+          targetPath,
+          sourceIndex,
+          witnesses,
+          ...(sourcePath ? { sourcePath } : {}),
+          specificity
+        };
+      });
     })
   }));
 }
@@ -142,19 +139,20 @@ export function bindStructuralRelations(
     if (firstEdge < 0) {
       throw new Error('Structural binding requires a runtime relation.');
     }
-    const indices = rule.nodes.flatMap((node, i) =>
-      i >= firstEdge || hasNodeDomTests(node) ? [i] : []
+    const sourceIndex = rule.nodes.findIndex(
+      (node, index) => index === firstEdge || hasNodeDomTests(node)
     );
-    const sourceIndex = indices[0]!;
-    const witnesses = indices.map((nodeIndex, i) => ({
-      nodeIndex,
-      path: targetPath.slice(0, nodeIndex + 1),
-      incoming: i === 0 ? null : rule.relations[nodeIndex - 1]!,
-      classWeight:
-        nodeIndex -
-        (indices[i - 1] ?? -1) +
-        (i === indices.length - 1 ? (rule.extraClassWeight ?? 0) : 0)
-    }));
+    const witnesses = rule.nodes.slice(sourceIndex).map((_, i) => {
+      const nodeIndex = sourceIndex + i;
+      return {
+        nodeIndex,
+        path: targetPath.slice(0, nodeIndex + 1),
+        incoming: i === 0 ? null : rule.relations[nodeIndex - 1]!,
+        classWeight:
+          (i === 0 ? sourceIndex + 1 : 1) +
+          (nodeIndex === rule.nodes.length - 1 ? (rule.extraClassWeight ?? 0) : 0)
+      };
+    });
     const specificity = witnesses.reduce(
       (sum, w) => sum + nodeStrength(rule, w.nodeIndex),
       selectorClassWeight(rule)
@@ -179,20 +177,21 @@ function nodeStrength(rule: DescendantRule, index: number): number {
 }
 
 function descendantWitnesses(
-  path: readonly string[],
+  nodes: DescendantRule['nodes'],
   target: readonly string[],
-  ancestors: readonly number[],
+  sourceIndex: number,
   weight: number
 ): DomWitness[][] {
+  const path = getOwnershipPath(nodes);
   if (!matchesOwnedTarget(path, target)) {
     return [];
   }
   const result: DomWitness[][] = [];
   const prefix: DomWitness[] = [];
 
-  function visit(depth: number, authoredStart: number, targetStart: number) {
-    const index = ancestors[depth];
-    if (index === undefined) {
+  function visit(index: number, targetStart: number) {
+    const depth = prefix.length;
+    if (index === path.length - 1) {
       result.push([
         ...prefix,
         {
@@ -207,7 +206,7 @@ function descendantWitnesses(
     for (let pos = targetStart; pos < target.length - 1; pos += 1) {
       if (
         target[pos] !== path[index] ||
-        !isSubsequence(path.slice(authoredStart, index), target.slice(targetStart, pos)) ||
+        (depth === 0 && !isSubsequence(path.slice(0, index), target.slice(0, pos))) ||
         !matchesOwnedTarget(path.slice(index + 1), target.slice(pos + 1))
       ) {
         continue;
@@ -218,11 +217,16 @@ function descendantWitnesses(
         incoming: depth > 0 ? 'descendant' : null,
         classWeight: 1
       });
-      visit(depth + 1, index + 1, pos + 1);
+      visit(index + 1, pos + 1);
       prefix.pop();
+      // Repeated plain nodes share a mark. The earliest compatible embedding
+      // already admits every later conditioned node in this suffix.
+      if (!hasNodeDomTests(nodes[index]!)) {
+        break;
+      }
     }
   }
 
-  visit(0, 0, 0);
+  visit(sourceIndex < 0 ? path.length - 1 : sourceIndex, 0);
   return result;
 }

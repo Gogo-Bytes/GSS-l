@@ -1,19 +1,15 @@
 import type { OwnedTargetBinding } from '../domain/order-occurrences.js';
-import type { PureDeclarationIdentity } from '../domain/readable-name.js';
+import { createReadableAtomicName, type PureDeclarationIdentity } from '../domain/readable-name.js';
 import { isPureOwnershipRule } from '../domain/rule-classification.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
-import { ensureScopePath } from './scope-exports.js';
+import { bindClassMarker } from './scope-exports.js';
 import {
   renderAnchorPrefix,
   renderNodeQualifiers,
   renderRelationCombinator
 } from './selector-rendering.js';
 
-/**
- * Emit external-condition (`.editor:global(.active)`) and external-target (`.card p`, `.card > ul > li`, `.editor :global(.ext)`) rules.
- * Single-node unconditional anchors omit `moduleId` when unranked, enabling cross-file atomic sharing even for bare-tag descendants!
- */
 export function emitExternalRules(
   input: AtomicEmissionContext & {
     sameNodeAnchors: readonly OwnedTargetBinding[];
@@ -31,7 +27,7 @@ function emitAnchorGroup(
 ): void {
   const { rules, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
   for (const { rule, targetPath } of anchors) {
-    const scope = ensureScopePath(roots, targetPath);
+    const className = bindClassMarker(roots, moduleId, nameAllocator, targetPath);
     const ancestorPrefix = renderAnchorPrefix(input, rule, targetPath);
     const classWeight = 1 + (rule.extraClassWeight ?? 0);
     const lastNode = rule.nodes.at(-1)!;
@@ -58,14 +54,11 @@ function emitAnchorGroup(
         continue;
       }
       const orderInfo = moduleOrder.get(declaration, { rule, targetPath });
+      const suffix = mode === 'same-node' ? rule.externalCondition : externalSuffix;
       const stateDescriptor =
-        mode === 'same-node'
-          ? isPureFlat
-            ? `external-condition:${rule.externalCondition!}`
-            : `external-condition:${ancestorPrefix}${lastPrefix}${lastSuffix}${rule.externalCondition!}`
-          : isPureFlat
-            ? `external:${externalSuffix!}`
-            : `external:${ancestorPrefix}${lastPrefix}${lastSuffix} ${externalSuffix!}`;
+        isPureFlat && mode === 'external'
+          ? `external:${suffix}`
+          : `external-${mode}:${JSON.stringify([rule.nodes, rule.relations, suffix])}`;
 
       const identity: PureDeclarationIdentity = {
         layer: rule.layer,
@@ -73,14 +66,12 @@ function emitAnchorGroup(
         state: stateDescriptor,
         ...(classWeight > 1 ? { classWeight } : {}),
         ...orderInfo,
-        // Single-node unconditional external anchors share atomic classes across files.
+        // Flat external targets share declarations across files while retaining local anchors.
         ...(mode === 'same-node' || !isPureFlat
           ? { ownership: { moduleId, path: targetPath, specificity: rule.nodes.length } }
           : {}),
         ...write
       };
-      const className = nameAllocator.createAtomicName(identity);
-      scope.sourceMarkers.set(className, undefined);
       const classSelector = `.${className}`.repeat(classWeight);
       const emittedSelector =
         mode === 'same-node'
@@ -89,6 +80,7 @@ function emitAnchorGroup(
       rules.push({
         kind: 'contextual-atom',
         identity,
+        orderKey: createReadableAtomicName(identity),
         className,
         selector: selectorListBranch(rule, emittedSelector),
         wrappers: rule.conditions,

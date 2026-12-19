@@ -1062,8 +1062,6 @@ describe('GssCompilerSession', () => {
     expect(replacement).toMatchObject({ committed: true, diagnostics: [] });
     const fatherClass = replacement.module?.scopeSchema.exports.father?.selfClassName;
     const sonClass = replacement.module?.scopeSchema.exports.father?.targets.son?.selfClassName;
-    expect(fatherClass).toContain('--layer_components--');
-    expect(sonClass).toContain('--layer_components--');
     expect(compiler.finalize().css).toBe(
       `@layer components;\n\n@layer components {\n  .${fatherClass} > .${sonClass} {\n    color: red;\n  }\n}`
     );
@@ -1257,8 +1255,6 @@ describe('GssCompilerSession', () => {
     expect(replacement).toMatchObject({ committed: true, diagnostics: [] });
     const fatherClass = replacement.module?.scopeSchema.exports.father?.selfClassName;
     const sonClass = replacement.module?.scopeSchema.exports.father?.targets.son?.selfClassName;
-    expect(fatherClass).toContain('--condition_media_3a__28_hover');
-    expect(sonClass).toContain('--condition_media_3a__28_hover');
     expect(compiler.finalize().css).toBe(
       `@media (hover: hover) {\n  .${fatherClass}:hover .${sonClass} {\n    color: red;\n  }\n}`
     );
@@ -1278,8 +1274,6 @@ describe('GssCompilerSession', () => {
     expect(replacement).toMatchObject({ committed: true, diagnostics: [] });
     const cardClass = replacement.module?.scopeSchema.exports.card?.selfClassName;
     const errorClass = replacement.module?.scopeSchema.exports.error?.selfClassName;
-    expect(cardClass).toContain('--condition_supports_3a_selector');
-    expect(errorClass).toContain('--condition_supports_3a_selector');
     expect(compiler.finalize().css).toBe(
       `@supports selector(:has(*)) {\n  .${cardClass}:has(.${errorClass}) {\n    color: red;\n  }\n}`
     );
@@ -1313,8 +1307,6 @@ describe('GssCompilerSession', () => {
     expect(replacement).toMatchObject({ committed: true, diagnostics: [] });
     const fatherClass = replacement.module?.scopeSchema.exports.father?.selfClassName;
     const sonClass = replacement.module?.scopeSchema.exports.father?.targets.son?.selfClassName;
-    expect(fatherClass).toContain('--condition_media_3a__28_min_2d_width');
-    expect(sonClass).toContain('--condition_media_3a__28_min_2d_width');
     expect(compiler.finalize().css).toBe(
       `@media (min-width: 40rem) {\n  .${fatherClass} > .${sonClass} {\n    color: red;\n  }\n}`
     );
@@ -1454,7 +1446,6 @@ describe('GssCompilerSession', () => {
       expect(replacement.diagnostics).toEqual([]);
       expect(Object.keys(replacement.module?.scopeSchema.exports ?? {})).toEqual(['card']);
       const cardClass = replacement.module?.scopeSchema.exports.card?.selfClassName;
-      expect(cardClass).toContain('--residual_');
       expect(compiler.finalize().css).toBe(
         `.${cardClass}:has(${normalizedObservation}) {\n  color: red;\n}`
       );
@@ -1538,7 +1529,7 @@ describe('GssCompilerSession', () => {
           ${extra}`
       });
       const { panel, list, title } = result.module!.scopeSchema.exports;
-      expect(title!.selfClassName.split(' ')).toHaveLength(2);
+      expect(title!.selfClassName.split(' ')).toHaveLength(3);
       for (const owner of [panel, list]) {
         expect(owner!.targets.title!.selfClassName.split(' ')).toEqual(
           expect.arrayContaining(title!.selfClassName.split(' '))
@@ -2192,7 +2183,6 @@ describe('GssCompilerSession', () => {
     expect(replacement.diagnostics).toEqual([]);
     const cardClass = replacement.module?.scopeSchema.exports.card?.selfClassName;
     const errorClass = replacement.module?.scopeSchema.exports.error?.selfClassName;
-    expect(cardClass).toContain('--state_hover--');
     expect(compiler.finalize().css).toBe(
       `.${cardClass}:has(.${errorClass}:hover) {\n  color: red;\n}`
     );
@@ -2209,25 +2199,20 @@ describe('GssCompilerSession', () => {
     expect(replacement.diagnostics).toEqual([]);
     const exports = replacement.module?.scopeSchema.exports;
     const subjectMarkers = exports?.card?.selfClassName.split(' ') ?? [];
-    const errorSubject = subjectMarkers.find((marker) => marker.endsWith('--observed_error'));
-    const warningSubject = subjectMarkers.find((marker) => marker.endsWith('--observed_warning'));
+    const [subject] = subjectMarkers;
     const errorObserved = exports?.error?.selfClassName;
     const warningObserved = exports?.warning?.selfClassName;
-    expect(subjectMarkers).toHaveLength(2);
+    expect(subjectMarkers).toHaveLength(1);
     expect(compiler.finalize()).toMatchObject({ report: { modules: 1, rules: 2 } });
     expect(compiler.finalize().css).toContain(
-      `.${errorSubject}:has(.${errorObserved},> .${warningObserved}):where(:has(.${errorObserved})) {\n  color: red;\n}`
+      `.${subject}:has(.${errorObserved},> .${warningObserved}):where(:has(.${errorObserved})) {\n  color: red;\n}`
     );
     expect(compiler.finalize().css).toContain(
-      `.${warningSubject}:has(.${errorObserved},> .${warningObserved}):where(:has(> .${warningObserved})) {\n  color: red;\n}`
+      `.${subject}:has(.${errorObserved},> .${warningObserved}):where(:has(> .${warningObserved})) {\n  color: red;\n}`
     );
   });
 
-  it.each([
-    ['>', 'child'],
-    ['+', 'adjacent'],
-    ['~', 'general_2d_sibling']
-  ])('plans the :has(%s .error) observed relation', (combinator, encodedRelation) => {
+  it.each(['>', '+', '~'])('plans the :has(%s .error) observed relation', (combinator) => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
 
     const replacement = compiler.replaceStylesheet({
@@ -2238,7 +2223,6 @@ describe('GssCompilerSession', () => {
     expect(replacement.diagnostics).toEqual([]);
     const cardClass = replacement.module?.scopeSchema.exports.card?.selfClassName;
     const errorClass = replacement.module?.scopeSchema.exports.error?.selfClassName;
-    expect(cardClass).toContain(`--relation_${encodedRelation}--`);
     expect(compiler.finalize().css).toBe(
       `.${cardClass}:has(${combinator} .${errorClass}) {\n  color: red;\n}`
     );
@@ -2252,10 +2236,8 @@ describe('GssCompilerSession', () => {
       source: '.card:has(.error) { color: red; }'
     });
 
-    const subjectMarker =
-      'gss-hs--module_src_2f_card_2e_gss--subject_card--relation_descendant--observed_error';
-    const observedMarker =
-      'gss-ho--module_src_2f_card_2e_gss--subject_card--relation_descendant--observed_error';
+    const subjectMarker = 'gss-s--module_src_2f_card_2e_gss--path_card';
+    const observedMarker = 'gss-s--module_src_2f_card_2e_gss--path_error';
     expect(replacement.diagnostics).toEqual([]);
     expect(replacement.module?.scopeSchema.exports).toEqual({
       card: { selfClassName: subjectMarker, targets: {} },
@@ -2406,10 +2388,8 @@ describe('GssCompilerSession', () => {
       source: '.input[aria-invalid="true"] + .hint { color: red; }'
     });
 
-    const sourceMarker =
-      'gss-c--module_src_2f_field_2e_gss--relation_adjacent--condition_attribute_3a_aria_2d_invalid_3d_true--position_0--path_input--target_input_2f_hint';
-    const targetMarker =
-      'gss-t--module_src_2f_field_2e_gss--relation_adjacent--condition_attribute_3a_aria_2d_invalid_3d_true--source_input--target_input_2f_hint';
+    const sourceMarker = 'gss-s--module_src_2f_field_2e_gss--path_input';
+    const targetMarker = 'gss-s--module_src_2f_field_2e_gss--path_hint';
     expect(replacement.diagnostics).toEqual([]);
     expect(compiler.finalize().css).toBe(
       `.${sourceMarker}[aria-invalid="true"] + .${targetMarker} {\n  color: red;\n}`
@@ -2424,10 +2404,8 @@ describe('GssCompilerSession', () => {
       source: '.group[aria-expanded="true"] .item { color: red; }'
     });
 
-    const sourceMarker =
-      'gss-c--module_src_2f_disclosure_2e_gss--relation_descendant--condition_attribute_3a_aria_2d_expanded_3d_true--position_0--path_group--target_group_2f_item';
-    const targetMarker =
-      'gss-t--module_src_2f_disclosure_2e_gss--relation_descendant--condition_attribute_3a_aria_2d_expanded_3d_true--source_group--target_group_2f_item';
+    const sourceMarker = 'gss-s--module_src_2f_disclosure_2e_gss--path_group';
+    const targetMarker = compiler.finalize().manifest.rules[0]!.className;
     expect(replacement.diagnostics).toEqual([]);
     expect(replacement.module?.scopeSchema.exports.group?.selfClassName).toBe(sourceMarker);
     expect(replacement.module?.scopeSchema.exports.group?.targets.item?.selfClassName).toBe(
@@ -2467,10 +2445,8 @@ describe('GssCompilerSession', () => {
       source: '.field:focus-within > .hint { color: red; }'
     });
 
-    const sourceMarker =
-      'gss-c--module_src_2f_field_2e_gss--relation_child--state_focus_2d_within--position_0--path_field--target_field_2f_hint';
-    const targetMarker =
-      'gss-t--module_src_2f_field_2e_gss--relation_child--state_focus_2d_within--source_field--target_field_2f_hint';
+    const sourceMarker = 'gss-s--module_src_2f_field_2e_gss--path_field';
+    const targetMarker = 'gss-s--module_src_2f_field_2e_gss--path_hint';
     expect(replacement.diagnostics).toEqual([]);
     expect(replacement.module?.scopeSchema.exports.field?.selfClassName).toBe(sourceMarker);
     expect(replacement.module?.scopeSchema.exports.field?.targets.hint?.selfClassName).toBe(
@@ -2526,10 +2502,8 @@ describe('GssCompilerSession', () => {
       source: '.father:hover .son { color: red; }'
     });
 
-    const sourceMarker =
-      'gss-c--module_src_2f_family_2e_gss--relation_descendant--state_hover--position_0--path_father--target_father_2f_son';
-    const targetMarker =
-      'gss-t--module_src_2f_family_2e_gss--relation_descendant--state_hover--source_father--target_father_2f_son';
+    const sourceMarker = 'gss-s--module_src_2f_family_2e_gss--path_father';
+    const targetMarker = compiler.finalize().manifest.rules[0]!.className;
     expect(replacement.diagnostics).toEqual([]);
     expect(replacement.module?.scopeSchema.exports).toEqual({
       father: {
@@ -2569,9 +2543,8 @@ describe('GssCompilerSession', () => {
       source: '.panel .row > .cell { color: red; }'
     });
 
-    const sourceMarker = 'gss-s--module_src_2f_grid_2e_gss--path_panel_2f_row';
-    const targetMarker =
-      'gss-t--module_src_2f_grid_2e_gss--relation_child--source_panel_2f_row--target_panel_2f_row_2f_cell';
+    const sourceMarker = 'gss-s--module_src_2f_grid_2e_gss--path_row';
+    const targetMarker = compiler.finalize().manifest.rules[0]!.className;
     expect(replacement.diagnostics).toEqual([]);
     expect(replacement.module?.scopeSchema.exports).toEqual({
       panel: {
@@ -2602,10 +2575,8 @@ describe('GssCompilerSession', () => {
       return { replacement, css: compiler.finalize().css };
     });
     const sourceMarker = 'gss-s--module_src_2f_general_2e_gss--path_input';
-    const contextMarker =
-      'gss-c--module_src_2f_general_2e_gss--relation_general_2d_sibling_2f_descendant--position_1--path_input_2f_label--target_input_2f_label_2f_icon';
-    const targetMarker =
-      'gss-t--module_src_2f_general_2e_gss--relation_general_2d_sibling_2f_descendant--source_input--target_input_2f_label_2f_icon';
+    const contextMarker = 'gss-s--module_src_2f_general_2e_gss--path_label';
+    const targetMarker = 'gss-s--module_src_2f_general_2e_gss--path_icon';
     const selector = `.${sourceMarker} ~ .${contextMarker} .${targetMarker}`;
     const expectedSchema = {
       input: {
@@ -2614,93 +2585,6 @@ describe('GssCompilerSession', () => {
           label: {
             selfClassName: contextMarker,
             targets: { icon: { selfClassName: targetMarker, targets: {} } }
-          }
-        }
-      }
-    };
-    const expectedCss = `${selector} {\n  color: red;\n}\n\n${selector} {\n  background-color: blue;\n}`;
-    for (const { replacement, css } of results) {
-      expect(replacement.diagnostics).toEqual([]);
-      expect(replacement.module?.scopeSchema.exports).toEqual(expectedSchema);
-      expect(css).toBe(expectedCss);
-    }
-    expect(results[0]?.css).toBe(results[1]?.css);
-  });
-
-  it('retains a leading ownership prefix around an adjacent runtime relation and suffix', () => {
-    const sources = [
-      '.root .input + .label .icon { color: red; } .root .input + .label .icon { background-color: blue; }',
-      '.root .input + .label .icon { background-color: blue; } .root .input + .label .icon { color: red; }'
-    ];
-    const results = sources.map((source) => {
-      const compiler = createGssCompilerSession({ projectRoot: '/project' });
-      const replacement = compiler.replaceStylesheet({
-        id: '/project/src/prefix.gss',
-        source
-      });
-      return { replacement, css: compiler.finalize().css };
-    });
-
-    const sourceMarker = 'gss-s--module_src_2f_prefix_2e_gss--path_root_2f_input';
-    const contextMarker =
-      'gss-c--module_src_2f_prefix_2e_gss--relation_adjacent_2f_descendant--position_1--path_root_2f_input_2f_label--target_root_2f_input_2f_label_2f_icon';
-    const targetMarker =
-      'gss-t--module_src_2f_prefix_2e_gss--relation_adjacent_2f_descendant--source_root_2f_input--target_root_2f_input_2f_label_2f_icon';
-    const selector = `.${sourceMarker}.${sourceMarker} + .${contextMarker} .${targetMarker}`;
-    const expectedSchema = {
-      root: {
-        selfClassName: '',
-        targets: {
-          input: {
-            selfClassName: sourceMarker,
-            targets: {
-              label: {
-                selfClassName: contextMarker,
-                targets: { icon: { selfClassName: targetMarker, targets: {} } }
-              }
-            }
-          }
-        }
-      }
-    };
-
-    const expectedCss = `${selector} {\n  color: red;\n}\n\n${selector} {\n  background-color: blue;\n}`;
-    for (const { replacement, css } of results) {
-      expect(replacement.diagnostics).toEqual([]);
-      expect(replacement.module?.scopeSchema.exports).toEqual(expectedSchema);
-      expect(css).toBe(expectedCss);
-    }
-    expect(results[0]?.css).toBe(results[1]?.css);
-  });
-
-  it('retains a leading ownership prefix around a general-sibling runtime relation and suffix', () => {
-    const sources = [
-      '.root .input ~ .label .icon { color: red; } .root .input ~ .label .icon { background-color: blue; }',
-      '.root .input ~ .label .icon { background-color: blue; } .root .input ~ .label .icon { color: red; }'
-    ];
-    const results = sources.map((source) => {
-      const compiler = createGssCompilerSession({ projectRoot: '/project' });
-      const replacement = compiler.replaceStylesheet({ id: '/project/src/prefix-gs.gss', source });
-      return { replacement, css: compiler.finalize().css };
-    });
-    const sourceMarker = 'gss-s--module_src_2f_prefix_2d_gs_2e_gss--path_root_2f_input';
-    const contextMarker =
-      'gss-c--module_src_2f_prefix_2d_gs_2e_gss--relation_general_2d_sibling_2f_descendant--position_1--path_root_2f_input_2f_label--target_root_2f_input_2f_label_2f_icon';
-    const targetMarker =
-      'gss-t--module_src_2f_prefix_2d_gs_2e_gss--relation_general_2d_sibling_2f_descendant--source_root_2f_input--target_root_2f_input_2f_label_2f_icon';
-    const selector = `.${sourceMarker}.${sourceMarker} ~ .${contextMarker} .${targetMarker}`;
-    const expectedSchema = {
-      root: {
-        selfClassName: '',
-        targets: {
-          input: {
-            selfClassName: sourceMarker,
-            targets: {
-              label: {
-                selfClassName: contextMarker,
-                targets: { icon: { selfClassName: targetMarker, targets: {} } }
-              }
-            }
           }
         }
       }
@@ -2726,10 +2610,8 @@ describe('GssCompilerSession', () => {
     });
 
     const sourceMarker = 'gss-s--module_src_2f_child_2e_gss--path_input';
-    const contextMarker =
-      'gss-c--module_src_2f_child_2e_gss--relation_child_2f_descendant--position_1--path_input_2f_label--target_input_2f_label_2f_icon';
-    const targetMarker =
-      'gss-t--module_src_2f_child_2e_gss--relation_child_2f_descendant--source_input--target_input_2f_label_2f_icon';
+    const contextMarker = 'gss-s--module_src_2f_child_2e_gss--path_label';
+    const targetMarker = 'gss-s--module_src_2f_child_2e_gss--path_icon';
     const selector = `.${sourceMarker} > .${contextMarker} .${targetMarker}`;
     const expectedSchema = {
       input: {
@@ -2751,48 +2633,34 @@ describe('GssCompilerSession', () => {
     expect(results[0]?.css).toBe(results[1]?.css);
   });
 
-  it('retains a leading ownership prefix around a child runtime relation and suffix', () => {
-    const sources = [
-      '.root .input > .label .icon { color: red; } .root .input > .label .icon { background-color: blue; }',
-      '.root .input > .label .icon { background-color: blue; } .root .input > .label .icon { color: red; }'
-    ];
-    const results = sources.map((source) => {
+  it.each(['+', '~', '>'])('keeps the static prefix on target declarations across %s', (edge) => {
+    const selector = `.root .input ${edge} .label .icon`;
+    const rules = [`${selector} { color:red }`, `${selector} { background-color:blue }`];
+    const outputs = [rules, [...rules].reverse()].map((entries) => {
       const compiler = createGssCompilerSession({ projectRoot: '/project' });
-      const replacement = compiler.replaceStylesheet({
-        id: '/project/src/child-prefix.gss',
-        source
+      const result = compiler.replaceStylesheet({
+        id: '/project/src/prefix.gss',
+        source: entries.join(' ') + '.other .icon{display:block}'
       });
-      return { replacement, css: compiler.finalize().css };
-    });
-    const sourceMarker = 'gss-s--module_src_2f_child_2d_prefix_2e_gss--path_root_2f_input';
-    const contextMarker =
-      'gss-c--module_src_2f_child_2d_prefix_2e_gss--relation_child_2f_descendant--position_1--path_root_2f_input_2f_label--target_root_2f_input_2f_label_2f_icon';
-    const targetMarker =
-      'gss-t--module_src_2f_child_2d_prefix_2e_gss--relation_child_2f_descendant--source_root_2f_input--target_root_2f_input_2f_label_2f_icon';
-    const selector = `.${sourceMarker}.${sourceMarker} > .${contextMarker} .${targetMarker}`;
-    const expectedSchema = {
-      root: {
-        selfClassName: '',
-        targets: {
-          input: {
-            selfClassName: sourceMarker,
-            targets: {
-              label: {
-                selfClassName: contextMarker,
-                targets: { icon: { selfClassName: targetMarker, targets: {} } }
-              }
-            }
-          }
-        }
+      expect(result.diagnostics).toEqual([]);
+      const { root, other } = result.module!.scopeSchema.exports;
+      expect(root!.selfClassName).toBe('');
+      const input = root!.targets.input!;
+      const label = input.targets.label!;
+      const target = label.targets.icon!.selfClassName.split(' ');
+      const snapshot = compiler.finalize();
+      const colors = snapshot.manifest.rules.filter((rule) => rule.property.endsWith('color'));
+      expect(colors.map((r) => r.value)).toEqual(['red', 'blue']);
+      expect(target.sort()).toEqual(colors.map((r) => r.className).sort());
+      for (const rule of colors) {
+        expect(rule.selector).toBe(
+          `.${input.selfClassName}.${input.selfClassName} ${edge} .${label.selfClassName} .${rule.className}`
+        );
+        expect(other!.targets.icon!.selfClassName.split(' ')).not.toContain(rule.className);
       }
-    };
-    const expectedCss = `${selector} {\n  color: red;\n}\n\n${selector} {\n  background-color: blue;\n}`;
-    for (const { replacement, css } of results) {
-      expect(replacement.diagnostics).toEqual([]);
-      expect(replacement.module?.scopeSchema.exports).toEqual(expectedSchema);
-      expect(css).toBe(expectedCss);
-    }
-    expect(results[0]?.css).toBe(results[1]?.css);
+      return snapshot.css;
+    });
+    expect(outputs[0]).toBe(outputs[1]);
   });
 
   it('preserves native child relation interleavings', () => {
@@ -2827,10 +2695,8 @@ describe('GssCompilerSession', () => {
     });
 
     const sourceMarker = 'gss-s--module_src_2f_field_2e_gss--path_input';
-    const contextMarker =
-      'gss-c--module_src_2f_field_2e_gss--relation_adjacent_2f_descendant--position_1--path_input_2f_label--target_input_2f_label_2f_icon';
-    const targetMarker =
-      'gss-t--module_src_2f_field_2e_gss--relation_adjacent_2f_descendant--source_input--target_input_2f_label_2f_icon';
+    const contextMarker = 'gss-s--module_src_2f_field_2e_gss--path_label';
+    const targetMarker = 'gss-s--module_src_2f_field_2e_gss--path_icon';
     const selector = `.${sourceMarker} + .${contextMarker} .${targetMarker}`;
     const expectedSchema = {
       input: {
@@ -2868,12 +2734,9 @@ describe('GssCompilerSession', () => {
     });
 
     const sourceMarker = 'gss-s--module_src_2f_field_2e_gss--path_input';
-    const labelMarker =
-      'gss-c--module_src_2f_field_2e_gss--relation_adjacent_2f_descendant_2f_descendant--position_1--path_input_2f_label--target_input_2f_label_2f_icon_2f_badge';
-    const iconMarker =
-      'gss-c--module_src_2f_field_2e_gss--relation_adjacent_2f_descendant_2f_descendant--position_2--path_input_2f_label_2f_icon--target_input_2f_label_2f_icon_2f_badge';
-    const badgeMarker =
-      'gss-t--module_src_2f_field_2e_gss--relation_adjacent_2f_descendant_2f_descendant--source_input--target_input_2f_label_2f_icon_2f_badge';
+    const labelMarker = 'gss-s--module_src_2f_field_2e_gss--path_label';
+    const iconMarker = 'gss-s--module_src_2f_field_2e_gss--path_icon';
+    const badgeMarker = 'gss-s--module_src_2f_field_2e_gss--path_badge';
     const selector = `.${sourceMarker} + .${labelMarker} .${iconMarker} .${badgeMarker}`;
     const expectedSchema = {
       input: {
@@ -2930,8 +2793,7 @@ describe('GssCompilerSession', () => {
     });
 
     const sourceMarker = 'gss-s--module_src_2f_field_2e_gss--path_label';
-    const targetMarker =
-      'gss-t--module_src_2f_field_2e_gss--relation_general_2d_sibling--source_label--target_label_2f_help';
+    const targetMarker = 'gss-s--module_src_2f_field_2e_gss--path_help';
     expect(replacement.diagnostics).toEqual([]);
     expect(replacement.module?.scopeSchema.exports.label?.targets.help?.selfClassName).toBe(
       targetMarker
@@ -2948,8 +2810,7 @@ describe('GssCompilerSession', () => {
     });
 
     const sourceMarker = 'gss-s--module_src_2f_field_2e_gss--path_label';
-    const targetMarker =
-      'gss-t--module_src_2f_field_2e_gss--relation_adjacent--source_label--target_label_2f_input';
+    const targetMarker = 'gss-s--module_src_2f_field_2e_gss--path_input';
     expect(replacement.diagnostics).toEqual([]);
     expect(replacement.module?.scopeSchema.exports).toEqual({
       label: {
@@ -2971,10 +2832,8 @@ describe('GssCompilerSession', () => {
     });
 
     const sourceMarker = 'gss-s--module_src_2f_family_2e_gss--path_grand';
-    const middleMarker =
-      'gss-c--module_src_2f_family_2e_gss--relation_child_2f_child--position_1--path_grand_2f_father--target_grand_2f_father_2f_son';
-    const targetMarker =
-      'gss-t--module_src_2f_family_2e_gss--relation_child_2f_child--source_grand--target_grand_2f_father_2f_son';
+    const middleMarker = 'gss-s--module_src_2f_family_2e_gss--path_father';
+    const targetMarker = 'gss-s--module_src_2f_family_2e_gss--path_son';
     expect(replacement.diagnostics).toEqual([]);
     expect(replacement.module?.scopeSchema.exports).toEqual({
       grand: {
@@ -3003,8 +2862,7 @@ describe('GssCompilerSession', () => {
     });
 
     const sourceMarker = 'gss-s--module_src_2f_family_2e_gss--path_father';
-    const targetMarker =
-      'gss-t--module_src_2f_family_2e_gss--relation_child--source_father--target_father_2f_son';
+    const targetMarker = 'gss-s--module_src_2f_family_2e_gss--path_son';
     expect(replacement.diagnostics).toEqual([]);
     expect(replacement.module?.scopeSchema.exports).toEqual({
       father: {

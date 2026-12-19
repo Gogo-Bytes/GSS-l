@@ -1,19 +1,14 @@
+import { emitRelationDeclarations } from './structural-emission.js';
 import { getOwnershipPath, selectorClassWeight } from '../domain/ownership-path.js';
 import type { ParsedStyleRule } from '../domain/parsed-stylesheet.js';
 import type { DescendantInstance } from '../domain/plan-descendant-conditions.js';
-import { sameStringArray } from '../domain/plan-structural-relations.js';
-import type {
-  ContextualRelationIdentity,
-  PureDeclarationIdentity
-} from '../domain/readable-name.js';
-import { boundPredicates } from '../domain/selector-bindings.js';
+import type { PureDeclarationIdentity } from '../domain/readable-name.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
 import { ruleCondition, selectorListBranch } from './condition-context.js';
 import type { PlannedOwnershipGroup } from './ownership-planning.js';
-import { ensureScopePath } from './scope-exports.js';
+import { bindClassMarker, ensureScopePath } from './scope-exports.js';
 import {
   canonicalAttributeCondition,
-  renderBoundRelation,
   renderNodeQualifiers,
   renderWitnessSelector,
   simpleStateKey
@@ -52,6 +47,10 @@ function emitDescendantInstance(
 ): void {
   const { rules, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
   const { rule, targetPath, sourceIndex, witnesses, relationRank } = instance;
+  if (witnesses.length > 1) {
+    emitRelationDeclarations(input, instance);
+    return;
+  }
   const first = witnesses[0]!;
   const wrappers = rule.conditions;
   const condition = ruleCondition(rule);
@@ -68,15 +67,12 @@ function emitDescendantInstance(
   );
   const scope = ensureScopePath(roots, targetPath);
 
-  if (witnesses.length > 1) {
-    emitMultiWitnessDescendant(input, instance, firstRendered);
-    return;
-  }
-
   const stateMarkers = [...localMarkers];
   const subjectMarker =
-    stateMarkers.length > 0 && states.some((state) => state.startsWith('is('))
-      ? nameAllocator.createScopeMarker(moduleId, targetPath)
+    rule.nodes.length === 1 &&
+    stateMarkers.length > 0 &&
+    states.some((state) => state.startsWith('is('))
+      ? bindClassMarker(roots, moduleId, nameAllocator, targetPath)
       : undefined;
   const stateKey = resolveSingleWitnessStateKey(firstNode, firstRendered);
 
@@ -94,7 +90,13 @@ function emitDescendantInstance(
       ...(stateMarkers.length > 0 ? { stateMarkers } : {}),
       ...write,
       ...(subjectMarker
-        ? { ownership: { moduleId, path: targetPath, specificity: rule.nodes.length } }
+        ? {
+            ownership: {
+              moduleId,
+              path: getOwnershipPath(rule.nodes),
+              specificity: rule.nodes.length
+            }
+          }
         : {})
     };
     const className = subjectMarker ?? nameAllocator.createAtomicName(identity);
@@ -115,73 +117,6 @@ function emitDescendantInstance(
       source: declaration.source
     });
   }
-}
-
-function emitMultiWitnessDescendant(
-  input: AtomicEmissionContext,
-  instance: DescendantInstance<ParsedStyleRule>,
-  firstRendered: { prefix: string; suffix: string }
-): void {
-  const { rules, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
-  const { rule, targetPath, sourceIndex, witnesses, relationRank } = instance;
-  const first = witnesses[0]!;
-  const wrappers = rule.conditions;
-  const condition = ruleCondition(rule);
-  const layer = rule.layer;
-  const firstNode = rule.nodes[first.nodeIndex]!;
-  const sourcePath = first.path;
-  const authoredPath = getOwnershipPath(rule.nodes);
-  const renderedWitnesses = witnesses.map(({ nodeIndex }, i) =>
-    i === 0
-      ? firstRendered
-      : renderNodeQualifiers(rule.nodes[nodeIndex]!, moduleId, nameAllocator, roots)
-  );
-  const { states, attributes } = firstNode;
-  const attribute = attributes[0];
-  const hasExtraQualifiers = Boolean(firstNode.tagPrefix || firstNode.externalQualifiers?.length);
-  const complexTests =
-    witnesses.length > 2 ||
-    Boolean(renderedWitnesses.at(-1)?.suffix) ||
-    Boolean(renderedWitnesses.at(-1)?.prefix) ||
-    attributes.length > 1 ||
-    Boolean(attribute && states.length > 0) ||
-    hasExtraQualifiers;
-
-  const testField = complexTests
-    ? { witnessKey: boundPredicates(instance).join('|') }
-    : attribute
-      ? { sourceAttribute: canonicalAttributeCondition(attribute) }
-      : { sourceState: states.join(':') };
-
-  const relationIdentity: ContextualRelationIdentity = {
-    moduleId,
-    layer,
-    condition,
-    sourcePath,
-    targetPath,
-    relations: rule.relations.slice(sourceIndex),
-    ...testField,
-    ...(!sameStringArray(authoredPath, targetPath) ? { authoredPath } : {})
-  };
-  const { selector, targetMarker } = renderBoundRelation(
-    input,
-    witnesses,
-    relationIdentity,
-    renderedWitnesses
-  );
-  appendContextualInstanceRules({
-    rules,
-    instance,
-    rule,
-    targetMarker,
-    selector,
-    wrappers,
-    layer,
-    relationRank,
-    relationIdentity,
-    declarationFor,
-    moduleOrder
-  });
 }
 
 function resolveSingleWitnessStateKey(
@@ -235,53 +170,5 @@ function emitPureOwnershipGroups(
         });
       }
     }
-  }
-}
-
-function appendContextualInstanceRules(input: {
-  rules: AtomicEmissionContext['rules'];
-  instance: DescendantInstance<ParsedStyleRule>;
-  rule: ParsedStyleRule;
-  targetMarker: string;
-  selector: string;
-  wrappers: ParsedStyleRule['conditions'];
-  layer: string | null;
-  relationRank: number;
-  relationIdentity: ContextualRelationIdentity;
-  declarationFor: AtomicEmissionContext['declarationFor'];
-  moduleOrder: AtomicEmissionContext['moduleOrder'];
-}): void {
-  const {
-    rules,
-    instance,
-    rule,
-    targetMarker,
-    selector,
-    wrappers,
-    layer,
-    relationRank,
-    relationIdentity,
-    declarationFor,
-    moduleOrder
-  } = input;
-  for (const declaration of instance.declarations) {
-    const write = declarationFor(declaration);
-    if (!write) {
-      continue;
-    }
-    rules.push({
-      kind: 'contextual-atom',
-      className: targetMarker,
-      selector: selectorListBranch(rule, selector),
-      wrappers,
-      layer,
-      relationRank,
-      source: declaration.source,
-      identity: {
-        ...relationIdentity,
-        ...moduleOrder.get(declaration, instance),
-        ...write
-      }
-    });
   }
 }
