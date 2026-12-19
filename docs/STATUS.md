@@ -14,6 +14,8 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## CSS 处理边界
 
+- <a id="class-mark-gap"></a>**[同一类共用一个身份 mark](ARCHITECTURE.md#class-mark)（已定，待实现）**。当前编译器仍用多个后代 atom 类名标记同一来源，还会按路径排除同名父节点。[现有浏览器测试](../tests/browser/current-condition-check.mjs)中的 `checkRepeatedSources` 仍断言两层都用 `styles.p.p` 时不命中。该断言记录旧行为，后续应按真实 DOM 和属性验收。
+
 - **同名属性和状态**。原子化分别保留 `[disabled]` 与 `:disabled`、`[checked]` 与 `:checked`。在 [Bootstrap 复选框回归](../tests/browser/current-condition-check.mjs)中，直接禁用输入框或禁用父级 `fieldset` 都应使后续标签透明度变为 0.5。
 
 - **[来源标记组合 #77](https://github.com/Gogo-Bytes/GSS-l/issues/77)**。深路径包含兼容的来源标记，输入框单用 `styles.form.field` 即可触发 `.field:disabled ~ .label`。React + Vite 生产预览在 Chromium、Firefox、WebKit 分别验证禁用、启用和交换顺序，标签透明度依次为 0.5、1、1。回归还覆盖中间节点、重复名称、伪元素、外部目标和 `:has()`，见[路径契约](ARCHITECTURE.md)。

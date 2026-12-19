@@ -14,9 +14,10 @@
    - 选择器中的 `.class` 默认视为本地作用域节点，构成静态路径（如 `.card .title` 对应 `styles.card.title`）；无条件前缀段按有序子序列参与编译期组合，不要求真实 DOM 祖先。
    - 已声明路径在模块内共享。若基础样式声明 `.panel .title`，媒体条件或其他层内的 `.title` 和 `.title::before` 都挂到 `styles.panel.title`。匹配仍保留各自的条件和层，剪枝只在同一上下文内进行。结构关系不会因此变成静态祖先关系。
    - 保留选择器、`:has()` 观察对象和 `@scope` 边界引用本地类时，同模块内以该类结尾的路径都携带引用标记。例如 `.doc .block pre:has(+ .copy)` 可识别 `styles.doc.block` 上的 `block`。
-   - [深路径组合](https://github.com/Gogo-Bytes/GSS-l/issues/77)包括有效声明和兼容的来源标记。来源末名必须相同，来源前缀必须是所选路径前缀的有序子序列。对 `.form .field` 和 `.field:disabled ~ .label`，输入框只写 `styles.form.field`，标签写 `styles.field.label`。浏览器检查禁用状态和兄弟关系。输入框不会得到 `.other .field` 专属标记，也不会带回被覆盖的浅层声明。多段关系仍须满足每个端点的路径和实际 DOM 条件。见[浏览器对照](../tests/browser/current-condition-check.mjs)。
+   - **路径选样式。** [深路径组合](https://github.com/Gogo-Bytes/GSS-l/issues/77)按末名相同、前缀为有序子序列的规则选择适用声明。`styles.form.field` 包含 `.field` 和 `.form .field` 的有效样式，排除 `.other .field` 专属声明和已被覆盖的浅层声明。对 `.field:disabled ~ .label`，输入框只写 `styles.form.field`，标签写 `styles.field.label`，浏览器检查禁用状态和兄弟关系。
+   - <a id="class-mark"></a>**mark 表示本地类身份。** 同一 GSS 文件内，同一个本地类在所有路径和选择器中共用一个身份 mark。声明可独立拆成 atom，不能因声明数量或选择器分支增加身份标记。例如 `.content h1` 到 `.content h6` 共用 `.content` 的 mark。一个 mark 不限制元素携带的样式原子数量。实现差距见[当前状态](STATUS.md#class-mark-gap)。
    - `.card:hover::part(icon)` 和 `.card::part(icon):hover` 分别检查宿主与部件的状态。不同参数或状态仍可能匹配同一个部件，排序考虑这种竞争，剪枝保留完整选择器的区别。`.slot::slotted(.item)` 使用本地 `styles.item` 标记，`::slotted(:global(.item))` 使用外部类。见[Shadow DOM 对照](../tests/browser/current-condition-check.mjs)。
-   - 同一关系链中的同名来源按位置隔离。例如 `.p[x] > .p[y] strong` 需要外层 `styles.p` 和内层 `styles.p.p`，两层都选内层路径不能命中。对于 `.p + .p`，第二个 `.p` 是目标，仍能作为下一对兄弟的来源。三个兄弟分别用 `styles.p`、`styles.p.p`、`styles.p.p`，后两个均命中。
+   - **真实结构由浏览器判断。** 导出路径不指定元素只能充当父节点或子节点。对 `.p[x] > .p[y] strong`，即使两层都用 `styles.p.p`，只要外层有 `x`、内层有 `y` 且为直接子元素，内层的 `strong` 后代就应命中。去掉 `x` 或在两层之间插入无关节点则不命中。对 `.p + .p`，中间元素既是前一对的目标，也能作为后一对的来源。
    - 解析器把函数参数中的点号标为 class 时，编译器还会检查 CSS 词法。比如 `:future(1.5px, .item)` 只改写 `.item`，转义数字开头的类仍能导出。`::view-transition-old(*.hero)` 中的 `hero` 属于过渡名称匹配，原子和保留选择器都不把它当作 DOM class。
    - `:global(.cls)` 仅用于显式引用外部普通全局类名。
    - 嵌套选择器中的 `[lang|=en]`、`[data-key="a|b"]` 与 `.a\|b` 均按原生语义解析。`.box { & > .a\|b { … } }` 与 `.box > .a\|b { … }` 生成相同的 `styles.box['a|b']`，仍要求直接子元素关系。展开时保留嵌套块前后的声明次序和各自的源码位置。
