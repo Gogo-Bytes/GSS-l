@@ -67,7 +67,6 @@ export function planModuleRelations(
 
   const plannedStructural = planStructuralRelations(
     bindStructuralRelations(contextualRules),
-    plannedDescendants?.admitted ?? [],
     orderedRules
   );
 
@@ -118,7 +117,6 @@ export function collectModuleOrderCandidates(
       targetPath,
       sourceIndex: -1,
       specificity: selectorClassWeight(rule),
-      relationRank: 0,
       declarations: rule.declarations
     })),
     ...observedSubjects.flatMap(({ rule, targetPath }) => {
@@ -129,7 +127,6 @@ export function collectModuleOrderCandidates(
         targetPath,
         sourceIndex: -1,
         specificity: selectorClassWeight(rule),
-        relationRank: 0,
         declarations: rule.declarations
       };
       return groups.length === 1

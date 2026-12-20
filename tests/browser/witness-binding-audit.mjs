@@ -12,21 +12,17 @@ import {
 function fixtureOutput(source) {
   const { rules, diagnostics, resources } = parseStylesheet('/p/A.gss', source);
   assert.deepEqual([diagnostics, resources], [[], []]);
-  const paths = new Map();
+  const markers = new Map();
   for (const { nodes } of rules) {
-    const path = [];
-    for (const node of nodes) {
-      path.push(node.name);
-      if (!paths.has(path.join('.'))) {
-        paths.set(path.join('.'), { path: [...path], marker: `w${paths.size}` });
+    for (const { name } of nodes) {
+      if (!markers.has(name)) {
+        markers.set(name, `w${markers.size}`);
       }
     }
   }
   const css = [];
   for (const rule of rules) {
-    const rows = new Set();
-    const { nodes, relations } = rule,
-      last = nodes.length - 1;
+    const { nodes, relations } = rule;
     assert.ok(
       !rule.layer && !rule.conditions.length && !rule.externalCondition && !rule.externalTarget
     );
@@ -38,50 +34,24 @@ function fixtureOutput(source) {
     );
     const [d] = rule.declarations;
     assert.ok(rule.declarations.length === 1 && d.property === 'color' && !d.important);
-    const structural = relations.findIndex((r) => r !== 'descendant');
-    const witnesses = nodes.flatMap((n, i) =>
-      i === last || n.states.length || n.attributes.length || (structural >= 0 && i >= structural)
-        ? [i]
-        : []
+    const start = nodes.findIndex(
+      (n, i) => n.states.length || n.attributes.length || relations[i] !== 'descendant'
     );
-    for (const { path } of paths.values()) {
-      if (
-        structural >= 0 &&
-        (path.length !== nodes.length || nodes.some((n, i) => n.name !== path[i]))
-      ) {
-        continue;
-      }
-      // Enumerate tiny fixtures only. Multiple embeddings can project onto the same witness tuple.
-      function bind(i, start, positions) {
-        if (i < nodes.length) {
-          for (let j = start; j <= path.length - (nodes.length - i); j++) {
-            if (nodes[i].name === path[j] && (i !== last || j === path.length - 1)) {
-              bind(i + 1, j + 1, [...positions, j]);
-            }
-          }
-          return;
-        }
-        let previous = -1;
-        const selector = witnesses
-          .map((index) => {
-            const marker = paths.get(path.slice(0, positions[index] + 1).join('.')).marker;
-            const edge = previous < 0 ? '' : ` ${renderRelationCombinator(relations[index - 1])} `;
-            const compound =
-              `.${marker}`.repeat(index - previous) +
-              nodes[index].attributes.map(renderAttributeCondition).join('') +
-              nodes[index].states.map((state) => `:${state}`).join('');
-            previous = index;
-            return edge + compound;
-          })
-          .join('');
-        rows.add(`${selector}{color:${d.value}}`);
-      }
-      bind(0, 0, []);
-    }
-    // Deduplicate embeddings of this rule, never repeated declarations across source positions.
-    css.push(...rows);
+    const selector = nodes
+      .slice(start)
+      .map((node, i) => {
+        const edge = i ? ` ${renderRelationCombinator(relations[start + i - 1])} ` : '';
+        return (
+          edge +
+          `.${markers.get(node.name)}`.repeat(i ? 1 : start + 1) +
+          node.attributes.map(renderAttributeCondition).join('') +
+          node.states.map((state) => `:${state}`).join('')
+        );
+      })
+      .join('');
+    css.push(`${selector}{color:${d.value}}`);
   }
-  return { css: css.join('\n'), marker: (scope) => paths.get(scope)?.marker ?? '' };
+  return { css: css.join('\n'), marker: (scope) => markers.get(scope.split('.').at(-1)) ?? '' };
 }
 
 const browser = await chromium.launch();
@@ -116,7 +86,7 @@ async function run(name, source, native, cases, admission = 'GSS1101') {
     ]);
   }
   for (const [mode, css, marker] of outputs) {
-    for (const [html, focus, expected, gssWinner] of cases) {
+    for (const [html, focus, expected] of cases) {
       const marked = html.replace(
         /s="([\w.]+)"/g,
         (_, scope) => `data-s="${scope}" class="${marker(scope)}"`
@@ -128,11 +98,7 @@ async function run(name, source, native, cases, admission = 'GSS1101') {
       const actual = await page
         .locator('button')
         .evaluate((el) => el.ownerDocument.defaultView.getComputedStyle(el).color);
-      assert.equal(
-        actual,
-        colors[mode === 'production' && gssWinner ? gssWinner : expected],
-        `${name}: ${mode}: ${html}`
-      );
+      assert.equal(actual, colors[expected], `${name}: ${mode}: ${html}`);
       reads++;
     }
   }
@@ -155,12 +121,12 @@ try {
     await run(
       `endpoints ${JSON.stringify(edge)}`,
       `.b{color:red}.p[x][y] ${edge} .b:focus{color:blue}`,
-      `[data-s=p][x][y] ${edge} [data-s="p.b"]:focus{color:blue}`,
+      `[data-s=p][x][y] ${edge} :is([data-s=b],[data-s="p.b"]):focus{color:blue}`,
       [
         [tree('x y', target), true, 'blue'],
         [tree('x', target.replace('button ', 'button y ')), true, 'red'],
         [tree('x y', target), false, 'red'],
-        [tree('x y', shallow), true, 'red'],
+        [tree('x y', shallow), true, 'blue'],
         [tree('x y', target, true), true, withGap]
       ],
       'atomic'
@@ -244,14 +210,13 @@ try {
   await run(
     'multiple conditioned ancestors, repeated local name',
     '.p .p .p .b{color:green}.p[x] .p[y] .b:focus{color:blue}',
-    `${deep}{color:green}[data-s=p][x] [data-s="p.p"][y] ${deep}:focus,` +
-      `[data-s=p][x] [data-s="p.p.p"][y] ${deep}:focus,[data-s="p.p"][x] [data-s="p.p.p"][y] ${deep}:focus{color:blue}`,
+    `${deep.repeat(4)}{color:green}[data-s$="p"][x] [data-s$="p"][y] ${deep}:focus{color:blue}`,
     [
       [nesting('p', 'p.p'), true, 'blue'],
       [nesting('p', 'p.p.p'), true, 'blue'],
       [nesting('p.p', 'p.p.p'), true, 'blue'],
-      [nesting('p.p', 'p.p'), true, 'green'],
-      [nesting('p.p.p', 'p.p'), true, 'green'],
+      [nesting('p.p', 'p.p'), true, 'blue'],
+      [nesting('p.p.p', 'p.p'), true, 'blue'],
       [nesting('p', 'p.p'), false, 'green']
     ],
     'atomic'
@@ -303,11 +268,11 @@ try {
       '[data-s=p] ~ [data-s="p.b"]{color:blue}'
     ];
     await run(
-      `ADR-0013 order control reverse=${reverse}`,
+      `sibling source order control reverse=${reverse}`,
       (reverse ? pairs.reverse() : pairs).join(''),
       (reverse ? native.reverse() : native).join(''),
       [
-        [p + target, false, reverse ? 'green' : 'blue', 'green'],
+        [p + target, false, reverse ? 'green' : 'blue'],
         [p + gap + target, false, 'blue']
       ],
       'atomic'

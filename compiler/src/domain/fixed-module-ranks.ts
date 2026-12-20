@@ -19,7 +19,6 @@ import {
   type RuleOrderConfig
 } from './rule-order-planner.js';
 import { hasNodeDomTests, pseudoSubject } from './rule-classification.js';
-import { semanticOrderHeights } from './semantic-order-heights.js';
 
 type Version = { rank: number; conditions: ParsedStyleRule['conditions'] };
 type DeclarationOrder = { atomRank: number; orderSlot: number };
@@ -31,15 +30,9 @@ function overlap(a: Occurrence, b: Occurrence): boolean {
   );
 }
 
-/**
- * Project semantic height, fixed property priority and authored occurrence into
- * output slots (`Bucket + OrderSlot`), then number versions independently per property.
- * All equal-strength coactive competitors receive deterministic authored slots without GSS1205 errors.
- */
 export function planFixedModuleOrder(
   rules: readonly ParsedStyleRule[],
   instances: readonly OrderInstance[],
-  preservesWitnessStrength = false,
   orderedRules?: ReadonlySet<ParsedStyleRule>,
   config: RuleOrderConfig = {}
 ) {
@@ -71,25 +64,18 @@ export function planFixedModuleOrder(
       continue;
     }
 
-    const heights = new Map(semanticOrderHeights(family, preservesWitnessStrength));
-    liftCurrentStrengthBand(family, heights);
-
-    if (orderedSequence) {
-      liftInstanceHeights(family, heights);
-    }
-
+    // The browser resolves selector specificity. Only property policy can
+    // precede source order within this competition group.
     const compare = (a: Occurrence, b: Occurrence) =>
-      heights.get(a)! - heights.get(b)! ||
       (orderedSequence
         ? 0
         : propertyOrderPriority(a.declaration.property) -
-          propertyOrderPriority(b.declaration.property)) ||
-      authored(a, b);
+          propertyOrderPriority(b.declaration.property)) || authored(a, b);
 
     // Only an entire source position (all equal branches and bindings) may contract.
     family.sort(compare);
     const buckets = groupByComparator(family, compare);
-    const groups = orderedSequence || mixedCustom ? buckets : mergePureRuns(buckets, heights);
+    const groups = orderedSequence || mixedCustom ? buckets : mergePureRuns(buckets);
     assignOrders(groups, orderedSequence, config, orders);
   }
 
@@ -102,19 +88,6 @@ export function planFixedModuleOrder(
       return order;
     }
   };
-}
-
-function liftInstanceHeights(
-  family: readonly Occurrence[],
-  heights: Map<Occurrence, number>
-): void {
-  const byInstance = new Map<Occurrence['instance'], number>();
-  for (const o of family) {
-    byInstance.set(o.instance, Math.max(heights.get(o)!, byInstance.get(o.instance) ?? 0));
-  }
-  for (const o of family) {
-    heights.set(o, byInstance.get(o.instance)!);
-  }
 }
 
 function groupByComparator(
@@ -159,41 +132,6 @@ function collectOverlapFamily(
     }
   }
   return family;
-}
-
-function liftCurrentStrengthBand(
-  family: readonly Occurrence[],
-  heights: Map<Occurrence, number>
-): void {
-  // Lift equal-specificity owned current-subject rules into the same height band so composable scopes preserve authored ties.
-  const byCurrentStrength = new Map<string, number>();
-  const currentStrengthKey = (o: Occurrence) => `${o.propertyKey}\x1f${o.instance.specificity}`;
-  const isCurrentBand = (o: Occurrence) => {
-    const subject = o.instance.rule.nodes.at(-1);
-    return (
-      subject !== undefined &&
-      !o.instance.rule.externalTarget &&
-      !o.instance.rule.externalCondition &&
-      o.instance.rule.relations.every((r) => r === 'descendant') &&
-      o.instance.rule.nodes.slice(0, -1).every((n) => !hasNodeDomTests(n)) &&
-      o.instance.rule.nodes.every((n) => n.hasConditions.length === 0) &&
-      !subject.tagPrefix &&
-      !subject.externalQualifiers?.length &&
-      subject.states.every((state) => !state.includes('('))
-    );
-  };
-
-  for (const o of family) {
-    if (isCurrentBand(o)) {
-      const sk = currentStrengthKey(o);
-      byCurrentStrength.set(sk, Math.max(heights.get(o)!, byCurrentStrength.get(sk) ?? 0));
-    }
-  }
-  for (const o of family) {
-    if (isCurrentBand(o)) {
-      heights.set(o, byCurrentStrength.get(currentStrengthKey(o))!);
-    }
-  }
 }
 
 function assignOrders(
@@ -275,10 +213,7 @@ function declarationSignature({ declaration: d, instance }: Occurrence): string 
   ]);
 }
 
-function mergePureRuns(
-  buckets: Occurrence[][],
-  heights: ReadonlyMap<Occurrence, number>
-): Occurrence[][] {
+function mergePureRuns(buckets: Occurrence[][]): Occurrence[][] {
   const property = buckets[0]![0]!.declaration.property;
   const isolatedPhysical =
     isPhysicalSingleEffectLonghand(property) &&
@@ -290,7 +225,6 @@ function mergePureRuns(
     const value = declarationSignature(bucket[0]!);
     const eligible = bucket.every(
       (o) =>
-        heights.get(o) === 0 &&
         reusablePureOccurrence(o) &&
         (isolatedPhysical || !isPropertyOrderReuseBarrier(o.declaration.property)) &&
         declarationSignature(o) === value

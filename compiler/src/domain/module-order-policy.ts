@@ -114,7 +114,7 @@ function priorityOfEffects(property: string, effects: readonly string[]): number
   return effects.some((effect) => effectDirection(effect) === 'logical') ? 0 : 1;
 }
 
-/** Within one semantic height: `all` (-1) < logical writes (0) < physical writes (1). */
+/** Within a property competition group: `all` (-1) < logical writes (0) < physical writes (1). */
 export function propertyOrderPriority(property: string): number {
   const key = orderProperty(property);
   return priorityOfEffects(key, effectsOfProperty(key));

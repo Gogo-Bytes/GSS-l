@@ -282,6 +282,8 @@ export async function checkFixedModuleRanks(native, atomic, directory, report) {
           node.textContent = css;
         }, tree.toString());
         assert.deepEqual(await sample(atomic, fixture, state), reference);
+        // Restore the authored shorthand last so only lost specificity changes the winner.
+        tree.nodes.reverse();
         dropOwnedWeight(tree, 'margin-left');
       }
       await atomic.locator('#subject-css').evaluate((node, css) => {

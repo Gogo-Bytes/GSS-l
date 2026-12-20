@@ -18,13 +18,14 @@ const one = (name, source, nativeCss, scopes, value, extra = {}) => ({
 export const fixedFixtures = [...composition];
 for (const reverse of [false, true]) {
   const branch = reverse ? '.a:focus,.a:where(:checked)' : '.a:where(:checked),.a:focus';
+  const predicate = `.a:where(:checked):where(:disabled){color:blue} ${branch}{color:red}`;
   fixedFixtures.push(
     one(
       `predicate-comma-${reverse}`,
-      `.a:where(:checked):where(:disabled){color:blue} ${branch}{color:red}`,
-      '.a:where(:checked){color:red} .a:where(:checked):where(:disabled){color:blue}',
+      predicate,
+      predicate,
       ['a'],
-      { color: blue },
+      { color: red },
       {
         template: '<input id="target" type="checkbox" checked disabled class="{{a}}">',
         checked: true,
@@ -33,13 +34,13 @@ for (const reverse of [false, true]) {
     )
   );
   // Keep the original native-appearance checkbox too. Its UA border may use
-  // currentColor; only blue is literal, while every computed field/pixel must
+  // currentColor; only the text color is literal, while every computed field/pixel must
   // still equal the independently authored native-control reference.
   fixedFixtures.push(
     one(
       `predicate-native-control-${reverse}`,
-      `.a:where(:checked):where(:disabled){color:blue} ${branch}{color:red}`,
-      '.a:where(:checked){color:red} .a:where(:checked):where(:disabled){color:blue}',
+      predicate,
+      predicate,
       ['a'],
       {},
       {
@@ -47,7 +48,7 @@ for (const reverse of [false, true]) {
         checked: true,
         disabled: true,
         nativeAppearance: true,
-        expected: [{ color: blue }]
+        expected: [{ color: red }]
       }
     )
   );
@@ -76,13 +77,14 @@ for (const reverse of [false, true]) {
       )
     );
     const rules = ['.root > .item{color:blue}', '.root .item{color:red}'];
+    const native = ['.root > .root-item{color:blue}', '.root .root-item{color:red}'];
     fixedFixtures.push(
       one(
         `structure-only-${reverse}-${child}`,
         (reverse ? rules.reverse() : rules).join(' '),
-        '.root-item{color:red} .root > .root-item{color:blue}',
+        (reverse ? native.reverse() : native).join(' '),
         ['root.item'],
-        { color: child ? blue : red },
+        { color: child && reverse ? blue : red },
         { template }
       )
     );
@@ -160,9 +162,9 @@ for (const child of [false, true]) {
     one(
       `structure-three-${child}`,
       '.root > .item{color:blue} .b{color:green} .root .item{color:red}',
-      '.b{color:green} .root-item{color:red} .root > .root-item{color:blue}',
+      '.root > .root-item{color:blue} .b{color:green} .root .root-item{color:red}',
       ['root.item', 'b'],
-      { color: child ? blue : red },
+      { color: red },
       {
         template: `<div class="{{root}}">${child ? '' : '<div>'}<button id="target" class="{{root.item b}}">target</button>${child ? '' : '</div>'}</div>`
       }
@@ -222,7 +224,7 @@ fixedFixtures.push(
     { stateNames: ['idle', 'hover'], expected: [expected({}), expected({ background: blue })] }
   ),
   one(
-    'runtime-adjacent-refinement',
+    'runtime-adjacent-last',
     '.a ~ .b{color:red} .a + .b{color:blue}',
     '.a ~ .a-b{color:red} .a + .a-b{color:blue}',
     ['a.b'],
@@ -235,9 +237,9 @@ fixedFixtures.push(
   one(
     'runtime-predicate-comma',
     '.a:where(:checked):where(:disabled) + .b{color:blue} .a:where(:checked) + .b,.a:focus + .b{color:red}',
-    '.a:where(:checked) + .a-b{color:red} .a:where(:checked):where(:disabled) + .a-b{color:blue}',
+    '.a:where(:checked):where(:disabled) + .a-b{color:blue} .a:where(:checked) + .a-b,.a:focus + .a-b{color:red}',
     ['a.b'],
-    { color: blue },
+    { color: red },
     {
       template:
         '<input type="checkbox" checked disabled class="{{a}}"><button id="target" class="{{a.b}}">target</button>'

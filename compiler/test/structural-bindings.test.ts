@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  bindDescendantConditions,
-  bindStructuralRelations
-} from '../src/domain/selector-bindings.js';
-import { planDescendantConditions } from '../src/domain/plan-descendant-conditions.js';
+import { bindStructuralRelations } from '../src/domain/selector-bindings.js';
 import { planStructuralRelations } from '../src/domain/plan-structural-relations.js';
 import { collectOrderOccurrences } from '../src/domain/order-occurrences.js';
 import { groupAdjacentDeclarations } from '../src/domain/validate-declarations.js';
@@ -49,7 +45,7 @@ describe('structural binding before optimization', () => {
     );
     expect(bindings.map((binding) => binding.specificity)).toEqual([4, 4]);
     expect(
-      planStructuralRelations(bindings, []).instances.map((i) => i.declarations[0]!.value)
+      planStructuralRelations(bindings).instances.map((i) => i.declarations[0]!.value)
     ).toEqual(['red', 'blue']);
   });
 
@@ -69,7 +65,7 @@ describe('structural binding before optimization', () => {
       Object.freeze(binding);
     }
     Object.freeze(bindings);
-    const planned = planStructuralRelations(bindings, []);
+    const planned = planStructuralRelations(bindings);
     expect(
       planned.instances.map((instance) =>
         instance.declarations.map((declaration) => declaration.property)
@@ -92,7 +88,7 @@ describe('structural binding before optimization', () => {
     );
     const bindings = bindStructuralRelations(input);
     const before = JSON.stringify(bindings);
-    const planned = planStructuralRelations(bindings, []);
+    const planned = planStructuralRelations(bindings);
     expect(planned.instances[0]!.declarations).toEqual([]);
     const { occurrences } = collectOrderOccurrences(input, planned.instances);
     expect(occurrences.map(({ declaration }) => declaration.fallbacks?.[0]?.value)).toEqual([
@@ -109,22 +105,19 @@ describe('structural binding before optimization', () => {
     );
     const before = JSON.stringify(bindings);
     expect(bindings).toHaveLength(2);
-    expect(planStructuralRelations(bindings, []).instances.map((i) => i.rule)).toEqual(
+    expect(planStructuralRelations(bindings).instances.map((i) => i.rule)).toEqual(
       bindings.map((b) => b.rule)
     );
     expect(JSON.stringify(bindings)).toBe(before);
   });
 
-  it('preserves descendant ranks when projecting a stronger child relation', () => {
-    const input = rules('.root:hover .item { color:red } .root:hover > .item { color:red }');
-    const descendant = planDescendantConditions(
-      bindDescendantConditions([input[0]!], [['root', 'item']])
-    ).instances;
-    const before = JSON.stringify(descendant);
-    Object.freeze(descendant[0]);
-    const planned = planStructuralRelations(bindStructuralRelations([input[1]!]), descendant);
-    expect(planned.descendants[0]!.relationRank).toBe(1);
-    expect(planned.instances[0]!.relationRank).toBe(2);
-    expect(JSON.stringify(descendant)).toBe(before);
+  it('keeps overlapping sibling selectors distinct from equivalent writes', () => {
+    const input = rules('.a + .b{color:red}.a ~ .b{color:blue}.a + .b{color:green}');
+    const { instances } = planStructuralRelations(bindStructuralRelations(input));
+    expect(instances.map((i) => i.declarations.map((d) => d.value))).toEqual([
+      [],
+      ['blue'],
+      ['green']
+    ]);
   });
 });

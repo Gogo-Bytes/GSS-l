@@ -491,7 +491,6 @@ function visitRuleNode(
         ...(branch.selectorListGuard ? { selectorListGuard: branch.selectorListGuard } : {}),
         ...(branch.hasLocalClassRefs ? { hasLocalClassRefs: true } : {}),
         ...(branch.nativeSubject ? { nativeSubject: branch.nativeSubject } : {}),
-        ...(branch.functionalStrength ? { functionalStrength: branch.functionalStrength } : {}),
         conditions,
         layer,
         declarations,

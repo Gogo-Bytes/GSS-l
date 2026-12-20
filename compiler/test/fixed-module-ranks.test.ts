@@ -19,7 +19,7 @@ it('orders already-admitted simple same-module color composition by authored occ
 });
 
 it.each(['.a:where(:checked), .a:focus', '.a:focus, .a:where(:checked)'])(
-  'keeps selector branch implication for %s',
+  'preserves source order on zero-weight branches for %s',
   (branches) => {
     const session = compile(
       `.a:where(:checked):where(:disabled) { color: blue; } ${branches} { color: red; }`
@@ -27,7 +27,7 @@ it.each(['.a:where(:checked), .a:focus', '.a:focus, .a:where(:checked)'])(
     const matching = session
       .finalize()
       .manifest.rules.filter((rule) => !matchingSelector(rule).includes(':focus'));
-    expect(matching.map((rule) => rule.value)).toEqual(['red', 'blue']);
+    expect(matching.map((rule) => rule.value)).toEqual(['blue', 'red']);
   }
 );
 
@@ -44,7 +44,7 @@ it.each(['.a::before, .a::after', '.a::after, .a::before'])(
   }
 );
 
-it('retains zero-weight host refinement when another part is declared', () => {
+it('preserves zero-weight host ties when another part is declared', () => {
   for (const extra of ['', '.other::part(other){color:blue}']) {
     const session = compile(
       '.card:where(:hover)::part(icon){color:green}.card::part(icon){color:red}' + extra
@@ -54,7 +54,7 @@ it('retains zero-weight host refinement when another part is declared', () => {
         .finalize()
         .manifest.rules.filter((rule) => matchingSelector(rule).includes('::part(icon)'))
         .map((rule) => rule.value)
-    ).toEqual(['red', 'green']);
+    ).toEqual(['green', 'red']);
   }
 });
 
@@ -81,16 +81,15 @@ function rulesFor(session: ReturnType<typeof compile>, path: string[]) {
   return session.finalize().manifest.rules.filter((rule) => classes.includes(rule.className));
 }
 
-it.each([false, true])(
-  'retains structural refinement above owned color in either authored order (%s)',
-  (reverse) => {
-    const rules = ['.root > .item { color: blue; }', '.root .item { color: red; }'];
-    const session = compile((reverse ? rules.reverse() : rules).join(' '));
-    expect(rulesFor(session, ['root', 'item']).map((rule) => rule.value)).toEqual(['red', 'blue']);
-  }
-);
+it.each([false, true])('orders structural and owned colors by source (%s)', (reverse) => {
+  const rules = ['.root > .item { color: blue; }', '.root .item { color: red; }'];
+  const session = compile((reverse ? rules.reverse() : rules).join(' '));
+  expect(rulesFor(session, ['root', 'item']).map((rule) => rule.value)).toEqual(
+    reverse ? ['red', 'blue'] : ['blue', 'red']
+  );
+});
 
-it('orders child blue above ordinary green and owned red without unrelated structure excluding ordinary effects', () => {
+it('preserves authored order independently for each effect', () => {
   const session = compile(
     '.root > .item { color: blue; } .b { color: green; } .root .item { color: red; } .a { background-color: red; } .c { background-color: blue; }'
   );
@@ -99,7 +98,7 @@ it('orders child blue above ordinary green and owned red without unrelated struc
       .finalize()
       .manifest.rules.filter((rule) => rule.property === 'color')
       .map((rule) => rule.value)
-  ).toEqual(['green', 'red', 'blue']);
+  ).toEqual(['blue', 'green', 'red']);
   expect(
     session
       .finalize()
@@ -135,8 +134,8 @@ it('uses original declaration ordinals on every comma branch and retains shortha
   }
   const nested = compile('.root .item { margin-left: 2px; } .item { margin: 1px; }');
   expect(rulesFor(nested, ['root', 'item']).map((rule) => rule.property)).toEqual([
-    'margin',
-    'margin-left'
+    'margin-left',
+    'margin'
   ]);
   expect(rulesFor(nested, ['item']).map((rule) => rule.property)).toEqual(['margin']);
   expect(
@@ -747,10 +746,10 @@ it.each([false, true])('preserves ancestor predicate branch bindings (%s)', (rev
     rulesFor(session, ['root', 'a'])
       .filter((rule) => !matchingSelector(rule).includes(':focus'))
       .map((rule) => rule.value)
-  ).toEqual(['red', 'blue']);
+  ).toEqual(['blue', 'red']);
 });
 
-it('numbers each property independently while emitting all equal-height logical writes before physical writes', () => {
+it('numbers each property independently while emitting logical writes before physical writes', () => {
   const session = compile(
     '.a{margin-inline-start:1px}.b{margin-inline-start:2px}.c{margin-left:3px}'
   );

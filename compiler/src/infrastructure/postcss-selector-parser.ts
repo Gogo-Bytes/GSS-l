@@ -19,7 +19,6 @@ import type {
   ParsedStyleRule,
   SelectorRelation
 } from '../domain/parsed-stylesheet.js';
-import { isPureOwnershipRule } from '../domain/rule-classification.js';
 import {
   isClassNode,
   parseAttributeCondition,
@@ -36,7 +35,6 @@ type ParsedSelectorPath = Pick<
   | 'relations'
   | 'externalTarget'
   | 'externalCondition'
-  | 'functionalStrength'
   | 'hasExplicitGlobal'
 >;
 
@@ -51,7 +49,6 @@ export type ParsedRuleBranch =
       selectorListGuard?: string;
       hasLocalClassRefs?: true;
       nativeSubject?: string;
-      functionalStrength?: string;
     };
 
 type RawCompound = {
@@ -190,9 +187,6 @@ export function parseRuleBranches(
     const subject = pseudo?.type === 'pseudo' ? { nativeSubject: pseudo.value.slice(2) } : {};
     const path = parseScopedClassPath(branch.nodes);
     if (path) {
-      const functionalStrength = hasExplicitGlobal
-        ? path.functionalStrength
-        : localFunctionalStrength(branch, path, extraClassWeight);
       results.push({
         kind: 'scoped',
         path: {
@@ -201,8 +195,7 @@ export function parseRuleBranches(
           ...(extraClassWeight ? { extraClassWeight } : {}),
           selector: trimCssWhitespace(branch.toString()),
           ...(selectorListGuard ? { selectorListGuard } : {}),
-          ...(hasExplicitGlobal ? { hasExplicitGlobal: true } : {}),
-          ...(functionalStrength ? { functionalStrength } : {})
+          ...(hasExplicitGlobal ? { hasExplicitGlobal: true } : {})
         }
       });
       continue;
@@ -216,13 +209,11 @@ export function parseRuleBranches(
         branch.insertAfter(anchor, anchor.clone({ spaces: { before: '', after: '' } }));
       }
     }
-    const { a, b, c } = selectorSpecificity(branch);
     results.push({
       kind: 'global',
       selector: trimCssWhitespace(branch.toString()),
       hasLocalClassRefs: true,
       ...subject,
-      ...(hasExplicitGlobal ? {} : { functionalStrength: `${a},${b},${c}` }),
       ...(selectorListGuard ? { selectorListGuard } : {})
     });
   }
@@ -265,25 +256,6 @@ function nativeListGuard(root: selectorParser.Root): string | undefined {
   }
   const combined = [...guards].join('') + (trailingComma ? ',' : '');
   return combined || undefined;
-}
-
-function localFunctionalStrength(
-  branch: selectorParser.Selector,
-  path: ParsedSelectorPath,
-  extraClassWeight: number
-): string | undefined {
-  if (
-    path.externalTarget ||
-    path.externalCondition ||
-    path.nodes.some((n) => n.tagPrefix) ||
-    !path.nodes.some(
-      (n) => n.pseudoElement || n.hasConditions.length > 0 || n.states.some((s) => s.includes('('))
-    )
-  ) {
-    return undefined;
-  }
-  const { a, b, c } = selectorSpecificity(branch);
-  return `${a},${b + extraClassWeight},${c}`;
 }
 
 function splitTopLevelCompounds(nodes: readonly Node[]): RawCompound[] | undefined {
@@ -371,7 +343,6 @@ function parseScopedClassPath(nodes: readonly Node[]): ParsedSelectorPath | unde
   const parsedNodes: ParsedSelectorNode[] = [];
   const relations: SelectorRelation[] = [];
   let terminalExternalClassOnlyCondition: string | undefined;
-  let terminalExternalClassCount = 0;
 
   for (let i = 0; i <= lastLocalIdx; i += 1) {
     const comp = compounds[i]!;
@@ -384,14 +355,13 @@ function parseScopedClassPath(nodes: readonly Node[]): ParsedSelectorPath | unde
     if (parsed.terminalExternalClassOnlyCondition !== undefined) {
       terminalExternalClassOnlyCondition =
         (terminalExternalClassOnlyCondition ?? '') + parsed.terminalExternalClassOnlyCondition;
-      terminalExternalClassCount += parsed.terminalExternalClassCount;
     }
     if (i < lastLocalIdx) {
       relations.push(comp.combinatorAfter!);
     }
   }
 
-  const baseResult: ParsedSelectorPath = {
+  return {
     nodes: parsedNodes,
     relations,
     ...(externalTarget ? { externalTarget } : {}),
@@ -399,19 +369,6 @@ function parseScopedClassPath(nodes: readonly Node[]): ParsedSelectorPath | unde
       ? { externalCondition: terminalExternalClassOnlyCondition }
       : {})
   };
-
-  if (
-    terminalExternalClassOnlyCondition &&
-    isPureOwnershipRule(baseResult) &&
-    parsedNodes.every((n) => !n.tagPrefix && !n.externalQualifiers?.length)
-  ) {
-    return {
-      ...baseResult,
-      functionalStrength: `0,${parsedNodes.length + terminalExternalClassCount},0`
-    };
-  }
-
-  return baseResult;
 }
 
 function parseOwnedCompound(
@@ -422,7 +379,6 @@ function parseOwnedCompound(
   | {
       node: ParsedSelectorNode;
       terminalExternalClassOnlyCondition: string | undefined;
-      terminalExternalClassCount: number;
     }
   | undefined {
   const acc: OwnedCompoundAccumulator = {
@@ -434,8 +390,7 @@ function parseOwnedCompound(
     externalQualifiers: [],
     pseudoElement: null,
     pseudoSubject: null,
-    terminalExternalClassOnlyCondition: undefined,
-    terminalExternalClassCount: 0
+    terminalExternalClassOnlyCondition: undefined
   };
 
   for (const part of comp.nodes) {
@@ -466,8 +421,7 @@ function parseOwnedCompound(
         ? { pseudoSubject: acc.pseudoSubject }
         : {})
     },
-    terminalExternalClassOnlyCondition: acc.terminalExternalClassOnlyCondition,
-    terminalExternalClassCount: acc.terminalExternalClassCount
+    terminalExternalClassOnlyCondition: acc.terminalExternalClassOnlyCondition
   };
 }
 
@@ -503,7 +457,6 @@ type OwnedCompoundAccumulator = {
   pseudoElement: string | null;
   pseudoSubject: string | null;
   terminalExternalClassOnlyCondition: string | undefined;
-  terminalExternalClassCount: number;
 };
 
 function applyOwnedPseudoPart(
@@ -534,7 +487,6 @@ function applyOwnedPseudoPart(
     if (isTerminalOwned && allClasses && comp.nodes.at(-1) === part && !acc.tagPrefix) {
       acc.terminalExternalClassOnlyCondition =
         (acc.terminalExternalClassOnlyCondition ?? '') + innerStr;
-      acc.terminalExternalClassCount += inner.nodes.length;
     } else {
       acc.externalQualifiers.push(innerStr);
     }

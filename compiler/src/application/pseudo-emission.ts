@@ -32,7 +32,7 @@ function emitPseudoInstance(
   instance: DescendantInstance<ParsedStyleRule>
 ): void {
   const { rules, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
-  const { rule, targetPath, declarations, relationRank, witnesses } = instance;
+  const { rule, targetPath, declarations, witnesses } = instance;
   const wrappers = rule.conditions;
   const condition = ruleCondition(rule);
   const layer = rule.layer;
@@ -88,7 +88,6 @@ function emitPseudoInstance(
       selector: selectorListBranch(rule, fullSelector),
       wrappers,
       layer,
-      relationRank,
       source: declaration.source
     });
   }

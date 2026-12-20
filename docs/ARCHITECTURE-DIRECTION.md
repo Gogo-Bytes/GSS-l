@@ -55,9 +55,9 @@ styles.a.b = "redAtom blueAtom"
 
 同理，`.p > .m .b { color:red!important }` 和 `.p .m > .b { color:blue }` 都给 `styles.p.m.b` 提供 atom。仅渲染 `styles.p.m` 直接包含 `styles.p.m.b` 时，第二条的 `.p` 是 ownership 前缀，不需要真实 `.p`；第一条缺少真实 `p > m`，因此只有蓝色生效。再把这对元素直接包在 `styles.p` 中，两条才都命中，此时为红。`!important` 只影响命中后的层叠，不授权提前删掉蓝色。
 
-**验收以保留全部候选时的行为为准。** 不能证明删除或复用不改变结果，就保留各条规则，不因无法预判互斥或胜者而报 `GSS1205`。回归要覆盖单独命中、同时命中、均不命中及源码正反序。下文早期阶段中把此类拒绝作为保护的记录描述的是当时实现，不是产品要求；仍因这个理由拒绝的本地条件是实现差距。本决定不取消既定 GSS 结构优先级，也不把所有语法或其他诊断一并放开。
+**验收以保留全部候选时的行为为准。** 不能证明删除或复用不改变结果，就保留各条规则，不因无法预判互斥或胜者而报 `GSS1205`。回归要覆盖单独命中、同时命中、均不命中及源码正反序。下文早期阶段中把此类拒绝作为保护的记录描述的是当时实现，不是产品要求；仍因这个理由拒绝的本地条件是实现差距。结构优先级已由 [#80 的原生排序契约](PROPERTY-ORDER-DESIGN.md#native-selector-order)取代。
 
-**生产实现与边界。** 已解析的本地元素条件使用同一套有序绑定。结构边之前有条件的节点也是真实来源；没有条件的 ownership 前缀不因此成为额外的 DOM 祖先。同一个来源的不同条件共用类标记，条件保留在各自的选择器上。生成顺序保留不可比较条件的原生平局，也保留既定的同来源 `+` 对 `~` 的细化。见[浏览器对照](../tests/browser/current-condition-check.mjs)和[有序绑定审计](../tests/browser/witness-binding-audit.mjs)。这不扩大 parser 语法；涉及外部目标、观察或伪元素的竞争及无法保真地输出深路径的回退仍有独立诊断。
+**生产实现与边界。** 已解析的本地元素条件使用同一套有序绑定。结构边之前有条件的节点也是真实来源；没有条件的 ownership 前缀不因此成为额外的 DOM 祖先。同一个来源的不同条件共用类标记，条件保留在各自的选择器上。同权竞争保留作者顺序，包括同来源的 `+` 与 `~`。见[浏览器对照](../tests/browser/current-condition-check.mjs)和[有序绑定审计](../tests/browser/witness-binding-audit.mjs)。这不扩大 parser 语法；涉及外部目标、观察或伪元素的竞争及无法保真地输出深路径的回退仍有独立诊断。
 
 **外部目标保留最后一条 DOM 关系。** `.row > :global(button)` 只匹配直接子按钮，空格、`+`、`~` 分别匹配后代、相邻及后续兄弟。外部选择器和这条关系共同决定输出与 atom 身份；同强度竞争仍按原生书写顺序。目标不生成 `styles.row.button`。前面的本地锚点仍受已有准入限制；这不开放裸标签或任意 `:global()` 内容。
 
@@ -99,7 +99,7 @@ styles.a.b = "redAtom blueAtom"
 
 1. **语法与来源**：保留 selector／条件／声明序列的结构及原始位置；区分能解析、能绑定和能优化。采用通用语法结构不代表接受任意未知 at-rule，资源和名称引用仍需明确处理。
 2. **GSS 绑定与语义**：统一产生声明适用的 target、条件来源 source／observation、外部名字及本地引用绑定，并保留浏览器需要的 selector 结构。ownership 的有序子序列匹配和真实 DOM 关系不能相互替代。
-3. **语义顺序**：在绑定完成但尚未删除候选时，表达既有强度、可比较上下文及必要先后关系。原生 layer／importance／specificity 继续由正确输出的 CSS 承担，不能统一压成一个简单标量；条件蕴含、互斥以及 GSS 语义细化只在已有证明成立处使用。
+3. **语义顺序**：在绑定完成但尚未删除候选时，表达既有强度、可比较上下文及必要先后关系。原生 layer／importance／specificity 继续由正确输出的 CSS 承担，不能统一压成一个简单标量。选择器的匹配集合更小不会带来额外的排序优先级。
 4. **保守输出**：从语义明确的绑定 occurrence 生成可执行 CSS，不做跨 occurrence 合并或可选覆盖消除。一个 occurrence 至少区分 authored 分支、声明序列及 target／source／observation 绑定，不以最终 class 名或最后一个声明值充当身份。多个属性可为必要排序分别输出；回退组内部顺序不变。
 5. **可选优化**：从同一份剪枝前语义输入出发，证明覆盖后才能删除、证明展开等价后才能展开、证明顺序与 membership 不变后才能共享。优化失败返回保守输出的前提是该输出已经定义并可保持 GSS 契约，不是捕获所有错误后透传源码。
 
@@ -132,7 +132,7 @@ styles.a.b = "redAtom blueAtom"
 
 后代条件与结构关系的绑定统一放在 `selector-bindings.ts`，共用只读 `ConditionBinding` 和现有强度计算，不另建结构绑定框架；旧文件与类型入口已迁移。`bindStructuralRelations` 保留完整 authored 规则、target 路径、首个运行时组合符的来源路径与节点位置，不把 ownership 前缀／尾部当成额外 DOM witness。误将纯 ownership 传入该入口会触发内部不变量错误，而不是产生虚假的结构绑定；这不是新的用户准入诊断。
 
-`planStructuralRelations` 现在接收完整结构绑定，另外建立可筛选、可赋 relationRank 的实例。原 effect 覆盖、条件蕴含、唯一 witness、observation、歧义和 rank 规则保持不变；调用方仍在原先阶段传入已筛选的 descendant 实例，因此这一步没有擅自改变跨路径的竞争集合。
+`planStructuralRelations` 接收完整结构绑定，仅在等价匹配内筛选声明。结构规则与后代规则分别保留排序候选，统一交给模块排序器按写入效果和源码位置分配顺序。
 
 排序链路核查确认已有的 `collectOrderOccurrences` 会从原 rule 恢复全部声明和下标，即使结构实例的存活声明为空，也保留该 binding 的原竞争声明。这里无需另写恢复算法或换排序器；新增回归锁定其行为。`structural-bindings.test.ts` 的八项用例覆盖三种运行时组合符、ownership 前缀／尾部、错误入口、部分／全部被覆盖后的排序 occurrence、回退序列、政策拒绝和 descendant rank 保持。冻结输入验证规划不回写绑定事实。
 
@@ -237,25 +237,25 @@ Chromium 145 中，页面始终没有 `.layout` 节点。同一目标在属性�
 1. **找资格。** 无显式结构边时，依既有 ownership 契约将作者名字有序嵌入导出路径，末名固定在目标末尾。有 `>`、`+` 或 `~` 的路径专属声明也组合到兼容深路径，组合符约束仍交给浏览器检查。重复名字可能对应不同条件来源：`.p[x] .b` 在 `p.p.b` 上要分别允许 `p`、`p.p` 作为来源，不能贪心只取第一处。不同嵌入只要投影到完全相同的绑定序列就去重，不能把不同嵌入的端点拆开任意重组。
 2. **选实际元素。** 末节点必须留下。从首个带 DOM 条件的节点或首个显式结构边的起点（取较早者）开始，保留整个选择器尾链。此前的无条件 ownership 前缀只贡献路径和作者强度，不要求 DOM 上有相应元素。例如 `.layout .p[x] > .m[z] + .b:focus` 只需 `layout.p`、`layout.p.m`、`layout.p.m.b` 三个实际元素，不需要 `layout` 祖先。
 3. **保留匹配。** 按模块和本地类名共用 marker；按有序绑定拼接 `marker + 此节点的所有测试`，中间输出原生组合符。简单本地类的被折叠段用重复 marker 补回作者 class 强度，不重复条件。每个绑定单独渲染，在同一来源规则内去重；同一选择器在不同源码位置仍是不同 occurrence。给定按钮，`~` 表示“存在一个前置兄弟满足该节点的全部条件”；不是“分别存在某个兄弟满足每个条件”。完整函数、外部名称、伪元素与观察主体不在此线性模型的已验范围。
-4. **另证胜负。** 绑定只判断何时命中。排序拿原 occurrence、绑定和完整 effect 竞争集合，保留重要性、上下文、原生强度及已有 GSS 优先级。等强度的 `+` 对同来源 `~` 是已有的严格细化；不可把所有平局都交给源码顺序。只在能证明同一实际元素／完整覆盖时推理互斥或删声明：从目标逆推 `>` 的父元素和 `+` 的紧邻前项至多各有一个；后代或 `~` 的来源可能有多个。无法证明可优化就不优化；无法证明既定胜负就保留既有诊断与上一版本。这两种失败不同。
+4. **另证胜负。** 绑定只判断何时命中。排序拿原 occurrence、绑定和完整 effect 竞争集合，保留重要性、上下文、原生强度及已有 GSS 优先级。同权时遵循作者顺序，即便一条选择器的匹配范围包含另一条。只在能证明同一实际元素／完整覆盖时推理互斥或删声明：从目标逆推 `>` 的父元素和 `+` 的紧邻前项至多各有一个；后代或 `~` 的来源可能有多个。无法证明可优化就不优化；无法证明既定胜负就保留既有诊断与上一版本。这两种失败不同。
 
 **成本与迁移。** 不继续为四种边分别加父／子属性准入，也不把整份样式直接交给原生 CSS。实验枚举短路径嵌入；长重复路径的组合数可达 `C(n−1,k−1)`（目标长度 n、作者长度 k，末位固定），不可原样进入生产。可沿用现有子序列检查，把无条件间段作为可行性约束，只枚举不同的实际来源元组。先让旧的可接受输入并行产出新绑定，对比 schema 中的成员、强度、最终胜负、现有歧义诊断和失败更新；通过后再替换 sourceIndex／targetSuffix 分支。对新形态，先放行无竞争或已有排序证明的规则；不另开产品配置。
 
 **已迁移：现有后代条件和结构规则的选择器输出。** 两种绑定都在声明筛选前记录 `witnesses`：原节点下标、实际路径、前一节点到此处的关系和本 marker 承担的 class 强度。生成 CSS 时共用 `renderWitnessSelector`。`.p[x] .b` 绑定到 `p.p.b` 时仍可有两个不同的来源，不枚举无条件节点的所有嵌入；`.layout .p > .m .b` 保留 `>` 和末尾真实后代边，不添加 `layout` 祖先。为保持既有输出和诊断，本步不改准入、marker 身份、排序或剪枝；它们还不能从“能渲染”推导“能开放”。
 
-**已迁移：结构规则的等价、细化与竞争判断。** 证明与渲染读取同一条实际关系链；条件按绑定路径比较，结构边之后的后代边不能从证明中删掉。`.p > .m .b { color:red!important }` 与 `.p .m > .b { color:blue }` 都作用在 `styles.p.m.b`，但前者要求真实 `p > m`，后者只要求真实 `m > b`。只命中后者必须是蓝色；同时命中才由 `!important` 得到红色。若两条写入同等强度且无法证明胜负，则沿用 `GSS1205`，而非当成等价组剪枝。此步不改命名身份或选择器准入。
+**已迁移：结构规则的等价与竞争判断。** 证明与渲染读取同一条实际关系链；条件按绑定路径比较，结构边之后的后代边不能从证明中删掉。`.p > .m .b { color:red!important }` 与 `.p .m > .b { color:blue }` 都作用在 `styles.p.m.b`，但前者要求真实 `p > m`，后者只要求真实 `m > b`。只命中后者必须是蓝色；同时命中才由 `!important` 得到红色。若两条写入同等强度且匹配条件不同，则都保留并按源码顺序输出。此步不改命名身份或选择器准入。
 
-**互斥必须落在同一个实际元素上。** 从共同目标反向比较绑定：同为 `>` 或同为 `+` 时可以继续到唯一父元素或紧邻前项；遇到后代、`~` 或不同的边就停。`.a[data-mode=on] .b` 和 `.a[data-mode=off] .b` 可能各自命中不同层的祖先；同一来源路径不是互斥证明。即使确定是同一元素，`[type=button]` 和 `[type=BUTTON]` 也可同时匹配 HTML 按钮。未加标志的等值测试中，`data-*` 的值区分大小写；其他属性在仅有 ASCII 大小写差异时不假定互斥。带标志的原生测试不参与该推断。相反，两个规则若在目标上分别要求 `[data-mode=A]` 与 `[data-mode=a]`，就不必再证明其父条件互斥。
+**同一路径不证明互斥。** `.a[data-mode=on] .b` 和 `.a[data-mode=off] .b` 可能分别命中不同层的祖先。即使是同一元素，`[type=button]` 和 `[type=BUTTON]` 也可同时匹配 HTML 按钮。编译器保留不同条件，由浏览器执行匹配。
 
-**显式结构链的简单条件。** 从首条 `>`、`+` 或 `~` 的来源开始，每一个实际节点都可分别带多个已支持的无命名空间属性和无参数状态；编译器累计各节点的强度，用包含绑定位置的条件区分规则。`.layout .p[x] > .m[z] + .b:focus` 不需要真实 `layout` 祖先，但将 `[z]` 移到 `.p` 上不再命中。两个写相同值的规则也不能因为省略第二个来源属性或中间条件而合并。首条结构边之前仍只能有纯 ownership 前缀。无法证明排序的冲突仍拒绝。
+**显式结构链的简单条件。** 从首条 `>`、`+` 或 `~` 的来源开始，每一个实际节点都可分别带多个已支持的无命名空间属性和无参数状态；编译器累计各节点的强度，用包含绑定位置的条件区分规则。`.layout .p[x] > .m[z] + .b:focus` 不需要真实 `layout` 祖先，但将 `[z]` 移到 `.p` 上不再命中。两个写相同值的规则也不能因为省略第二个来源属性或中间条件而合并。遇到带条件的祖先后，后续关系都由实际 DOM 决定。
 
-**纯后代双端条件。** `.panel[data-open] .button:focus` 需要一个带 `styles.panel` 标记及 `data-open` 的真实祖先，目标使用 `styles.panel.button` 且获得焦点。两者不必直接相邻；首个条件之前的 ownership 前缀不增加 DOM 要求。两端可以分别组合已支持的属性和无参数状态。强度、剪枝和身份均计入每项测试及其绑定位置：同一祖先下分别匹配 `[data-mode=a]`、`[data-mode=b]` 的目标规则不能合并为单个胜者。多个带简单条件的祖先也按作者顺序绑定。比如 `.p[x] .p[y] .b:focus` 对路径 `p.p.p.b` 有三种来源位置组合：(1,2)、(1,3)、(2,3)。每组独立生成后代选择器并参与排序；(2,2) 或倒序不能命中。算法只枚举带条件祖先的位置，无条件段仅检查有序子序列是否存在；重复名称很多时不同有效组合仍可能较多。不据此开放新的函数组合。
+**纯后代双端条件。** `.panel[data-open] .button:focus` 需要一个带 `styles.panel` 标记及 `data-open` 的真实祖先，目标使用 `styles.panel.button` 且获得焦点。两者不必直接相邻；首个条件之前的 ownership 前缀不增加 DOM 要求。两端可以分别组合已支持的属性和无参数状态。强度、剪枝和身份均计入每项测试及其绑定位置：同一祖先下分别匹配 `[data-mode=a]`、`[data-mode=b]` 的目标规则不能合并为单个胜者。例如 `.p[x] .p[y] .b:focus` 要求有两个不同的祖先，外层满足 `[x]`，内层满足 `[y]`。两者都使用 `styles.p.p` 或外层使用 `styles.p.p.p`、内层使用 `styles.p.p` 时仍可命中。路径用于组合样式，同一模块内的 `.p` 共用一个 mark。
 
 **结构规则的等价匹配不等于等强度。** 父节点上的 `:is([x],[y][z])` 重复两次与 `:focus` 重复两次，可以不改变命中集合，却改变和另一条规则竞争的结果。对原本已支持的结构选择器，只有函数条件及各自重复次数相同时，才能在等价组内抵消函数贡献，用剩余的简单强度比较删声明；否则保留竞争规则，由原生层叠决定。`:is()`／`:not()` 取参数列表的最大强度，`:where()` 为零；真正同强度才按同组源码顺序取胜。这不放开新的函数语法。
 
-**保留两条规则之后仍要保住平局。** 同模块把 `styles.p.b` 和 `styles.q` 用在同一元素上时，`.p:is([x],[y][z]) > .b` 与 `.q[v][w][u]` 同强度，若两条都命中，后写的颜色应胜出。较弱的 `.b` 提供基础颜色，但不能把前一条规则移到后一条之后。在保留原生选择器强度的输出中，只要不同 scope 上有同强度、写入可能重叠的竞争声明，就不能用另一条不同强度的规则抬高该平局一方。这里比较的是写入效果，不要求属性同名或选择器带函数：`background:var(--paint)` 与 `background-color` 可以竞争背景色，而 `background-repeat` 仍由简写控制。无此组合平局时保留原有结构排序；单 class 的纯 ownership 输出不能假定保留了作者强度。函数可位于实际祖先或目标，`:global()`、观察与伪元素不冒用这项强度证明。
+**保留两条规则之后仍要保住平局。** 同模块把 `styles.p.b` 和 `styles.q` 用在同一元素上时，`.p:is([x],[y][z]) > .b` 与 `.q[v][w][u]` 同强度，若两条都命中，后写的颜色应胜出。较弱的 `.b` 提供基础颜色，但不能把前一条规则移到后一条之后。在保留原生选择器强度的输出中，只要不同 scope 上有同强度、写入可能重叠的竞争声明，就不能用另一条不同强度的规则抬高该平局一方。这里比较的是写入效果，不要求属性同名或选择器带函数：`background:var(--paint)` 与 `background-color` 可以竞争背景色，而 `background-repeat` 仍由简写控制。组合符与附加条件不会自行增加排序优先级。
 
-**可重跑的设计实验**（维护者已安装 Playwright Chromium）：`corepack pnpm --filter @gss-l/compiler build && node tests/browser/witness-binding-audit.mjs`。脚本对照三者：手写原生参考 CSS、按上述绑定且不优化的测试输出、现有 Compiler 能编译时的真实输出，否则断言诊断。每个 DOM 有独立字面颜色；原生参考显式标记目标资格，不把 `.p .b` 的原生后代含义当作 GSS 预期。测试包括四种边、移错属性、重复名字、插入节点、浅 scope、两兄弟分担条件、规则反序，以及相邻优先于一般兄弟的**预期差异**。它只核验简单本地条件和 `color`；既不是排序 oracle，也不是生产 fallback。
+**可重跑的设计实验**（维护者已安装 Playwright Chromium）：`corepack pnpm --filter @gss-l/compiler build && node tests/browser/witness-binding-audit.mjs`。脚本对照手写原生 CSS、按类标记的简化输出和编译器产物。每个场景有独立的颜色预期，覆盖四种组合符、属性位置、重复名字、插入节点、浅路径、两个兄弟分别满足条件和源码反序。`+` 与 `~` 同权且均命中时，三者都应由后写的规则胜出。实验限于简单本地条件与 `color`。
 
 ### 生产 CSS 交付粒度
 
@@ -361,9 +361,9 @@ Parser 与规划共用 `ParsedStyleRule` 节点规则结构，删除过渡的 `P
 
 [plan-module-relations.ts](../compiler/src/domain/plan-module-relations.ts) 集中贡献准备中的关系 planner 编排：先按既有形态选择 ownership、descendant、结构及 observation 规则，再依次运行适用的 descendant、结构、pseudo 规划；第一个歧义仍返回原 `GSS1205`，并且先于兼容转换／preserved fallback 判定。各 planner 继续分别负责其语义证明，不能把这些规则视为互斥分类或假定 ownership 就是 DOM 祖先。
 
-只有出现既有条件或结构关系时才提前运行 descendant 规划；纯 ownership 路径仍按原流程在需要排序候选时调用，不应为了合并流程而改变它的时机或支持范围。声明路径、selector 分支、observation 和 candidate／存活 instance 的区别也保留：排序候选不能直接以剪枝后的输出实例替代。 排序候选收集也归此模块：依次保留 descendant candidates、结构 instances、pseudo candidates、同节点／external 规则和逐 observation 的 `:has()` 绑定；纯 ownership 的候选仍在 compatibility／preserved 判定后按需生成。`supportsCurrentBackgroundRanks` 特例、语义高度、`atomRank`／`orderSlot`、marker 和 fallback 均未改变；规则绑定及 planner 内部模型仍未整体统一。验证见 [当前计划](NEXT-STAGE.md)。
+只有出现既有条件或结构关系时才提前运行 descendant 规划；纯 ownership 路径仍按原流程在需要排序候选时调用，不应为了合并流程而改变它的时机或支持范围。声明路径、selector 分支、observation 和 candidate／存活 instance 的区别也保留：排序候选不能直接以剪枝后的输出实例替代。 排序候选收集也归此模块：依次保留 descendant candidates、结构 instances、pseudo candidates、同节点／external 规则和逐 observation 的 `:has()` 绑定；纯 ownership 的候选仍在 compatibility／preserved 判定后按需生成。`supportsCurrentBackgroundRanks` 特例、`atomRank`／`orderSlot`、marker 和 fallback 均未改变；规则绑定及 planner 内部模型仍未整体统一。验证见 [当前计划](NEXT-STAGE.md)。
 
-通用 ownership 路径匹配位于 [ownership-path.ts](../compiler/src/domain/ownership-path.ts)：规则路径和目标末节点必须相同，前缀按顺序匹配子序列，因此 `.root .item` 的 ownership 可以与包含额外中间 scope 的目标组合。它不证明真实 DOM 祖先；结构组合符、条件来源和运行时 witness 仍由各自 planner 证明。声明胜出、关系规划、语义高度、background 准入与逻辑／物理冲突校验共同使用此函数，不再让通用规划依赖特定属性的准入模块。声明胜出和冲突校验此前单独匹配完整子序列并要求末节点相同；末节点相同时，完整子序列可将最后一次匹配放在目标末尾，与匹配前缀子序列等价，包括重复名称和空路径。匹配边界、声明胜出、冲突准入与排序未变；验证见 [当前计划](NEXT-STAGE.md)。
+通用 ownership 路径匹配位于 [ownership-path.ts](../compiler/src/domain/ownership-path.ts)：规则路径和目标末节点必须相同，前缀按顺序匹配子序列，因此 `.root .item` 的 ownership 可以与包含额外中间 scope 的目标组合。它不证明真实 DOM 祖先；结构组合符、条件来源和运行时 witness 仍由各自 planner 证明。声明胜出、关系规划、background 准入与逻辑／物理冲突校验共同使用此函数，不再让通用规划依赖特定属性的准入模块。声明胜出和冲突校验此前单独匹配完整子序列并要求末节点相同；末节点相同时，完整子序列可将最后一次匹配放在目标末尾，与匹配前缀子序列等价，包括重复名称和空路径。匹配边界、声明胜出、冲突准入与排序未变；验证见 [当前计划](NEXT-STAGE.md)。
 
 ### 当前节点的属性竞争与 ownership 排序准入
 
@@ -726,7 +726,7 @@ import { react } from '@gss-l/react';
 
 观察 class 按所属 scope 登记。收集 membership 可以遍历所有备选项；匹配、权重和多组声明身份必须保留组间边界与重复次数。复用还受模块、目标、条件、layer、属性、值、importance、排序位置及最终 selector 约束。此模型用于既有 atomic 路径，fallback 准入沿用原约定。对应编译回归见 [has-specificity.test.ts](../compiler/test/has-specificity.test.ts)，原生浏览器对照见 [has-specificity-fixtures.ts](../tests/browser/has-specificity-fixtures.ts)。
 
-[structural-emission.ts](../compiler/src/application/structural-emission.ts) 负责已规划结构实例的 source／中间／target marker、组合符和 selector 输出，保留来源路径、状态／属性条件、specificity 与关系 rank。它不验证或发明 DOM 关系，也不替代结构 planner 的歧义证明；例如 `.input:checked > .middle ~ .label` 需要分别将 marker 放入各自 scope，并在浏览器中匹配 `>` 与 `~`，不能把整条 ownership 路径当成一个目标 atom。逐 declaration 的排序绑定和来源不变。 输出直接使用结构 planner 的 `sourceIndex`／`sourcePath`／`targetPath`，不重新从 selector 搜索来源或派生目标。结构、条件后代和伪元素的多节点绑定共用此入口。节点条件按 authored sourceIndex 读取，渲染保留首个 runtime 关系之后的全部组合符（包括尾部 descendant），不能把证明中忽略 ownership 尾部的 edge 列表直接用作 CSS selector。
+[structural-emission.ts](../compiler/src/application/structural-emission.ts) 负责已规划结构实例的 source／中间／target marker、组合符和 selector 输出，保留来源路径、状态／属性条件与原生权重。例如 `.input:checked > .middle ~ .label` 需要分别将 marker 放入各自 scope，并在浏览器中匹配 `>` 与 `~`，不能把整条 ownership 路径当成一个目标 atom。逐 declaration 的排序绑定和来源不变。 输出直接使用结构 planner 的 `sourceIndex`／`sourcePath`／`targetPath`，不重新从 selector 搜索来源或派生目标。结构、条件后代和伪元素的多节点绑定共用此入口。节点条件按 authored sourceIndex 读取，渲染保留首个 runtime 关系之后的全部组合符（包括尾部 descendant），不能把证明中忽略 ownership 尾部的 edge 列表直接用作 CSS selector。
 
 [ownership-emission.ts](../compiler/src/application/ownership-emission.ts) 生成普通 ownership 目标和已规划祖先状态／属性的输出。无条件 ownership 通过目标声明解析保留 scope 组合，不要求真实 DOM 祖先；已证明的祖先 predicate 才使用 source／target marker 和关系 selector，并按原有方式保留作者 specificity。该模块消费同一排序规划结果与 scope 树，不重新决定覆盖、fallback 或关系有效性。
 
@@ -770,21 +770,21 @@ External 同节点条件与外部后代的 anchor 在原子输出入口各建立
 
 ### Selector 节点条件视图
 
-descendant、结构 planner、语义高度比较与 ownership／结构输出按同一 authored path 位置直接读取节点的 state／attribute 条件；缺失位置仍按各调用点的原不变量处理，不在公共入口补默认值或做条件推理。结构输出使用该节点的状态生成 marker 身份及 selector，并使用首个属性条件；缺失状态仍仅在渲染时按原规则视为空数组。旧 `selector-predicate.ts` 过渡视图已移除，planner instance 的 `sourceIndex`／路径绑定保持不变；ownership 名称路径已改为按需派生。
+descendant、结构 planner 与 ownership／结构输出按同一 authored path 位置直接读取节点的 state／attribute 条件；缺失位置仍按各调用点的原不变量处理，不在公共入口补默认值或做条件推理。结构输出使用该节点的状态生成 marker 身份及 selector，并使用首个属性条件；缺失状态仍仅在渲染时按原规则视为空数组。旧 `selector-predicate.ts` 过渡视图已移除，planner instance 的 `sourceIndex`／路径绑定保持不变；ownership 名称路径已改为按需派生。
 
 两个 planner 的证明不能因为读取入口相同就合并：descendant 的状态 predicate 使用原状态字符串，结构 planner 使用带 `:` 的形式；前者按 ownership 路径和 source 绑定证明，后者还要证明 runtime witness、组合符和 sibling 约束。它们各自的互斥／蕴含判断、specificity 与 ambiguity 规则均未改变。此视图不是 DOM 节点或完整 selector 语义模型；更完整的规则绑定仍需设计。验证见 [当前计划](NEXT-STAGE.md)。
 
-结构关系 planner 中，结构实例的约束与排序语义高度所用的严格细化证明共用同一个实例到约束的构造：从首个非 descendant 关系开始提取 runtime edges，当时忽略的尾部 descendant 已在 #68 迁移中改为按实际绑定保留（见上文反例）；source predicate 仍绑定实例的原位置。例如 sibling witness 不因 scope 路径前缀而成为祖先。约束的外层 `sourcePath` 用于 predicate／唯一 witness 比较；runtime 只存实际用于关系推理的 edges，不再保存未读取的重复路径。descendant 输入与 `:has()` observation 仍有各自的约束构造，不因共享结构实例转换而合并证明；`relationRank` 仍是证明后的投影，不能反过来作为关系证明。此改动不改变 selector 准入、诊断、排序或 fallback，验证见 [当前计划](NEXT-STAGE.md)。
+结构规则根据层、条件链、节点与组合符分组，选择器列表的有效性保护也必须相同才可剪枝。不同结构之间不再推导细化优先级。
 
 ## 排序：已确认的目标
 
-目标设计详见 [属性展开、原子排序与复用](PROPERTY-ORDER-DESIGN.md)。owner 已确认：在原生强度及可比较上下文相同的条件下，**已证明的所有权／结构语义优先；语义高度相同才按逻辑属性先、物理属性后**。浏览器决定方向映射。更强语义属于逻辑属性时也不能让物理属性固定顺序覆盖它；这一决定不再重问。
+现行规则见[运行时选择器的原生顺序](PROPERTY-ORDER-DESIGN.md#native-selector-order)。此前关于语义高度、结构细化和 `relationRank` 的记录仅描述旧实现。不同属性按登记策略排序，方向映射和选择器权重由浏览器判断。
 
 同属性 atom 的 rank 保留同模块组合和 authored occurrence；不同属性的潜在重叠使用固定属性顺序，不把潜在别名当作确定相同 effect 剪枝。不同属性的局部 rank 数值不能直接互相比较。当前已允许可原子化的 pure ownership 规则内及跨规则累积的已登记逻辑／物理 longhand 对，包括 `.a { margin-inline-start: 1px; margin-left: 2px; }`；preserved 模式、shorthand 和其他上下文仍有原准入保护。同属性 rank 已独立编号，跨属性语义／顺序由现有竞争族的 `orderSlot` 保留；输出位置参与复用身份，详见属性排序文档。
 
 可证明安全时先展开 shorthand，按 importance／声明顺序处理同规则的同名 longhand；不能对 `var()`、复杂语法或隐含 reset 猜测展开。owner 已决定不能安全展开的既有输入暂时沿用当前 shorthand 处理和 fallback，不额外拒绝；具体安全展开范围、实现算法和所有 rank／属性／语义交叉规则仍需设计。现有 Lightning CSS 兼容性转换不是已验证的通用 shorthand 展开器。Tailwind 属性排序是参考，不直接替代 GSS 语义。
 
-现有排序涉及目标内 effect 胜出、结构关系的 `relationRank`、模块组合的 `atomRank`、最终 CSS 输出比较；这些是不同职责，不能把局部 rank 当成全局优先级。现有实现仍把潜在重叠属性放入竞争族来计算输出位置，但 `atomRank` 只在同属性内计数，最终比较器只读取跨属性 `orderSlot`；共享身份同时保留两者，以保持既有语义证明和来源。不能把局部 rank 再拿来作跨属性比较，也不能直接删掉输出位置的复用屏障。
+现有排序涉及目标内 effect 胜出、模块组合的 `atomRank`、最终 CSS 输出比较；这些是不同职责，不能把局部 rank 当成全局优先级。现有实现仍把潜在重叠属性放入竞争族来计算输出位置，但 `atomRank` 只在同属性内计数，最终比较器只读取跨属性 `orderSlot`；共享身份同时保留两者，以保持既有语义证明和来源。不能把局部 rank 再拿来作跨属性比较，也不能直接删掉输出位置的复用屏障。
 
 ## 优先级与现状映射
 
@@ -792,7 +792,7 @@ descendant、结构 planner、语义高度比较与 ownership／结构输出按�
 | --- | --- | --- |
 | 1 | 统一规则绑定、occurrence 和身份 | 排序入口通过 `order-occurrences.ts` 集中声明／分支／绑定身份；条件平行数组和冗余 ownership 路径已移除，结构／pseudo 消费 planner instance，observation／external 共用目标绑定。普通 ownership 的存活 occurrence 与剪枝前排序候选仍分开；专用证明不以统一模型为目的合并。 |
 | 2 | 理清贡献构建、会话提交和快照 | 已分离会话提交／失效、贡献准备与快照汇总；scope 导出、资源规划、selector 准入、关系规划编排、compatibility／preserved 分析与 atom／marker 输出已提取内部模块。贡献准备仍负责阶段顺序、诊断优先级和 fallback 选择。 |
-| 3 | 分离语义证明、同属性 rank、固定属性顺序及最终输出 | 已分离语义高度、属性内版本与输出位置；保留既有竞争族投影、未展开 shorthand 顺序与位置身份；pure ownership 的逻辑／物理 longhand 已有有界准入，其他 GSS1206 保护仍在。隔离物理 longhand 与相同条件链纯 atom 的连续复用已交付。 |
+| 3 | 分离语义证明、同属性 rank、固定属性顺序及最终输出 | 已分离属性内版本与输出位置；保留既有竞争族投影、未展开 shorthand 顺序与位置身份；pure ownership 的逻辑／物理 longhand 已有有界准入，其他 GSS1206 保护仍在。隔离物理 longhand 与相同条件链纯 atom 的连续复用已交付。 |
 | 4 | 集中关系计划、marker 和 scope membership | scope 树／导出、关系 selector 渲染、关系规划编排及 atom／marker 输出已有内部模块；各 planner 和输出分支仍保留专用证明；不可假设 ownership 等价于 DOM 祖先。 |
 | 5 | 明确 property effect、潜在别名和准入 | 已记录 effect 与安全展开的区别，以及 `supportsCurrentBackgroundRanks` 的有界准入与竞争闭包；尚未证明可将该特例推广或替代。 |
 | 6 | 检验 Adapter／宿主的实际 seam | 已梳理三操作接口、Vite 调用顺序、React 范围及简单假 adapter 的证据；Vue、Svelte 单文件组件和其他构建工具仍未验证，不预建通用插件框架。 |
@@ -925,7 +925,7 @@ Owner 已确认采用 finishMake + addEntry，明确不引入独立 compiler。�
 }
 ```
 
-在 `lang=en; dir=ltr` 的页面，当前不带 targets 的 GSS 接受输入；原子 CSS 中逻辑属性先、物理后，计算 margin-left 为 **2px**，符合已确认的同语义高度规则。Lightning CSS 1.33.0 面向 Safari 6 或 9 转换后，逻辑 atom 被改成类似 `.logical:not(:is(:lang(...))) { margin-left: 1px }` 的规则（实测还有 prefixed selector 分支），物理 atom 仍是 `.physical { margin-left: 2px }`；方向谓词增加 selector specificity，计算结果成为 **1px**。反转源码声明顺序仍由 GSS 预期 2px 变成 1px；Safari 17 targets 的该样本保留 2px；物理声明 important 的负对照仍为 2px。
+在 `lang=en; dir=ltr` 的页面，当前不带 targets 的 GSS 接受输入；原子 CSS 中逻辑属性先、物理后，计算 margin-left 为 **2px**，符合已确认的逻辑属性先发规则。Lightning CSS 1.33.0 面向 Safari 6 或 9 转换后，逻辑 atom 被改成类似 `.logical:not(:is(:lang(...))) { margin-left: 1px }` 的规则（实测还有 prefixed selector 分支），物理 atom 仍是 `.physical { margin-left: 2px }`；方向谓词增加 selector specificity，计算结果成为 **1px**。反转源码声明顺序仍由 GSS 预期 2px 变成 1px；Safari 17 targets 的该样本保留 2px；物理声明 important 的负对照仍为 2px。
 
 这不是“旧 Safari 实机”结果：运行的是现代 Chromium，消费面向旧 Safari 生成的 CSS。证明的是**生成 CSS 的覆盖关系改变**。更重要的是，同一 authored 普通 CSS 直接经过该宿主转换也得到 1px，所以不能将问题归因于 GSS atom 拆分，更不能声称把模块 preserved 就自动修复。当前提前设置旧 Safari targets 的路径对这个输入返回 GSS1206，阻止交付；它不是通过 compatibilityFallback 得到正确的 preserved 页面。
 

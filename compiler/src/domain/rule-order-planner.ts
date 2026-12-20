@@ -7,7 +7,6 @@ export type OrderableCondition = ParsedCondition;
 export type OrderableRule = ({ className: string; orderKey?: string } | { orderKey: string }) & {
   identity: { property: string; atomRank?: number; orderSlot?: number };
   layer?: string | null;
-  relationRank?: number;
   wrappers?: readonly OrderableCondition[];
 };
 
@@ -50,11 +49,6 @@ export function compareRuleOrder(
   const conditions = compareConditions(a, b, config);
   if (conditions !== 0) {
     return conditions;
-  }
-
-  const relation = (left.relationRank ?? 0) - (right.relationRank ?? 0);
-  if (relation !== 0) {
-    return relation;
   }
 
   const property = comparePropertyRenderOrder(left.identity.property, right.identity.property);

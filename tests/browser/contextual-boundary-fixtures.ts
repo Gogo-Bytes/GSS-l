@@ -141,15 +141,13 @@ export const contextualBoundaryFixtures: readonly NativeBoundaryFixture[] = [
         ].join('\n')
       }
     ],
-    // ADR-0013 gives the child refinement precedence even when authored first.
-    // The literal native golden places that winner last; no atomic planning is reused.
     reference: {
-      css: '.b { color: black; } .x .a:disabled .b { color: red; } .x .a:disabled > .b { color: blue; }',
+      css: '.b { color: black; } .x .a:disabled > .b { color: blue; } .x .a:disabled .b { color: red; }',
       scopeSchemas
     },
     nodes: nodes(black),
     phases: [
-      { name: 'disabled-source', changes: [{ node: 'a', disabled: true }], expected: { b: blue } },
+      { name: 'disabled-source', changes: [{ node: 'a', disabled: true }], expected: { b: red } },
       { name: 'restored', changes: [{ node: 'a', disabled: false }], expected: { b: black } }
     ]
   }

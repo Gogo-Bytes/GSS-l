@@ -63,7 +63,6 @@ export function emitAtomicRules(input: {
       ...externalAnchors,
       ...input.preservedLocalRules.map(bindAnchor)
     ]),
-    plannedDescendants !== undefined,
     input.relationPlan.orderedRules,
     input.config
   );

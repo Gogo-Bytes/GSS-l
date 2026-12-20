@@ -20,15 +20,14 @@ const red = { color: 'rgb(255, 0, 0)' };
 const blue = { color: 'rgb(0, 0, 255)' };
 const black = { color: 'rgb(0, 0, 0)' };
 
-// Hand-authored ADR-0013 goldens, NOT compileGssReference coverage. Native authored
-// order alone is not the GSS oracle: the specified narrower winner is explicitly last.
 const siblingFixtures: readonly StructuralFixture[] = [false, true].flatMap((reverse) =>
   ['', ':checked', '[data-mode=ready]'].map((predicate): StructuralFixture => {
     const rules = [
       `.input${predicate} + .label { color: red; }`,
       `.input${predicate} ~ .label { color: blue; }`
     ];
-    const active = { adjacent: red, distant: blue };
+    const authored = (reverse ? rules.reverse() : rules).join('\n');
+    const active = { adjacent: reverse ? red : blue, distant: blue };
     const inactive = { adjacent: black, distant: black };
     const changes = (on: boolean) =>
       ['source', 'earlier-source'].map((node) =>
@@ -41,13 +40,11 @@ const siblingFixtures: readonly StructuralFixture[] = [false, true].flatMap((rev
       modules: [
         {
           id: 'Relations.gss',
-          source:
-            '.input .label { color: black; } .spacer {}\n' +
-            (reverse ? [...rules].reverse() : rules).join('\n')
+          source: '.input .label { color: black; } .spacer {}\n' + authored
         }
       ],
       reference: {
-        css: `.label { color: black; } .input${predicate} ~ .label { color: blue; } .input${predicate} + .label { color: red; }`,
+        css: `.label.label { color: black; } ${authored}`,
         scopeSchemas
       },
       nodes: [
@@ -63,7 +60,7 @@ const siblingFixtures: readonly StructuralFixture[] = [false, true].flatMap((rev
           id: 'adjacent',
           moduleId: 'Relations.gss',
           path: ['input', 'label'],
-          expected: predicate ? black : red
+          expected: predicate ? black : active.adjacent
         },
         { id: 'spacer', moduleId: 'Relations.gss', path: ['spacer'], expected: {} },
         {
@@ -153,17 +150,17 @@ const intersectionFixtures: readonly StructuralFixture[] = [false, true].map((re
     '.input:where(:disabled) + .label { color: blue; }',
     '.input:where(:checked):where(:disabled) + .label { color: green; }'
   ];
+  const authored = (reverse ? rules.reverse() : rules).join('\n');
   return {
     name: `structural-equal-specificity-intersection-${reverse ? 'reversed' : 'forward'}`,
     modules: [
       {
         id: 'Relations.gss',
-        source:
-          '.input .label { color: black; }' + (reverse ? [...rules].reverse() : rules).join('\n')
+        source: '.input .label { color: black; }' + authored
       }
     ],
     reference: {
-      css: '.label.label { color: black; } .input:where(:checked) + .label { color: red; } .input:where(:disabled) + .label { color: blue; } .input:where(:checked):where(:disabled) + .label { color: green; }',
+      css: `.label.label { color: black; } ${authored}`,
       scopeSchemas
     },
     nodes: [
@@ -175,7 +172,7 @@ const intersectionFixtures: readonly StructuralFixture[] = [false, true].map((re
       {
         name: 'intersection',
         changes: [{ node: 'source', disabled: true }],
-        expected: { target: { color: 'rgb(0, 128, 0)' } }
+        expected: { target: reverse ? red : { color: 'rgb(0, 128, 0)' } }
       },
       {
         name: 'disabled',
@@ -204,11 +201,6 @@ export const structuralRelationFixtures: readonly StructuralFixture[] = [
       : important
         ? '.input + .label { color: red; } .input ~ .label { color: blue !important; }'
         : `.input${predicate} + .label { color: red; } .input ~ .label { color: blue; }`;
-    const reference = specific
-      ? '.input:checked ~ .label { color: blue; } .input + .label { color: red; }'
-      : important
-        ? '.input ~ .label { color: blue !important; } .input + .label { color: red; }'
-        : `.input ~ .label { color: blue; } .input${predicate} + .label { color: red; }`;
     const baseline = specific ? red : blue;
     const entered = important || specific ? blue : red;
     const change = (on: boolean) =>
@@ -218,7 +210,7 @@ export const structuralRelationFixtures: readonly StructuralFixture[] = [
     return {
       name: `structural-sibling-${kind}-priority`,
       modules: [{ id: 'Relations.gss', source }],
-      reference: { css: reference, scopeSchemas },
+      reference: { css: source, scopeSchemas },
       nodes: [
         { id: 'source', tag: 'input', moduleId: 'Relations.gss', path: ['input'], expected: {} },
         { id: 'adjacent', moduleId: 'Relations.gss', path: ['input', 'label'], expected: baseline }
@@ -239,7 +231,7 @@ export const structuralRelationFixtures: readonly StructuralFixture[] = [
       }
     ],
     reference: {
-      css: '.middle ~ .label { color: blue; } .input > .middle + .label { color: red; }',
+      css: '.input > .middle + .label { color: red; } .input .middle ~ .label { color: blue; }',
       scopeSchemas: {
         'Relations.gss': {
           moduleId: 'Relations.gss',
@@ -272,7 +264,7 @@ export const structuralRelationFixtures: readonly StructuralFixture[] = [
         parent: 'parent',
         moduleId: 'Relations.gss',
         path: ['input', 'middle', 'label'],
-        expected: red
+        expected: blue
       },
       { id: 'spacer', parent: 'parent', moduleId: 'Relations.gss', path: ['spacer'], expected: {} },
       {

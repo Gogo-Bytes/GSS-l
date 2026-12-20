@@ -10,7 +10,6 @@ export type PlannedDeclaration = {
   selector: string;
   wrappers?: readonly ParsedCondition[];
   layer?: string | null;
-  relationRank?: number;
   physicalDeclarations?: readonly PhysicalDeclaration[];
   declarationOffsets?: readonly number[];
   source: SourceSpan;

@@ -14,6 +14,11 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## CSS 处理边界
 
+- **[选择器同权保序 #80](https://github.com/Gogo-Bytes/GSS-l/issues/80)**。取消 ADR-0013 的隐式细化优先级。相邻和普通兄弟、直接子元素和后代、零权重条件与基础规则在同一模块内按[原生权重与源码顺序](PROPERTY-ORDER-DESIGN.md#native-selector-order)竞争。静态路径组合和纯全局默认顺序不变。
+  - 三款浏览器各对照 12,850 组选择器，基线 `e87194a` 每款有 29 组差异，修复后为 0。另测 12 份样本的 108 组页面状态，计算样式与原生一致。Pico CSS 剔除了未支持的 `@-moz-document`，并用完整原表核对样本页面。纯全局 `[data-x]` 与本地 `.c` 的顺序仍按[全局规则契约](PROPERTY-ORDER-DESIGN.md#global-before-local)处理。
+  - 生产模式对比，以 `1 − manifest 规则数 / origins 总数` 统计剪枝后来源的复用率。12 份样本分别编译后合计 22,879 个来源，规则从 21,895 增至 21,904，复用率从 4.30% 变为 4.26%。CSS 原文从 2,416,745 增至 2,417,099 字节，逐份 gzip（9）合计从 349,541 降至 348,641 字节，Brotli（11）从 275,697 降至 275,098 字节。压缩收益随内容和顺序变化。新增规则中 Mantine 占 8 条，defaultSettingsView 占 1 条。例如 Mantine 的 `.a{display:block}.a:where([data-hidden]){display:none}.b{display:block}`，两类同时挂载时应显示。旧版让前后两条 `block` 共用一个位置，导致元素被隐藏。
+  - 同一会话的设计系统样本（重置样式和 24 个组件）维持 696 个来源、79 条规则，其中 31 条跨模块共享。若 24 个模块交替把 `.btn:where([data-active])` 写在 `.btn` 前后，需要两种相反的输出顺序，规则从 2 条增至 4 条。
+
 - **[深路径的结构声明](https://github.com/Gogo-Bytes/GSS-l/issues/78)**。静态前缀后的子元素和兄弟声明按[路径契约](ARCHITECTURE.md#class-mark)参与深路径组合，仍检查真实 DOM。
 - **[保留选择器的顺序](https://github.com/Gogo-Bytes/GSS-l/issues/79)**。引用本地类的保留选择器与原子按[模块规则](PROPERTY-ORDER-DESIGN.md#global-before-local)排序。纯全局规则仍先输出。
 

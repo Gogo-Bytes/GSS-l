@@ -94,6 +94,9 @@ async function checkLocalClassWeight(browser) {
       blue = 'rgb(0, 0, 255)';
     const tests = [
       ['*.a{color:red}.a{color:blue}', blue],
+      ['.a:where(div){color:red}.a{color:blue}', blue],
+      ['.a{color:blue}.a:where(div){color:red}', red],
+      ['.a:where(:is(div)){color:red!important}.a{color:blue!important}', blue],
       ['div.a{color:red}.a{color:blue}', red],
       [':is(.a,.b){color:red}.a{color:blue}', blue],
       [':is(>.x.y.z,.a){color:red}.a{color:blue}', blue],
@@ -134,6 +137,27 @@ async function checkLocalClassWeight(browser) {
           );
         assert.equal(actual, expected, `${source} → ${css}`);
       }
+    }
+
+    const source = '.a{display:block}.a:where([data-hidden]){display:none}.b{display:block}';
+    const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+    const update = session.replaceStylesheet({ id: '/p/Display.gss', source });
+    assert.deepEqual(update.diagnostics, []);
+    const { a, b } = update.module.scopeSchema.exports;
+    for (const [css, first, last] of [
+      [source, 'a', 'b'],
+      [session.finalize().css, a.selfClassName, b.selfClassName]
+    ]) {
+      await page.setContent(`<style>${css}</style><div data-hidden></div>`);
+      const displays = await page.locator('div').evaluate(
+        (node, classes) =>
+          classes.map((value) => {
+            node.className = value;
+            return node.ownerDocument.defaultView.getComputedStyle(node).display;
+          }),
+        [first, `${first} ${last}`, `${last} ${first}`, first]
+      );
+      assert.deepEqual(displays, ['none', 'block', 'block', 'none']);
     }
   } finally {
     await page.close();

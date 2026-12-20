@@ -357,13 +357,15 @@ describe('Compiler descendant condition cascade', () => {
   );
 
   it.each([false, true])(
-    'orders a child refinement after the same descendant source state (reversed=%s)',
+    'preserves ties between child and descendant with the same source state (reversed=%s)',
     (reverse) => {
       const source = ['.x .a:disabled .b { color: red; }', '.x .a:disabled > .b { color: blue; }'];
       const { rules } = compile((reverse ? source.reverse() : source).join('\n'));
       const target = rules('x.a.b');
       expect(target.map((rule) => classSpecificity(rule.selector))).toEqual([4, 4]);
-      expect(declarationValues(target, 'color')).toEqual(['red', 'blue']);
+      expect(declarationValues(target, 'color')).toEqual(
+        reverse ? ['blue', 'red'] : ['red', 'blue']
+      );
     }
   );
 
@@ -373,7 +375,7 @@ describe('Compiler descendant condition cascade', () => {
     [false, true],
     [true, true]
   ])(
-    'uses relation refinement only after specificity/importance (reversed=%s, important child=%s)',
+    'retains specificity and importance across child and descendant (reversed=%s, important child=%s)',
     (reverse, importantChild) => {
       const source = [
         '.x .a:disabled .b { color: red; }',

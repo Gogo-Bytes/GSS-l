@@ -188,8 +188,7 @@ for (const extra of extras) {
   }
 }
 
-// Explicit GSS oracles: ownership and strict-child priority, NOT the raw
-// authored child CSS (whose equal-specificity source tie would yield 1px).
+// At equal specificity, GSS emits logical properties before their physical counterparts.
 export const semanticFixtures = [];
 for (const reverse of [false, true]) {
   for (const logicalStrong of [false, true]) {

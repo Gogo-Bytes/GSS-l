@@ -46,8 +46,7 @@ export function conservativeFixtureOutput(source) {
   const bindings = [...bound.flatMap((t) => t.bindings), ...bindStructuralRelations(childRules)];
   const instances = bindings.map((b) => ({
     ...b,
-    declarations: b.rule.declarations,
-    relationRank: 0
+    declarations: b.rule.declarations
   }));
   const order = planFixedModuleOrder(rules, instances);
   const members = new Map(paths.map((path) => [JSON.stringify(path), []]));
@@ -58,7 +57,7 @@ export function conservativeFixtureOutput(source) {
   const rows = collectOrderOccurrences(rules, instances).occurrences.map(
     ({ instance: b, declaration: d }, i) => {
       const target = member(b.targetPath, `t${i}`);
-      let selector = `.${target}`;
+      let selector = `.${target}`.repeat(b.rule.nodes.length);
       if (b.sourcePath) {
         const sourceMarker = member(b.sourcePath, `s${i}`);
         selector = childRules.includes(b.rule)

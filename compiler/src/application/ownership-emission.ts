@@ -46,7 +46,7 @@ function emitDescendantInstance(
   instance: DescendantInstance<ParsedStyleRule>
 ): void {
   const { rules, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
-  const { rule, targetPath, sourceIndex, witnesses, relationRank } = instance;
+  const { rule, targetPath, sourceIndex, witnesses } = instance;
   if (witnesses.length > 1) {
     emitRelationDeclarations(input, instance);
     return;
@@ -113,7 +113,6 @@ function emitDescendantInstance(
       selector: selectorListBranch(rule, renderedSelector),
       wrappers,
       layer,
-      relationRank,
       source: declaration.source
     });
   }

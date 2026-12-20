@@ -28,6 +28,7 @@
    - **裸标签与原生选择器免包装**：`.card p`、`.card > ul > li` 等无需手写 `:global()`，自动以本地锚点绑定并保留原生尾部选择器。
    - **锚点上的 `:has()`** 保留在原节点。`.card:has(> .flag) > p` 只在卡片有直接子元素 `styles.flag` 时命中段落。`.card:has(> .flag)::before` 由观察规则输出，普通伪元素路径不能再输出一条无条件规则。多组 `:has()` 必须全部成立，组内任一分支命中即可。见[动态切换对照](../tests/browser/current-condition-check.mjs)。
    - **纯全局规则直通**：不含任何本地 `.class` 的顶层规则（如 `body { margin: 0 }`、`* { box-sizing: border-box }`、`:root { --brand: #000 }`）作为全局样式直接保留输出。
+   - **[运行时选择器按原生权重竞争](PROPERTY-ORDER-DESIGN.md#native-selector-order)。** 同模块内，同等层叠条件、同属性的平局由作者后写者获胜。`>`、`+` 和 `:where()` 不增加权重。条件命中范围更小不会获得额外优先级。路径选择、纯全局规则顺序和属性策略各自独立。
    - **引用本地类的保留选择器参与模块排序。** `:where(.a) > .c` 保留原生结构并重写本地 mark，和 `.c` 同权竞争时按作者顺序决定胜者。详见[声明排序](PROPERTY-ORDER-DESIGN.md#global-before-local)。
    - **本地类优先**。同一模块内，纯全局规则先于本地原子规则输出。只有层叠需要比较输出顺序时，本地类才因此胜出。两类规则之间的源码先后不影响原子复用。详见[默认顺序与反例](PROPERTY-ORDER-DESIGN.md#global-before-local)。
 3. **约定优于配置的 `@media` / `@supports` / `@container` / `@layer`**

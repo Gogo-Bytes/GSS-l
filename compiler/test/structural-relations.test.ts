@@ -17,7 +17,7 @@ function colorRules(css: string) {
   return rules;
 }
 
-describe('Compiler structural relation implication', () => {
+describe('Compiler structural relation cascade', () => {
   it.each(['>', '+', '~'])(
     'composes scoped %s declarations onto compatible targets only',
     (edge) => {
@@ -84,12 +84,7 @@ describe('Compiler structural relation implication', () => {
       postcss.parse(clean.css).walkDecls(/^margin(?:-left)?$/, (declaration) => {
         effects.push(declaration.prop);
       });
-      // The independent a occurrence no longer shares b's later ranked shorthand.
-      expect(effects).toEqual(
-        order === 'single-Module'
-          ? ['margin', 'margin-left', 'margin']
-          : ['margin-left', 'margin', 'margin']
-      );
+      expect(effects).toEqual(['margin', 'margin-left', 'margin']);
       const bModule = modules.find((module) => module.source.includes('.b {'))!;
       const bClasses = session.getScopeSchema(bModule.id)!.exports.b!.selfClassName.split(' ');
       expect(
@@ -115,7 +110,7 @@ describe('Compiler structural relation implication', () => {
   );
 
   it.each([false, true])(
-    'accepts an equal-specificity full intersection on a unique adjacent witness (reverse=%s)',
+    'orders equal-specificity intersections by source (reverse=%s)',
     (reverse) => {
       const rules = [
         '.input:where(:checked) + .label { color: red; }',
@@ -130,7 +125,7 @@ describe('Compiler structural relation implication', () => {
       expect(result.diagnostics).toEqual([]);
       expect(result.committed).toBe(true);
       expect(result.module!.compilationMode).toBe('atomic');
-      expect(colorRules(session.finalize().css).at(-1)!.value).toBe('green');
+      expect(colorRules(session.finalize().css).at(-1)!.value).toBe(reverse ? 'red' : 'green');
     }
   );
 
@@ -194,8 +189,8 @@ describe('Compiler structural relation implication', () => {
       }).committed
     ).toBe(true);
     const rules = colorRules(session.finalize().css);
-    expect(rules.map(({ value }) => value)).toEqual(['blue', 'red']);
-    expect(rules[1]!.selector).toContain(
+    expect(rules.map(({ value }) => value)).toEqual(['red', 'blue']);
+    expect(rules[0]!.selector).toContain(
       predicate === '[data-mode=ready]' ? '[data-mode="ready"] +' : `${predicate} +`
     );
     expect(session.getScopeSchema(id)!.exports.input!.selfClassName).not.toBe('');
@@ -325,7 +320,7 @@ describe('Compiler structural relation implication', () => {
         }
         const clean = session.finalize().css;
         const schema = session.getScopeSchema(id);
-        expect(colorRules(clean).map(({ value }) => value)).toEqual([general, adjacent]);
+        expect(colorRules(clean).map(({ value }) => value)).toEqual([adjacent, general]);
         expect(
           session.replaceStylesheet({
             id,
@@ -341,7 +336,7 @@ describe('Compiler structural relation implication', () => {
     }
   );
 
-  it('proves a longer runtime suffix refines the aligned shorter suffix without inventing ownership ancestry', () => {
+  it('preserves authored order across runtime suffixes of different lengths', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     expect(
       session.replaceStylesheet({
@@ -349,7 +344,7 @@ describe('Compiler structural relation implication', () => {
         source: '.input > .middle + .label { color: red; } .input .middle ~ .label { color: blue; }'
       }).committed
     ).toBe(true);
-    expect(colorRules(session.finalize().css).map(({ value }) => value)).toEqual(['blue', 'red']);
+    expect(colorRules(session.finalize().css).map(({ value }) => value)).toEqual(['red', 'blue']);
   });
 
   it('resolves equivalent structural predicates only inside their closed authored group', () => {
@@ -368,7 +363,7 @@ describe('Compiler structural relation implication', () => {
     expect(session.finalize().css).toContain('margin-left: 2px');
   });
 
-  it('emits general sibling before adjacent sibling, independent of authored order (ADR-0013)', () => {
+  it('preserves both authored sibling orders across replacements', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     for (const source of [
       '.input + .label { color: red; } .input ~ .label { color: blue; }',
@@ -377,9 +372,10 @@ describe('Compiler structural relation implication', () => {
       expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
       const schema = session.getScopeSchema(id)!;
       const rules = colorRules(session.finalize().css);
-      expect(rules.map(({ value }) => value)).toEqual(['blue', 'red']);
-      expect(rules[0]!.selector).toContain(' ~ ');
-      expect(rules[1]!.selector).toContain(' + ');
+      const original = colorRules(source);
+      expect(rules.map(({ value }) => value)).toEqual(original.map(({ value }) => value));
+      expect(rules.find(({ value }) => value === 'blue')!.selector).toContain(' ~ ');
+      expect(rules.find(({ value }) => value === 'red')!.selector).toContain(' + ');
       for (const rule of rules) {
         const target = rule.selector.split('.').at(-1)!;
         expect(schema.exports.input!.targets.label!.selfClassName.split(' ')).toContain(target);

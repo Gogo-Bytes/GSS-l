@@ -10,7 +10,7 @@ export function emitRelationDeclarations(
   instance: StructuralInstance
 ) {
   const { rules, moduleId, declarationFor, nameAllocator, roots, moduleOrder } = input;
-  const { rule, witnesses, targetPath, relationRank } = instance;
+  const { rule, witnesses, targetPath } = instance;
   const qualifiers = witnesses.map(({ nodeIndex }) =>
     renderNodeQualifiers(rule.nodes[nodeIndex]!, moduleId, nameAllocator, roots)
   );
@@ -63,7 +63,6 @@ export function emitRelationDeclarations(
       selector: selectorListBranch(rule, render(className)),
       wrappers: rule.conditions,
       layer: rule.layer,
-      relationRank,
       source: declaration.source
     });
   }

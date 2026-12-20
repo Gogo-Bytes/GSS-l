@@ -67,9 +67,9 @@ describe('PostCSS adapter original-source provenance', () => {
       '.a:is([data-s=":global("]), .b:where(:not(:global(.tag))) { color:red }'
     );
     expect(parsed.diagnostics).toEqual([]);
-    expect(parsed.rules.map((r) => [!!r.hasExplicitGlobal, r.functionalStrength])).toEqual([
-      [false, '0,2,0'],
-      [true, undefined]
+    expect(parsed.rules.map((r) => [!!r.hasExplicitGlobal, r.nodes[0]!.states])).toEqual([
+      [false, ['is([data-s=":global("])']],
+      [true, ['where(:not(:global(.tag)))']]
     ]);
   });
 

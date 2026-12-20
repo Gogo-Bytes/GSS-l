@@ -379,7 +379,7 @@ async function run() {
     hasSpecificityDedupDifferences[0]!.reference === 'rgb(255, 0, 0)' &&
     hasSpecificityDedupDifferences[0]!.atomic === 'rgb(0, 0, 255)';
   const relationFixture = fixtures.find(
-    (fixture) => fixture.name === 'structural-sibling-base-forward'
+    (fixture) => fixture.name === 'structural-sibling-base-reversed'
   )!;
   const relationReference = await readDocument(relationFixture, 'reference');
   const relationAtomic = await readDocument(relationFixture, 'atomic');

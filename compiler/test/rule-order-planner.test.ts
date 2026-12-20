@@ -6,12 +6,12 @@ const rule = (
   options: {
     property?: string;
     layer?: string;
-    relationRank?: number;
+    orderSlot?: number;
     wrappers?: readonly { kind: 'media' | 'supports' | 'container'; query: string }[];
   } = {}
 ) => ({
   className,
-  identity: { property: options.property ?? 'color' },
+  identity: { property: options.property ?? 'color', orderSlot: options.orderSlot ?? 1 },
   ...options
 });
 
@@ -48,11 +48,11 @@ describe('RuleOrderPlanner', () => {
     ).toBeGreaterThan(0);
   });
 
-  it('keeps relation rank ahead of property render order', () => {
+  it('keeps the authored slot ahead of property render order', () => {
     expect(
       compareRuleOrder(
-        rule('contextual', { relationRank: 1, property: 'color' }),
-        rule('pure', { relationRank: 0, property: 'border' }),
+        rule('contextual', { orderSlot: 2, property: 'border' }),
+        rule('pure', { orderSlot: 1, property: 'color' }),
         {}
       )
     ).toBeGreaterThan(0);

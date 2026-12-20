@@ -2,7 +2,7 @@
 
 > 状态：2026-10-27 讨论形成的目标设计；同规则 longhand 有界准入、受限静态 margin／padding／inset／scroll-margin／scroll-padding 的物理及逻辑轴展开、同属性 rank／输出位置分离已有实现；完整展开与更宽复用仍未完成。当前实现与验证以 [STATUS.md](STATUS.md) 和 [NEXT-STAGE.md](NEXT-STAGE.md) 为准；本文不宣称现有代码已具备全部下述行为。
 
-> 后续确认：在原生强度及可比较上下文相同时，已证明的 GSS 所有权／结构语义优先；语义高度相同时逻辑属性先、物理属性后。更强的逻辑属性不会因物理属性固定顺序而让位。无法证明安全展开的既有输入暂时沿用当前 shorthand 处理和 fallback，不额外拒绝。核心工作流、进度与剩余设计问题见 [架构方向](ARCHITECTURE-DIRECTION.md)。
+> 当前以 [#80 的选择器顺序](#native-selector-order)为准。早期设计中的语义高度、结构细化优先级和关系等级已取消。不同属性的逻辑先、物理后策略继续适用。
 
 ## 目标
 
@@ -53,11 +53,26 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 这个准入不适用于外部后代、深路径、其他转义属性或普通本地规则。同文件 `.unused{opac\69ty:.4}.note{width:40px;inline-size:80px}` 只挂 `styles.note` 时仍是 preserved／`80px`；若作者改用字面 `opacity`，才是既有的 atomic／`40px`。真正改变属性或优先级的兼容转换仍经原检查。
 
+<a id="native-selector-order"></a>
+
+## 运行时选择器的原生顺序
+
+[决定 #80](https://github.com/Gogo-Bytes/GSS-l/issues/80) 取代 ADR-0013。路径先确定声明资格，生成的选择器保留原生权重，浏览器判断实际匹配、层、重要性和权重。对同一模块、相同属性、同等层叠条件的竞争，按源码中规则和声明的位置保序。条件包含关系不改变排序。下表假设两条规则同时命中。
+
+| 先写红色 | 后写蓝色 | 结果 | 交换源码后 |
+| --- | --- | --- | --- |
+| `.b + .c` | `.b ~ .c` | 蓝 | 红 |
+| `.b > .c` | `.b .c` | 蓝 | 红 |
+| `.c:where(.on)` | `.c` | 蓝 | 红 |
+| `.c.on` | `.c` | 红 | 红 |
+
+只命中一条时只应用那条。无条件前缀仍参与路径组合并保留权重。只有等价匹配才能按写入效果剪枝。安全合并后按必要顺序分配 rank 和输出槽，不允许共享原子改变胜者。纯全局默认顺序、跨属性优先级、显式条件配置及跨模块组合边界不变。
+
 <a id="global-before-local"></a>
 
 ## 纯全局规则与本地原子的默认顺序
 
-[引用本地类的保留选择器](https://github.com/Gogo-Bytes/GSS-l/issues/79)与本地原子在同一模块内按声明效果、层、条件和重要性参与分级。保留原生结构只决定选择器如何渲染。竞争时保留已有细化规则，其余同权平局按作者顺序处理。`.c{color:blue} :where(.a) > .c{color:red}` 在直接子节点上为红，交换源码后为蓝。若两条相同的本地声明之间有竞争的保留声明，不允许跨过它合并。保留声明仍计入 `preservedRules`，不为它创建额外的 DOM 类名。
+[引用本地类的保留选择器](https://github.com/Gogo-Bytes/GSS-l/issues/79)与本地原子在同一模块内按声明效果、层、条件和重要性参与分级。保留原生结构只决定选择器如何渲染。同权平局按作者顺序处理。`.c{color:blue} :where(.a) > .c{color:red}` 在直接子节点上为红，交换源码后为蓝。若两条相同的本地声明之间有竞争的保留声明，不允许跨过它合并。保留声明仍计入 `preservedRules`，不为它创建额外的 DOM 类名。
 
 同一份 `.gss` 中，GSS 先输出纯全局规则，再输出本地原子规则。浏览器仍按层叠规则判断胜负。当其他因素都相同、需要比较输出顺序时，本地原子胜出。两组之间不保留作者的交错顺序，这让全局规则可以提供默认样式，同时保留本地声明的复用机会。
 
@@ -308,7 +323,7 @@ Node 22.22.3、zlib 1.3.1-e00f703、Brotli 1.1.0；gzip level 9、Brotli quality
 
 负责人确认：`margin:1px; margin-left:9px; margin:<末值>` 的最后一条若不被浏览器支持，上／左边距为 1px／9px；若末值是 `2px`，结果为 2px／2px；若是 `var(--missing)`，计算时失效，两侧为 0px。不能只保留末条，也不能把首条移过中间的长手。`display:block; color:red; display:flex` 同样无需作者改写。
 
-本地元素的有序回退保留各声明与来源，不展开简写，不剪去可能被浏览器选中的值。沿用 scope 绑定、重要性、结构细化及逻辑／物理顺序；普通同级写入保持源码先后，相邻回退仍成组。
+本地元素的有序回退保留各声明与来源，不展开简写，不剪去可能被浏览器选中的值。沿用 scope 绑定、重要性、原生权重及逻辑／物理顺序；普通同级写入保持源码先后，相邻回退仍成组。
 
 同文件不是写入冲突的依据。`.box::before { margin-left:17px }` 写的是伪元素，即使挂在同一个 `.box` 上，也不与元素本身的 `margin` 回退竞争。观察规则或外部目标只写独立效果（例如 `width`）也不阻断该回退。反之，同一元素可以组合不同 scope，因此不能只看类名不同。当前以整条规则为单位，按可能重叠的已登记效果（含逻辑／物理别名）连接；即使经第三条规则间接连到不支持的外部写入，也保守地保留 `GSS1204`。同一主体上的未知写入（包括 `all`）不视为独立。
 
@@ -480,7 +495,7 @@ padding／scroll-padding 仍不展开任何带负号形式，包括合法的 `-0
 level(v) = max({1} ∪ {level(u) + d(u,v) | u → v})
 ```
 
-单属性组取 `atomRank = orderSlot = level`。同一固定条件组内输出比较先看层，再看 `orderSlot`，同槽才比较 K，之后沿用既有关系、属性及稳定身份顺序。对每条边，要么后继槽位更大，要么同槽且 K 已经保证先后。按拓扑序归纳，任何合法解都不能比某个前驱的等级加最小级差更早，所以该公式给出**固定合并结果、固定边和固定 K 下每个节点的最低可行等级**。它与可用节点的遍历顺序无关。不能把这项结论扩大为全项目原子数最少。
+单属性组取 `atomRank = orderSlot = level`。同一固定条件组内输出比较先看层，再看 `orderSlot`，同槽才比较 K，之后比较属性及稳定身份。对每条边，要么后继槽位更大，要么同槽且 K 已经保证先后。按拓扑序归纳，任何合法解都不能比某个前驱的等级加最小级差更早，所以该公式给出**固定合并结果、固定边和固定 K 下每个节点的最低可行等级**。它与可用节点的遍历顺序无关。不能把这项结论扩大为全项目原子数最少。
 
 例如 A 为 640px 红、B 为 1024px 蓝，默认同槽先 A 后 B。下表每个字母代表一条可独立挂载的写入，同一个字母在不同文件中具有相同的可复用身份。
 
@@ -582,7 +597,7 @@ rank 数字与生成的 class 名在本文中仅是示意；当前实现有无 r
 }
 ```
 
-可原子化的 pure ownership 规则内及跨规则累积的已登记逻辑／物理 longhand 对已不再仅因潜在重叠而被 `GSS1206` 拒绝；shorthand 和其他上下文仍保留现有准入保护。会进入 preserved 模式的模块仍保留原冲突拒绝：该模式按 authored 顺序输出，尚不能保证固定属性顺序。语义强于固定属性顺序已确认；当前保留既有上下文划分和语义高度，把同属性编号与跨属性输出位置分开，具体模型见下文。未来官方文档应向用户解释固定顺序和覆盖行为。
+可原子化的 pure ownership 规则内及跨规则累积的已登记逻辑／物理 longhand 对已不再仅因潜在重叠而被 `GSS1206` 拒绝；shorthand 和其他上下文仍保留现有准入保护。会进入 preserved 模式的模块仍保留原冲突拒绝：该模式按 authored 顺序输出，尚不能保证固定属性顺序。浏览器决定选择器权重。同属性编号与跨属性输出位置分开，具体模型见下文。未来官方文档应向用户解释固定顺序和覆盖行为。
 
 Tailwind 参考：[margin utilities](https://tailwindcss.com/docs/margin)、[冲突 utility 的处理](https://tailwindcss.com/docs/styling-with-utility-classes#conflicting-utility-classes)。这是对处理思路的参考，不意味着 GSS 完全复制 Tailwind 的语义。
 
@@ -596,7 +611,7 @@ Tailwind 参考：[margin utilities](https://tailwindcss.com/docs/margin)、[冲
 ## 后续设计和验证问题
 
 1. 定义每类 shorthand 的安全展开条件、完整 reset effects，以及不能展开时的行为。
-2. 同属性 rank／输出位置的分离已落地；后续若改变语义高度或复用范围，必须重新证明其与 ownership／结构关系、声明顺序和 scope 组合一致。
+2. 同属性 rank／输出位置的分离已落地；后续若改变竞争顺序或复用范围，必须重新证明其与 ownership／结构关系、声明顺序和 scope 组合一致。
 3. 保持输出比较器只比较 `orderSlot`，不比较不同属性的 `atomRank`；未来若替换投影，需证明其仍无环且保留未展开 shorthand 的顺序。
 4. 核对 `!important`、layer、条件、伪元素、selector-list 分支、source map 和资源身份；不丢失来源或 scope membership。
 5. 设计与现有行为的迁移和独立预期，覆盖正反声明顺序、LTR／RTL、不同 writing-mode、scope 组合、shorthand 部分覆盖和失败恢复；不把现有测试改成自我对照。
@@ -607,7 +622,7 @@ Tailwind 参考：[margin utilities](https://tailwindcss.com/docs/margin)、[冲
 
 ### 已实现的 occurrence 身份边界
 
-`compiler/src/domain/order-occurrences.ts` 集中排序输入的具体模型与收集：`OrderBinding` 表达规则分支和 target／source／observation 绑定，`OrderInstance` 保留 planner 的强度、来源位置及声明集合，`OrderOccurrence` 将绑定与当前语义规则中的声明及其下标连接起来。该规则已完成适用的安全展开，声明仍携带原始来源。语义高度和 rank 规划使用同一个模型，生成阶段按具名绑定查询 rank；已有 instance 的路径直接来自 planner。
+`compiler/src/domain/order-occurrences.ts` 集中排序输入的具体模型与收集：`OrderBinding` 表达规则分支和 target／source／observation 绑定，`OrderInstance` 保留 planner 的强度、来源位置及声明集合，`OrderOccurrence` 将绑定与当前语义规则中的声明及其下标连接起来。该规则已完成适用的安全展开，声明仍携带原始来源。rank 规划使用该模型，生成阶段按具名绑定查询 rank；已有 instance 的路径直接来自 planner。
 
 `OrderBinding` 的 rule／targetPath／sourcePath 字段从现有 planner instance 类型选取，避免重复定义后逐渐偏移；observation 是排序绑定的额外字段。这只是共用字段契约，不能据此把 descendant、结构和 observation 的蕴含／互斥证明合并。
 
@@ -628,18 +643,16 @@ Tailwind 参考：[margin utilities](https://tailwindcss.com/docs/margin)、[冲
 
 对于可证明会竞争且处于可比较上下文的 occurrence：
 
-1. **语义约束**：已有证明表明 B 的所有权／结构条件严格强于 A 时，要求 A 先于 B；未知或 opaque 关系不能伪造这种证明。
-2. **固定属性约束**：语义高度相同、不同属性具有已登记的逻辑／物理潜在重叠时，逻辑属性先、物理属性后；潜在重叠不代表可以删去任一声明。
-3. **同属性约束**：语义高度相同且属性相同的竞争声明按 authored rule／声明位置决定先后；不同属性的本地 rank 数值没有可比较意义。
+1. **选择器**按原生权重竞争，不赋予运行时条件额外层级。
+2. **固定属性约束**对已登记的方向别名保持逻辑属性先、物理属性后。潜在重叠本身不足以删去任一声明。
+3. **同属性约束**按作者规则和声明位置决定先后。不同属性的本地 rank 数值不可比较。
 4. **复用**：只有合并后仍能满足所有相关约束、scope membership、来源与原生强度时才能共享 identity。图中两点合并可能引入环，即便合并前两点之间没有直接边，因此连续相同值本身不是完整证明。
-
-现有高度来自具体竞争族。本次沿用该竞争族与输出投影，只把属性内编号从中分离；没有直接采用 `(高度, 属性名, atomRank)` 作为新的全局排序键。移除竞争族或跨位置合并共享 atom 仍需新的证明。
 
 验证本次分离及后续设计使用以下独立预期，并覆盖相反 authored 顺序：
 
-- `.a{margin-inline-start:1px;margin-left:2px}`：两个声明保留，同语义高度物理后发；横排 LTR 左侧 2px，RTL 左侧 2px、右侧 1px。
-- `.a{margin-inline-start:1px}.b{margin-inline-start:2px}.c{margin-left:3px}`：同高度时两个逻辑声明都在物理声明之前，`a+b` 保留同属性后写胜出；`b+c` 重叠时物理后发。物理属性的本地 rank 不得与逻辑 rank 直接比较。
-- `.root > .item{margin-inline-start:1px}.root .item{margin-left:2px}`：两个选择器原生强度相同并同时命中时，更强 child 语义使逻辑属性后发胜出；不把普通 ownership 路径当成必有的 DOM 祖先。
+- `.a{margin-inline-start:1px;margin-left:2px}`：两个声明保留，物理后发；横排 LTR 左侧 2px，RTL 左侧 2px、右侧 1px。
+- `.a{margin-inline-start:1px}.b{margin-inline-start:2px}.c{margin-left:3px}`：两个逻辑声明都在物理声明之前，`a+b` 保留同属性后写胜出；`b+c` 重叠时物理后发。物理属性的本地 rank 不得与逻辑 rank 直接比较。
+- `.root > .item{margin-inline-start:1px}.root .item{margin-left:2px}`：两个选择器原生强度相同并同时命中时，按登记属性策略由物理属性后发胜出；不把普通 ownership 路径当成必有的 DOM 祖先。
 - `.early{color:red}.middle{color:blue}.late{color:red}`：`early+middle` 为蓝、`middle+late` 为红；复用不能跨过竞争声明。
 - `margin` 与 `margin-left` 的两种 authored 顺序：安全展开后分别得到左侧 2px 和 1px；同一属性的 `!important`、各 scope 的部分胜出、原始来源与 map 均需保留。
 
@@ -652,23 +665,21 @@ Tailwind 参考：[margin utilities](https://tailwindcss.com/docs/margin)、[冲
 
 [#73](https://github.com/Gogo-Bytes/GSS-l/issues/73) 的[分级公式与反例](#rank-plan)适用于下述实现。更早章节中的基线数字仅说明演进过程。
 
-`fixed-module-ranks.ts` 给每个绑定的声明分配 `{ atomRank, orderSlot }`，默认 `(1,1)`。层、重要性、伪元素、非媒体条件和可能重叠的属性效果限定候选。先按已有语义高度、逻辑与物理属性优先级、规则顺序和声明下标形成无环的先后顺序。强制保序的声明序列仍保留，剪枝继续使用完整条件链。
+`fixed-module-ranks.ts` 给每个绑定的声明分配 `{ atomRank, orderSlot }`，默认 `(1,1)`。层、重要性、伪元素、非媒体条件和可能重叠的属性效果限定候选。先按逻辑与物理属性优先级、规则顺序和声明下标形成无环的先后顺序。强制保序的声明序列仍保留，剪枝继续使用完整条件链。
 
 1. **合并**按完整来源位置检查纯原子。向前寻找首个可能竞争的位置，跨过的每个位置都必须与待合并写入不相交。只有两端整组均合格且身份相同时才收缩。所有成员共享位置，保留各自路径及来源。当前只有简单的整数 px 视口宽度闭区间存在严格间隔时，才判定媒体互斥，端点相等、相对单位、复杂条件和未知语法均保守处理。
 2. **分级**在合并后沿前驱计算最早可用槽位。每个位置还保留各属性可达前驱中最大的 `(atomRank, K)`，使经过简写等其他属性的约束仍能传到后续同名属性。首级首槽采用原独立版本的省略编码，其他组合显式编码两者。命名与最终去重共用规范身份。
-3. **输出**依次比较层、固定条件、槽位、完整条件 K、关系、属性及稳定身份。未配置媒体顺序时，固定条件为移除媒体项后的链，实际 CSS 包装仍保留完整原链。若显式登记了媒体顺序，保留已登记项和条件结构，未登记的同级查询共用后置位置。声明仍按显式登记顺序输出，资源保留不同登记组原有位置。该兼容处理不决定未来显式配置和源码冲突时的产品行为。
+3. **输出**依次比较层、固定条件、槽位、完整条件 K、属性及稳定身份。未配置媒体顺序时，固定条件为移除媒体项后的链，实际 CSS 包装仍保留完整原链。若显式登记了媒体顺序，保留已登记项和条件结构，未登记的同级查询共用后置位置。声明仍按显式登记顺序输出，资源保留不同登记组原有位置。该兼容处理不决定未来显式配置和源码冲突时的产品行为。
 
-例如 `.a{margin-inline-start:1px}.b{margin-inline-start:2px}.c{margin-left:3px}` 的 `(atomRank, orderSlot)` 分别为 `(1,1)`、`(2,2)`、`(1,3)`。物理属性的局部 rank 1 不会让它跑到第二条逻辑属性前；更强语义仍先在输出投影中得到较后位置。对于 `.a{margin:var(--space)}.b{margin-left:9px}`，两属性各为 rank 1、输出位置依次为 1 和 2；交换源码时输出位置交换，不强制 longhand 胜出。
+例如 `.a{margin-inline-start:1px}.b{margin-inline-start:2px}.c{margin-left:3px}` 的 `(atomRank, orderSlot)` 分别为 `(1,1)`、`(2,2)`、`(1,3)`。物理属性的局部 rank 1 不会让它跑到第二条逻辑属性前。对于 `.a{margin:var(--space)}.b{margin-left:9px}`，两属性各为 rank 1、输出位置依次为 1 和 2；交换源码时输出位置交换，不强制 longhand 胜出。
 
 **先绑定路径，再讨论 rank。** `.button` 与 `.panel .button` 不是因末名相同就要互争的两个 DOM 选择器。先按[完整 scope 路径](ARCHITECTURE-DIRECTION.md#scope-path-selection)确定每个目标具备哪些声明；rank 负责保住输出顺序，不授予 scope 成员资格。`collectOrderOccurrences` 的绑定键包含具体 `targetPath`，并不限于长度 1；同模块多个 scope 可显式组合，排序仍须维护模块内约束。#68 按目标路径检查潜在竞争写入；纯 ownership 前缀不构成额外 DOM 条件。不能仅以路径长度断言需要真实 DOM 关系或专门的属性排序算法。
 
-#68 的同节点补充：当竞争规则只在各自 ownership 目标节点测试无参数状态／属性且写同一已登记长手时，将原生强度相同的 occurrence 对齐到同一语义高度，之后由源码顺序裁决。不这样处理，插入仅细化某一分支的弱条件（例如 `.a:focus`）就可能错误翻转 `.a:hover:focus` 与 `.a[data-on]:hover` 的平局。条件仍各自参与 atom 身份，不假设它们互斥；跨节点、简写竞争等不借此绕过准入。
-
-函数条件的排序回归（#68）：同一按钮组合 `styles.a` 与 `styles.b`，`.b[x]{color:green}` 比 `.b[x][y]{color:blue}` 弱，不能因此把蓝色放到另一条本应后发的 `.a:is([x],[z][w]){color:red}` 之后。即使 `[z][w]` 不命中，`:is()` 仍取列表最大强度。对于已准入、只测试目标节点且同属性的竞争组，使用 selector AST 的原生 specificity 三元组区分强度；浏览器能区分的强弱不必形成额外排序边，同强度的 GSS 细化关系仍保留。`:where()` 自身零强度，不因参数有两个属性而变强。此修复不改变函数冲突的准入、真实跨节点绑定或 fallback；含 `:global()` 改写的函数不借原始 selector 推断最终强度。
+同节点条件和函数选择器也需满足源码保序。插入更弱的 `.a:focus` 不能改变 `.a:hover:focus` 与 `.a[data-on]:hover` 的平局。`:is()` 按参数列表最大权重判断，`:where()` 始终零权重。选择器渲染保留这些差异。
 
 **为何输出位置必须进入身份**：模块 A 中 `margin-left:1px` 可能在输出位置 2，模块 B 的相同属性／值／rank 1 却需要在三条逻辑声明之后、处于位置 4。若只按属性／值／局部 rank 复用 class，汇总时保留 A 的较早位置会破坏 B 自己的 scope 组合；这里并没有在同一节点混用两个模块。保留输出位置避免这种新合并，仍允许满足原条件且位置相同的共享。生成 class 因增加 `--order_` 片段而改变；公共配置、manifest 字段和作者写法不变。class 字符串应由当前 schema／导出取得。
 
-**保持语义的依据**见[最小级差证明](#rank-plan)。实现保留已有语义高度与复用屏障。未证明互斥的选择器可能多占一个位置，未承诺对任意 CSS 找到全局最少的原子集合。
+**保持语义的依据**见[最小级差证明](#rank-plan)。实现保留复用屏障。未证明互斥的选择器可能多占一个位置，未承诺对任意 CSS 找到全局最少的原子集合。
 
 前一版的历史验证包括独立编号、多档逻辑／单档物理、未展开 `var()` 正反顺序、不同模块不同输出位置的复用隔离、失败更新／恢复／插入顺序收敛，以及名称编解码。既有 534 个排序 fixtures 在把新名称映射回旧输出位置编码后，replacement 和 finalize 输出一致；source map 的列编码因名称长度改变而不作字节比较，来源及 sources 仍比较，map 由现有 source-map 回归检查。三引擎／原生证据与最终检查结果见 [当前计划](NEXT-STAGE.md)。本次未扩大 shorthand 展开、准入、compatibility 或 preserved fallback 范围。
 
@@ -705,7 +716,7 @@ owner 已要求从逐族 shorthand 扩展转向 atom 身份与 class 复用，�
 ### 三层身份与决策位置
 
 1. `order-occurrences.ts` 标识声明／selector 分支／实际绑定，以保留剪枝前竞争者；它不是输出 class identity。
-2. `fixed-module-ranks.ts` 建立潜在重叠连通组、语义高度及原始位置，先合并合格的连续写入，再分配 `(atomRank, orderSlot)`。
+2. `fixed-module-ranks.ts` 建立潜在重叠连通组及原始位置，先合并合格的连续写入，再分配 `(atomRank, orderSlot)`。
 3. `readable-name.ts` 编码完整 atom 身份；`finalize-snapshot.ts` 仅汇总相同身份、全部 origins 与 sources，不再次猜测安全复用。资源仍按绑定身份区分，observed 声明还保留 emitted selector 区别，避免不同 selector-list specificity 被误合并。
 
 不建议新建通用去重框架或在 finalize 中仅按 property/value 合并。当前决策已集中，首个机会在方向属性的保守屏障，而非缺少新的架构层。
@@ -730,7 +741,7 @@ owner 已要求从逐族 shorthand 扩展转向 atom 身份与 class 复用，�
 
 首个切片只放宽方向屏障的一种情况：在原有同 layer／conditions／pseudo subject／importance 的**完整剪枝前竞争组**中，所有 occurrence 都是同一个已登记物理单 effect longhand。属性识别复用既有方向登记与 effects：方向登记为 physical，且 effect 列表恰为属性自身；不能把任意多 effect shorthand 或逻辑方向一起放开。
 
-仍要求原始桶中的每个 occurrence 都满足现有纯单节点／单目标、无状态／属性条件／observation／pseudo／external／source binding、语义高度为零的约束；连续桶的 property、原始 value 拼写和 importance 必须相同。不越过不同值或不合格桶，不按目标名推断互斥，不归一化颜色／单位，不变更资源身份。不相关属性不构成该组的竞争者；不同属性只要通过 alias／shorthand 连入同组，就保持原屏障。
+仍要求原始桶中的每个 occurrence 都满足现有纯单节点／单目标、无状态／属性条件／observation／pseudo／external／source binding的约束；连续桶的 property、原始 value 拼写和 importance 必须相同。不越过不同值或不合格桶，不按目标名推断互斥，不归一化颜色／单位，不变更资源身份。不相关属性不构成该组的竞争者；不同属性只要通过 alias／shorthand 连入同组，就保持原屏障。
 
 例如 1px、1px、2px 在 #73 后为 1px `(1,1)`、2px `(2,2)`。a 和 b 使用同一 class，manifest 保留两处来源。跨模块汇总仍核对两个位置字段。
 
@@ -746,7 +757,7 @@ Compiler build 与已有三组定向测试 **435** 项通过：fixed-module-rank
 
 `1080947` 已完成无条件物理 longhand 的有界实现。随后核对当时的条件屏障：`reusablePureOccurrence` 要求 conditions 为空，所以 `@media (min-width:1px){.a{margin-left:1px}.b{margin-left:1px}.c{margin-left:2px}}` 实施前仍输出三个 class。对已登记 media／supports／container 各一组公共 session 探针均复现，保留完整 schema／snapshot 于 `artifacts/physical-longhand-reuse/conditional-probe.json`，这是现状核对，不是新能力验收或性能测量。
 
-2026-10-31 owner 已确认并实施：只允许**完整有序 conditions 链完全相同**的、原本满足所有其他复用条件的纯 atom 连续桶共享。覆盖当前可复用的非方向属性和已批准的隔离物理 longhand；同 layer／importance／subject、完整剪枝前竞争组、语义高度零、完整桶、相同原始值、异值不跨越、资源身份均保留。后续版本自 #73 起在合并后分配。状态、属性 selector、pseudo、ownership／结构、external、observation 仍不放宽；逻辑／物理混合和 shorthand 保持原屏障。
+2026-10-31 owner 已确认并实施：只允许**完整有序 conditions 链完全相同**的、原本满足所有其他复用条件的纯 atom 连续桶共享。覆盖当前可复用的非方向属性和已批准的隔离物理 longhand；同 layer／importance／subject、完整剪枝前竞争组、完整桶、相同原始值、异值不跨越、资源身份均保留。后续版本自 #73 起在合并后分配。状态、属性 selector、pseudo、ownership／结构、external、observation 仍不放宽；逻辑／物理混合和 shorthand 保持原屏障。
 
 当时只利用已有相同 conditions 分组与 condition identity，不推理两个不同查询是否等价、蕴含或互斥，也不合并不同嵌套顺序。被共享的声明始终在同一条件下同时启用／停用，是本切片的局部证明；最终 condition 排序、orderSlot 身份与 fallback 决策不变。上述例子从三条变成 1px `(1,1)` 和 2px `(3,3)`，来源仍汇总。它会改变带条件输入的 class／scope 映射；原 wrapped 不合并测试已按授权拆成同链正例、不同链及状态／结构等负例。本切片只移除纯 occurrence 中 conditions 必须为空的限制，竞争组仍逐字段比较完整有序链；不新增缓存、模型或最终输出去重阶段。
 
@@ -771,7 +782,7 @@ Compiler build 与已有三组定向测试 **435** 项通过：fixed-module-rank
 | `domain/box-shorthand-values.ts`、`domain/expand-safe-box.ts` | 前者决定分量能否完整分配，后者决定是否替换（含别名／跨 scope 隔离） | 仅在批准安全展开时添加策略并验证完整 effects；认识 shorthand 不自动展开。复杂值沿用原处理，不添加通用值校验 |
 | `application/selector-admission.ts`、`domain/validate-declarations.ts`、`validate-logical-physical-conflicts.ts` | selector 形态、重复声明和既有 GSS1206 准入保护 | 不为新增独立属性自动拓宽 selector 形态；同属性同 importance 重复仍 GSS1204；GSS1206 白名单是单独契约，不从排序 aliases 自动生成 |
 | `domain/resolve-target-declarations.ts`、各关系 planner、`module-local-atom-ranks.ts` | 确定 effect 胜出、结构／状态关系证明和有界准入 | 现有算法消费 effects；不能把新 effect 登记当成新增关系证明，background 特例保持独立 |
-| `domain/fixed-module-ranks.ts`、`order-occurrences.ts`、`rule-order-planner.ts` | 剪枝前竞争组、语义高度、局部 rank／输出位置、完整桶复用 | 默认使用现有算法；新增属性不能自行省略 orderSlot 或越过复用屏障 |
+| `domain/fixed-module-ranks.ts`、`order-occurrences.ts`、`rule-order-planner.ts` | 剪枝前竞争组、局部 rank／输出位置、完整桶复用 | 默认使用现有算法；新增属性不能自行省略 orderSlot 或越过复用屏障 |
 | `application/compatibility-analysis.ts`、`module-contribution.ts`、`preserved-contribution.ts` | 转换形状／资源／importance 检查、诊断次序和整模块 fallback | 继续检查转换是否改变属性或丢失资源；unknown 的 effect 登记会改变原 fallback 行为，属于能力变化，不是无影响补表 |
 | 专用 emitter、`readable-name.ts`、`finalize-snapshot.ts`、`css-source-map.ts` | 已规划身份、scope membership、资源编码、来源汇总、排序与 map | 常规属性不新增 emitter／命名分支；修改身份、资源或输出形状时才核对此层，保留全部 origins 与确定的 map 主来源 |
 
@@ -801,7 +812,7 @@ Compiler build 与已有三组定向测试 **435** 项通过：fixed-module-rank
 
 1. 在修改前写明新增的是 effect 知识、方向排序、上下文准入、展开还是复用；确认此前 atomic／preserved／error 行为和 owner 授权范围。附规范依据与独立字面结果，而非只从实现生成预期。
 2. 列出需要改的上表入口及无需改的入口。独立属性通常只改 effect 登记和现有回归；方向关系另核对 property-write-relation，排序政策看 module-order-policy；展开另核对 boxExpansions；涉及准入必须显式检查失败路径，不能只补一个名称。
-3. 在现有 `property-effects`／`four-property-effects` 验证完整写入与 reset；在 `logical-physical-order`、`fixed-module-ranks`／`fixed-module-rank-reuse` 验证正反覆盖、语义高度、别名与桶屏障；关系准入使用 `module-local-atom-ranks` 等现有载体。
+3. 在现有 `property-effects`／`four-property-effects` 验证完整写入与 reset；在 `logical-physical-order`、`fixed-module-ranks`／`fixed-module-rank-reuse` 验证正反覆盖、同权顺序、别名与桶屏障；关系准入使用 `module-local-atom-ranks` 等现有载体。
 4. 按改动核对 `compatibility-targets`、`compiler-session`／`session-convergence`、`css-source-map`／`stylesheet-assets`：unknown／兼容性 fallback、失败保留／恢复、模块插入顺序、原始来源与资源身份。未展开值和 preserved 负例不能被正例替代。
 5. 实际行为变更运行受影响的既有浏览器入口，保留 authored-native／明确 GSS 预期、精确图像和负对照。纯等价内部整理可使用完整输出前后对照及现有回归，说明未重跑的 gate；提交通过的切片并更新设计、进度和接续入口。
 
@@ -809,7 +820,7 @@ Compiler build 与已有三组定向测试 **435** 项通过：fixed-module-rank
 
 ## 宿主兼容转换对排序的约束（2026-11-02 核对）
 
-同语义高度的逻辑先／物理后规则不仅依赖输出顺序，还依赖比较双方的原生 specificity 保持可比较。已复现：`.a { margin-inline-start: 1px; margin-left: 2px }` 的 GSS 原子输出在 LTR 得 2px，面向旧 Safari 的 Lightning CSS 后处理给逻辑 atom 增加方向 selector 后得 1px；Rsbuild 正式主链生产输出也复现。直接处理 authored CSS 同样得 1px，故不能假定 preserved 可修复。详情、反例与版本见 [宿主后置兼容核对](ARCHITECTURE-DIRECTION.md#宿主后置兼容转换的语义核对2026-11-02)。
+逻辑先／物理后规则不仅依赖输出顺序，还依赖比较双方的原生 specificity 保持可比较。已复现：`.a { margin-inline-start: 1px; margin-left: 2px }` 的 GSS 原子输出在 LTR 得 2px，面向旧 Safari 的 Lightning CSS 后处理给逻辑 atom 增加方向 selector 后得 1px；Rsbuild 正式主链生产输出也复现。直接处理 authored CSS 同样得 1px，故不能假定 preserved 可修复。详情、反例与版本见 [宿主后置兼容核对](ARCHITECTURE-DIRECTION.md#宿主后置兼容转换的语义核对2026-11-02)。
 
 这是后处理改变排序前提的证据，不是改变物理后发规则的授权。当前未新增 targets 配置，未删除 compatibility 检查／fallback。不同属性名触发整模块 preserved 的现行规则在本轮 flex／align／复用样本中尚未找到必要性反例，但该有限结果不覆盖所有生成属性冲突、关系语义或旧引擎。后续改动须分别论证 selector/shape 保护与 property-name fallback，不把二者合并为“兼容性开关”。
 
