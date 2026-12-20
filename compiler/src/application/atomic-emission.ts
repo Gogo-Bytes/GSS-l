@@ -22,6 +22,7 @@ export function emitAtomicRules(input: {
   moduleId: string;
   config: RuleOrderConfig;
   semanticRules: readonly ParsedStyleRule[];
+  preservedLocalRules: readonly ParsedStyleRule[];
   localRules: readonly ParsedStyleRule[];
   sameNodeRules: readonly ParsedStyleRule[];
   externalRules: readonly ParsedStyleRule[];
@@ -29,7 +30,7 @@ export function emitAtomicRules(input: {
   declarationFor: AtomicEmissionContext['declarationFor'];
   nameAllocator: NameAllocatorPort;
   roots: Map<string, MutableScopeNode>;
-}): { rules: PlannedDeclaration[] } {
+}) {
   const {
     moduleId,
     semanticRules,
@@ -57,8 +58,11 @@ export function emitAtomicRules(input: {
 
   const rules: PlannedDeclaration[] = [];
   const moduleOrder = planFixedModuleOrder(
-    semanticRules,
-    collectModuleOrderCandidates(input.relationPlan, sameNodeAnchors, externalAnchors),
+    [...semanticRules, ...input.preservedLocalRules],
+    collectModuleOrderCandidates(input.relationPlan, sameNodeAnchors, [
+      ...externalAnchors,
+      ...input.preservedLocalRules.map(bindAnchor)
+    ]),
     plannedDescendants !== undefined,
     input.relationPlan.orderedRules,
     input.config
@@ -91,5 +95,5 @@ export function emitAtomicRules(input: {
   }
   emitExternalRules({ ...context, sameNodeAnchors, externalAnchors });
 
-  return { rules };
+  return { rules, moduleOrder };
 }

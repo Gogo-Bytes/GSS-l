@@ -14,6 +14,9 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## CSS 处理边界
 
+- **[深路径的结构声明](https://github.com/Gogo-Bytes/GSS-l/issues/78)**。静态前缀后的子元素和兄弟声明按[路径契约](ARCHITECTURE.md#class-mark)参与深路径组合，仍检查真实 DOM。
+- **[保留选择器的顺序](https://github.com/Gogo-Bytes/GSS-l/issues/79)**。引用本地类的保留选择器与原子按[模块规则](PROPERTY-ORDER-DESIGN.md#global-before-local)排序。纯全局规则仍先输出。
+
 - <a id="class-mark"></a>**[同一类共用一个身份 mark](ARCHITECTURE.md#class-mark)**。同文件内按本地类名绑定，跨文件共享后代声明时保留每个本地锚点。[编译器回归](../compiler/test/v2-zero-blocking-contract.test.ts)覆盖六级标题的 18 个声明分支、跨模块聚合和撤销。[浏览器回归](../tests/browser/current-condition-check.mjs)覆盖两层都用 `styles.p.p` 时的命中、移除属性和插入中间元素后的失效。
 
 - **带条件的祖先**。[重复来源对照](../tests/browser/fixtures.ts)中，`.a:disabled .b .c` 只有在禁用的 `.a` 内存在包住 `.c` 的 `.b` 时才命中。`.b` 只出现在该祖先外面时，目标保持黑色。

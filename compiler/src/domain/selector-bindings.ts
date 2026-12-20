@@ -130,18 +130,24 @@ export type StructuralBinding = ConditionBinding<ParsedStyleRule> & {
   readonly sourcePath: readonly string[];
 };
 
+export function firstRuntimeNode(rule: ParsedStyleRule): number {
+  return rule.nodes.findIndex(
+    (node, index) =>
+      rule.relations[index] !== 'descendant' ||
+      hasNodeDomTests(node) ||
+      node.hasConditions.length > 0
+  );
+}
+
 export function bindStructuralRelations(
   rules: readonly ParsedStyleRule[]
 ): readonly StructuralBinding[] {
   return rules.map((rule) => {
     const targetPath = getOwnershipPath(rule.nodes);
-    const firstEdge = rule.relations.findIndex((relation) => relation !== 'descendant');
-    if (firstEdge < 0) {
+    if (rule.relations.every((edge) => edge === 'descendant')) {
       throw new Error('Structural binding requires a runtime relation.');
     }
-    const sourceIndex = rule.nodes.findIndex(
-      (node, index) => index === firstEdge || hasNodeDomTests(node)
-    );
+    const sourceIndex = firstRuntimeNode(rule);
     const witnesses = rule.nodes.slice(sourceIndex).map((_, i) => {
       const nodeIndex = sourceIndex + i;
       return {

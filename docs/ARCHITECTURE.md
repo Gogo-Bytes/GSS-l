@@ -17,6 +17,7 @@
    - **路径选样式。** [深路径组合](https://github.com/Gogo-Bytes/GSS-l/issues/77)按末名相同、前缀为有序子序列的规则选择适用声明。`styles.form.field` 包含 `.field` 和 `.form .field` 的有效样式，排除 `.other .field` 专属声明和已被覆盖的浅层声明。对 `.field:disabled ~ .label`，输入框只写 `styles.form.field`，标签写 `styles.field.label`，浏览器检查禁用状态和兄弟关系。
    - <a id="class-mark"></a>**mark 表示本地类身份。** 同一 GSS 文件内，同一个本地类在所有路径和选择器中共用一个身份 mark。声明可独立拆成 atom，不能因声明数量或选择器分支增加身份标记。例如 `.content h1` 到 `.content h6` 共用 `.content` 的 mark。一个 mark 不限制元素携带的样式原子数量。见[验证记录](STATUS.md#class-mark)。
    - `.card:hover::part(icon)` 和 `.card::part(icon):hover` 分别检查宿主与部件的状态。不同参数或状态仍可能匹配同一个部件，排序考虑这种竞争，剪枝保留完整选择器的区别。`.slot::slotted(.item)` 使用本地 `styles.item` 标记，`::slotted(:global(.item))` 使用外部类。见[Shadow DOM 对照](../tests/browser/current-condition-check.mjs)。
+   - **[结构声明也参与深路径组合](https://github.com/Gogo-Bytes/GSS-l/issues/78)。** `.a .b > .c` 中的静态前缀限定声明归属。`styles.wrap.a.b.c` 和 `styles.a.b.c` 都取得同一条关系声明，`styles.b.c`、`styles.b.a.c` 不取得。对 `>`、`+`、`~` 和伪元素都保留原有 DOM 检查。深路径不增加选择器权重。
    - **条件之后保留完整选择器。** 从第一个带状态或属性等 DOM 条件的节点，或第一条显式结构边的起点（取较早者）开始，保留其后的每个节点和组合符。例如 `.form .a:disabled .b .c` 的 `.form` 选择样式路径，`.b` 必须在禁用的 `.a` 和目标 `.c` 之间真实存在。不能把这条规则与 `.a:disabled .c` 视为同一匹配条件。
    - **真实结构由浏览器判断。** 导出路径不指定元素只能充当父节点或子节点。对 `.p[x] > .p[y] strong`，即使两层都用 `styles.p.p`，只要外层有 `x`、内层有 `y` 且为直接子元素，内层的 `strong` 后代就应命中。去掉 `x` 或在两层之间插入无关节点则不命中。对 `.p + .p`，中间元素既是前一对的目标，也能作为后一对的来源。
    - 解析器把函数参数中的点号标为 class 时，编译器还会检查 CSS 词法。比如 `:future(1.5px, .item)` 只改写 `.item`，转义数字开头的类仍能导出。`::view-transition-old(*.hero)` 中的 `hero` 属于过渡名称匹配，原子和保留选择器都不把它当作 DOM class。
@@ -27,6 +28,7 @@
    - **裸标签与原生选择器免包装**：`.card p`、`.card > ul > li` 等无需手写 `:global()`，自动以本地锚点绑定并保留原生尾部选择器。
    - **锚点上的 `:has()`** 保留在原节点。`.card:has(> .flag) > p` 只在卡片有直接子元素 `styles.flag` 时命中段落。`.card:has(> .flag)::before` 由观察规则输出，普通伪元素路径不能再输出一条无条件规则。多组 `:has()` 必须全部成立，组内任一分支命中即可。见[动态切换对照](../tests/browser/current-condition-check.mjs)。
    - **纯全局规则直通**：不含任何本地 `.class` 的顶层规则（如 `body { margin: 0 }`、`* { box-sizing: border-box }`、`:root { --brand: #000 }`）作为全局样式直接保留输出。
+   - **引用本地类的保留选择器参与模块排序。** `:where(.a) > .c` 保留原生结构并重写本地 mark，和 `.c` 同权竞争时按作者顺序决定胜者。详见[声明排序](PROPERTY-ORDER-DESIGN.md#global-before-local)。
    - **本地类优先**。同一模块内，纯全局规则先于本地原子规则输出。只有层叠需要比较输出顺序时，本地类才因此胜出。两类规则之间的源码先后不影响原子复用。详见[默认顺序与反例](PROPERTY-ORDER-DESIGN.md#global-before-local)。
 3. **约定优于配置的 `@media` / `@supports` / `@container` / `@layer`**
    - 零配置开箱即用：编译器内置确定性默认顺序，无需在宿主配置中预先登记媒体查询或层名称。

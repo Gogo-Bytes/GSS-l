@@ -4,6 +4,8 @@
 
 基础设施层在展开嵌套前按 [CSS 编译边界](../../../docs/ARCHITECTURE.md#css-admission) 拒绝未支持的 @ 规则（`GSS1002`）。本层接收已识别的结构，未登记属性仍可原子化。无法证明互斥或胜者时通过 `orderSlot` 保留各自的 atom 和来源顺序，不因排序歧义拒绝编译（旧版 `GSS1101`/`GSS1204`/`GSS1205`/`GSS1206` 及整模块 `preserved` 回退 `GSS1104` 已废除）。
 
+结构声明与兼容深路径共用已有关系原子。引用本地类的保留选择器参与[模块内排序](../../../docs/PROPERTY-ORDER-DESIGN.md#global-before-local)，纯全局规则仍单独输出。
+
 下表描述现行实现。开发排序逻辑前先读[模块内分级设计](../../../docs/PROPERTY-ORDER-DESIGN.md#rank-plan)。每个声明原子默认 rank 1，安全合并后分级。未配置时，模块内媒体竞争按书写顺序处理，同槽可以保序就不升级。
 
 | 工作 | 现有入口 | 必须区分的语义 |

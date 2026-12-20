@@ -1,4 +1,4 @@
-import { hasNodeDomTests } from '../domain/rule-classification.js';
+import { firstRuntimeNode } from '../domain/selector-bindings.js';
 import type { OwnedTargetBinding } from '../domain/order-occurrences.js';
 import type { ParsedHasCondition } from '../domain/parsed-stylesheet.js';
 import type { AtomicEmissionContext } from './atomic-emission-context.js';
@@ -35,15 +35,9 @@ function emitObservedSubject(input: AtomicEmissionContext, subject: OwnedTargetB
     subjectSuffix: nonPseudoSubjectSuffix,
     pseudoSuffix
   } = renderNodeQualifiers({ ...lastNode, hasConditions: [] }, moduleId, nameAllocator, roots);
-  const hasRuntimeAncestors =
-    rule.relations.some((r) => r !== 'descendant') ||
-    rule.nodes.slice(0, -1).some((node) => hasNodeDomTests(node) || node.hasConditions.length > 0);
-
-  const ancestorPrefixSelector = hasRuntimeAncestors
-    ? renderAnchorPrefix(input, rule, targetPath)
-    : '';
-  const subjectClassRepeat =
-    (hasRuntimeAncestors ? 1 : rule.nodes.length) + (rule.extraClassWeight ?? 0);
+  const start = firstRuntimeNode(rule);
+  const ancestorPrefixSelector = renderAnchorPrefix(input, rule, targetPath, start);
+  const subjectClassRepeat = start + 1 + (rule.extraClassWeight ?? 0);
   const renderBranch = (observation: ParsedHasCondition) =>
     renderObservedBranch(input, observation);
   const lists = groups.map((group) => group.alternatives.map(renderBranch));
@@ -73,7 +67,7 @@ function emitObservedSubject(input: AtomicEmissionContext, subject: OwnedTargetB
       });
       const identity = { ...binding, ...order, ...write };
       let className: string;
-      if (!hasRuntimeAncestors && targetPath.length > 1) {
+      if (start > 0) {
         className = nameAllocator.createAtomicName(identity);
         (scope.inheritedAtoms ??= new Set()).add(className);
       } else {

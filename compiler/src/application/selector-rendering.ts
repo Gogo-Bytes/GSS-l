@@ -169,11 +169,12 @@ export function renderNativeSelector(
 export function renderAnchorPrefix(
   input: AtomicEmissionContext,
   rule: OwnedTargetBinding['rule'],
-  targetPath: readonly string[]
+  targetPath: readonly string[],
+  start = 0
 ): string {
   const { moduleId, nameAllocator, roots } = input;
   const parts: string[] = [];
-  for (let index = 0; index < targetPath.length - 1; index += 1) {
+  for (let index = start; index < targetPath.length - 1; index += 1) {
     const path = targetPath.slice(0, index + 1);
     const marker = bindClassMarker(roots, moduleId, nameAllocator, path);
     const node = rule.nodes[index]!;

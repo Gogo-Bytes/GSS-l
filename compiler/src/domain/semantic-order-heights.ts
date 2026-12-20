@@ -13,6 +13,7 @@ const tests = ({ instance }: OrderOccurrence) =>
 /** Only proven ownership/structural relations form semantic edges; authored order is not an edge. */
 function isOpaqueRule(rule: ParsedStyleRule): boolean {
   return Boolean(
+    !rule.nodes.length ||
     rule.externalTarget ||
     rule.externalCondition ||
     rule.nodes.some((node) => node.hasConditions.length)

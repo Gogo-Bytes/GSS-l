@@ -388,6 +388,40 @@ describe('V2 CSS admission and atomic output', () => {
     expect(Object.keys(result.module!.scopeSchema.exports)).toEqual(['shell']);
   });
 
+  it('orders local marker selectors between competing atoms without losing their origins', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
+    const id = '/project/Local.gss';
+    const first = '.a {color:blue}';
+    const middle = ':where(.wrap) > :is(.a,.b) {color:red}';
+    const last = '.b {color:blue}';
+    const source = first + middle + last;
+    const update = session.replaceStylesheet({ id, source });
+    expect(update.diagnostics).toEqual([]);
+    const { css, manifest } = session.finalize();
+    expect(css.match(/color: \w+/g)).toEqual(['color: blue', 'color: red', 'color: blue']);
+    expect(manifest.preservedRules).toEqual([
+      { moduleId: 'Local.gss', range: { start: first.length, end: first.length + middle.length } }
+    ]);
+    expect(manifest.rules).toHaveLength(2);
+    session.replaceStylesheet({ id, source: first + last });
+    expect(session.finalize().manifest.rules).toHaveLength(1);
+    session.replaceStylesheet({ id, source });
+    expect(session.finalize().css).toBe(css);
+  });
+
+  it('keeps unrelated marker selectors out of the same-node logical and physical tie', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const id = '/project/Spacing.gss';
+    const pair = '.a[x]{margin-left:1px}.a:global(.b){margin-inline-start:2px}';
+    for (const extra of ['', ':where(.unrelated) .x{color:red}']) {
+      session.replaceStylesheet({ id, source: pair + extra });
+      expect(session.finalize().manifest.rules.map((r) => r.property)).toEqual([
+        'margin-left',
+        'margin-inline-start'
+      ]);
+    }
+  });
+
   it('emits pure globals before local atoms without splitting a shared class at the global rule', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
     const id = '/project/Defaults.gss';

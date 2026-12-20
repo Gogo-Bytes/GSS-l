@@ -4,9 +4,7 @@ import type { ParsedCondition } from './parsed-stylesheet.js';
 
 export type OrderableCondition = ParsedCondition;
 
-export type OrderableRule = {
-  className: string;
-  orderKey?: string;
+export type OrderableRule = ({ className: string; orderKey?: string } | { orderKey: string }) & {
   identity: { property: string; atomRank?: number; orderSlot?: number };
   layer?: string | null;
   relationRank?: number;
@@ -17,6 +15,10 @@ export type RuleOrderConfig = {
   layers?: readonly string[];
   conditions?: Partial<Record<OrderableCondition['kind'], readonly string[]>>;
 };
+
+function stableKey(rule: OrderableRule) {
+  return 'className' in rule ? (rule.orderKey ?? rule.className) : rule.orderKey;
+}
 
 export function compareRuleOrder(
   left: OrderableRule,
@@ -60,7 +62,7 @@ export function compareRuleOrder(
     return property;
   }
 
-  return compareCodeUnits(left.orderKey ?? left.className, right.orderKey ?? right.className);
+  return compareCodeUnits(stableKey(left), stableKey(right));
 }
 
 // Compare a fixed projection before slots. Pairwise exceptions here would make

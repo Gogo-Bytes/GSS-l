@@ -74,6 +74,7 @@ export type ParsedSelector = {
   readonly selectorListGuard?: string;
   readonly hasExplicitGlobal?: true;
   readonly functionalStrength?: string;
+  readonly nativeSubject?: string;
   /** Class specificity inherited from a stronger alternative of a distributed :is(). */
   readonly extraClassWeight?: number;
   externalTarget?: { readonly relation: SelectorRelation; readonly selector: string };
@@ -97,6 +98,8 @@ export type ParsedGlobalStyleRule = {
   readonly selectorListGuard?: string;
   /** True when functional arguments (e.g. `:has(.modal)`) contain local classes requiring scope marker rewriting. */
   readonly hasLocalClassRefs?: true;
+  readonly nativeSubject?: string;
+  readonly functionalStrength?: string;
   conditions: readonly ParsedCondition[];
   layer: string | null;
   declarations: readonly ParsedDeclaration[];

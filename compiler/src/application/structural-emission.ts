@@ -25,6 +25,11 @@ export function emitRelationDeclarations(
   // A static prefix selects declarations without requiring an extra DOM ancestor.
   const scoped = witnesses.length < rule.nodes.length;
   const scope = ensureScopePath(roots, targetPath);
+  // Descendants are already planned per target. Explicit edges have one authored binding.
+  const targets =
+    scoped && rule.relations.some((edge) => edge !== 'descendant')
+      ? (scope.inheritedAtoms ??= new Set())
+      : scope.classNames;
   const binding = {
     layer: rule.layer,
     condition: ruleCondition(rule),
@@ -49,7 +54,7 @@ export function emitRelationDeclarations(
       ? nameAllocator.createAtomicName(identity)
       : bindClassMarker(roots, moduleId, nameAllocator, targetPath);
     if (scoped) {
-      scope.classNames.add(className);
+      targets.add(className);
     }
     rules.push({
       kind: 'contextual-atom',

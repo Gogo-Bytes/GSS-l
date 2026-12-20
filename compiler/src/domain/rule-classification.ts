@@ -12,7 +12,7 @@ type OwnershipShape = {
 
 export function pseudoSubject(rule: ParsedStyleRule): string | null {
   const node = rule.nodes.at(-1);
-  return node?.pseudoSubject ?? node?.pseudoElement ?? null;
+  return rule.nativeSubject ?? node?.pseudoSubject ?? node?.pseudoElement ?? null;
 }
 
 export function hasNodeDomTests(node: OwnershipNodeShape): boolean {

@@ -4,6 +4,7 @@ import { createGssCompilerSession } from '@gss-l/compiler';
 export async function checkCurrentConditions(browser) {
   await checkImportsLayersAndScope(browser);
   await checkLocalClassPriority(browser);
+  await checkPreservedLocalOrder(browser);
   await checkLocalClassWeight(browser);
   await checkAnonymousLayers(browser);
   await checkStaticLayerOrderAndResets(browser);
@@ -31,6 +32,7 @@ export async function checkCurrentConditions(browser) {
   await checkConditionedPrefix(browser);
   await checkExclusiveWitnesses(browser);
   await checkStructuralEdgePositions(browser);
+  await checkDeepStructuralTargets(browser);
   await checkChildConditions(browser);
   await checkStructuralShorthandTie(browser);
   await checkWrapAlias(browser);
@@ -220,6 +222,50 @@ async function checkLocalClassPriority(browser) {
       red,
       ...controls
     ]);
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkPreservedLocalOrder(browser) {
+  const page = await browser.newPage();
+  try {
+    const red = 'rgb(255, 0, 0)',
+      blue = 'rgb(0, 0, 255)';
+    const session = createGssCompilerSession({ projectRoot: '/p' });
+    for (const reverse of [false, true]) {
+      const rules = [
+        ".c{color:blue}.c::before{content:'c';color:blue}.c::after{content:'p'}.a p::after{color:blue}",
+        '@media (min-width:1px){:where(.a) > .c{color:red}:where(.a) > .c::before{color:red}p:is(.c)::after{color:red}}'
+      ];
+      const source = (reverse ? rules.reverse() : rules).join('');
+      const update = session.replaceStylesheet({ id: '/p/Order.gss', source });
+      assert.deepEqual(update.diagnostics, []);
+      const { a, c } = update.module.scopeSchema.exports;
+      for (const [css, parent, target] of [
+        [source, 'a', 'c'],
+        [session.finalize().css, a.selfClassName, c.selfClassName]
+      ]) {
+        await page.setContent(
+          `<style>${css}</style><div class="${parent}"><p class="${target}"></p></div>`
+        );
+        const states = await page.locator('p').evaluate((el) => {
+          const view = el.ownerDocument.defaultView;
+          const read = () => [
+            view.getComputedStyle(el).color,
+            view.getComputedStyle(el, '::before').color,
+            view.getComputedStyle(el, '::after').color
+          ];
+          const initial = read();
+          el.parentElement.className = '';
+          return [initial, read()];
+        });
+        assert.deepEqual(states, [
+          reverse ? [blue, blue, blue] : [red, red, red],
+          [blue, blue, red]
+        ]);
+      }
+    }
   } finally {
     await page.close();
   }
@@ -1541,6 +1587,64 @@ async function checkStructuralEdgePositions(browser) {
             expected
           );
         }
+      }
+    }
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkDeepStructuralTargets(browser) {
+  const page = await browser.newPage();
+  try {
+    for (const edge of ['>', '+', '~']) {
+      const source = `
+        .wrap .a .b ${edge} .c{padding:1px}
+        .a .b[x] ${edge} .c::before{content:"hit"}
+        .a .b[x] ${edge} .c:has(> em){opacity:.5}`;
+      const session = createGssCompilerSession({ projectRoot: '/p' });
+      const update = session.replaceStylesheet({ id: '/p/Deep.gss', source });
+      assert.deepEqual(update.diagnostics, []);
+      const { wrap } = update.module.scopeSchema.exports;
+      const a = wrap.targets.a,
+        b = a.targets.b;
+      for (const [css, outer, group, anchor, target] of [
+        [source, 'wrap', 'a', 'b', 'c'],
+        [
+          session.finalize().css,
+          wrap.selfClassName,
+          a.selfClassName,
+          b.selfClassName,
+          b.targets.c.selfClassName
+        ]
+      ]) {
+        const leaf = `<span class="${target}"><em></em></span>`;
+        const children =
+          edge === '>'
+            ? `<div class="${anchor}" x>${leaf}</div>`
+            : `<div class="${anchor}" x></div>${leaf}`;
+        await page.setContent(
+          `<style>${css}</style><main class="${outer}"><section class="${group}">${children}</section></main>`
+        );
+        const states = await page.locator('span').evaluate((el, child) => {
+          const doc = el.ownerDocument;
+          const read = () => [
+            doc.defaultView.getComputedStyle(el, '::before').content,
+            doc.defaultView.getComputedStyle(el).opacity
+          ];
+          const initial = read();
+          const gap = doc.createElement('i');
+          el.before(gap);
+          if (child) {
+            gap.append(el);
+          }
+          const separated = read();
+          doc.querySelector('[x]').removeAttribute('x');
+          return [initial, separated, read()];
+        }, edge === '>');
+        const hit = ['"hit"', '0.5'],
+          miss = ['none', '1'];
+        assert.deepEqual(states, [hit, edge === '~' ? hit : miss, miss]);
       }
     }
   } finally {

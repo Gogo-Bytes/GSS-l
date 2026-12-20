@@ -12,9 +12,9 @@ export function declarationSequence(declaration: ParsedDeclaration): readonly Pa
   ];
 }
 
-export function groupAdjacentDeclarations(
-  rules: readonly ParsedStyleRule[]
-): readonly ParsedStyleRule[] {
+export function groupAdjacentDeclarations<T extends { declarations: readonly ParsedDeclaration[] }>(
+  rules: readonly T[]
+): readonly T[] {
   const groups = new Map<ParsedDeclaration, ParsedDeclaration>();
   return rules.map((rule) => {
     const declarations: ParsedDeclaration[] = [];
@@ -56,10 +56,11 @@ export function planDeclarationSequences(rules: readonly ParsedStyleRule[]) {
   const diagnostics: GssDiagnostic[] = [];
   const external = rules.filter((r) => r.externalTarget || r.externalCondition);
 
+  const scoped = rules.filter((rule) => rule.nodes.length > 0);
   const flatMixed =
     external.length > 0 &&
-    external.length < rules.length &&
-    rules.every(
+    external.length < scoped.length &&
+    scoped.every(
       (rule) =>
         rule.nodes.length === 1 &&
         (isLocalElementRule(rule) || (Boolean(rule.externalCondition) && isPureOwnershipRule(rule)))
@@ -100,7 +101,10 @@ function collectNonAdjacentOverlaps(rules: readonly ParsedStyleRule[]): Set<Pars
         .some(
           (b) =>
             a.important === b.important &&
-            (a.property === b.property || a.property === 'all' || b.property === 'all')
+            (a.property === b.property ||
+              a.property === 'all' ||
+              b.property === 'all' ||
+              (!rule.nodes.length && admittedPropertiesMayOverlap(a.property, b.property)))
         );
       if (overlapsLater) {
         hasNonAdjacentOverlap.add(rule);

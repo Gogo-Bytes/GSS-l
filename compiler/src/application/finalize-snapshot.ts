@@ -66,10 +66,7 @@ function collectOrderedResources(modules: ReadonlyMap<string, ModuleContribution
   );
 }
 
-function collectOrderedRules(
-  modules: readonly ModuleContribution[],
-  effectiveOrderConfig: GssCompilerConfig
-) {
+function collectUniqueRules(modules: readonly ModuleContribution[]) {
   const uniqueRules = new Map<
     string,
     { rule: PlannedDeclaration; sources: Set<string>; origins: Origin[]; selectors: Set<string> }
@@ -105,9 +102,7 @@ function collectOrderedRules(
       entry.rule = { ...entry.rule, selector: [...entry.selectors].join(', ') };
     }
   }
-  return [...uniqueRules.values()].sort((left, right) =>
-    compareRuleOrder(left.rule, right.rule, effectiveOrderConfig)
-  );
+  return [...uniqueRules.values()];
 }
 
 export function finalizeSnapshot(
@@ -132,7 +127,7 @@ export function finalizeSnapshot(
     effectiveLayers.length > 0 ? { ...config, layers: effectiveLayers } : config;
 
   const orderedResources = collectOrderedResources(modules);
-  const orderedRules = collectOrderedRules(sortedContributions, effectiveOrderConfig);
+  const orderedRules = collectUniqueRules(sortedContributions);
 
   const orderedGlobalBlocks = sortedContributions.flatMap(({ preservedBlocks }) => preservedBlocks);
 
@@ -237,7 +232,7 @@ function renderRule(rule: PlannedDeclaration, resolve: AssetUrlResolver): string
 function buildOutputBlocks(input: {
   orderedGlobalBlocks: readonly ModuleContribution['preservedBlocks'][number][];
   orderedResources: ReturnType<typeof collectOrderedResources>;
-  orderedRules: ReturnType<typeof collectOrderedRules>;
+  orderedRules: ReturnType<typeof collectUniqueRules>;
   effectiveLayers: readonly string[];
   config: GssCompilerConfig;
   effectiveOrderConfig: GssCompilerConfig;
@@ -245,7 +240,7 @@ function buildOutputBlocks(input: {
   compareOrigins: (a: Origin, b: Origin) => number;
 }): (CssMapBlock & {
   global?: ModuleContribution['preservedBlocks'][number];
-  atom?: ReturnType<typeof collectOrderedRules>[number];
+  atom?: ReturnType<typeof collectUniqueRules>[number];
 })[] {
   const {
     orderedGlobalBlocks,
@@ -307,23 +302,30 @@ function buildOutputBlocks(input: {
         css: resource.renderCss?.(resolve) ?? resource.css,
         origin: primary(origins)
       })),
-      ...globals.filter(({ global }) => !global.layersBeforeImport)
+      ...globals.filter(({ global }) => !global.layersBeforeImport && !global.order)
     ],
     effectiveOrderConfig
   );
-  const body = assembleLayerBlocks(
-    effectiveLayers,
-    config.layers,
-    [
-      ...definitions,
-      ...orderedRules.map((atom) => ({
+  const local = [
+    ...globals.flatMap((block) =>
+      block.global.order ? [{ order: block.global.order, block }] : []
+    ),
+    ...orderedRules.map((atom) => ({
+      order: atom.rule,
+      block: {
         atom,
         layer: atom.rule.layer,
         css: renderRule(atom.rule, resolve),
         origin: primary(atom.origins),
         declarationPositions: atom.rule.declarationOffsets === undefined
-      }))
-    ],
+      }
+    }))
+  ];
+  local.sort((a, b) => compareRuleOrder(a.order, b.order, effectiveOrderConfig));
+  const body = assembleLayerBlocks(
+    effectiveLayers,
+    config.layers,
+    [...definitions, ...local.map(({ block }) => block)],
     registered
   );
   return [...header, ...body];

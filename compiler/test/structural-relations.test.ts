@@ -18,6 +18,45 @@ function colorRules(css: string) {
 }
 
 describe('Compiler structural relation implication', () => {
+  it.each(['>', '+', '~'])(
+    'composes scoped %s declarations onto compatible targets only',
+    (edge) => {
+      const session = createGssCompilerSession({ projectRoot: '/project' });
+      const source = `
+      .a .b[x] ${edge} .c::before { color:red }
+      .wrap .a .extra .b .c, .b .a .c, .b .c, .c { padding:1px }
+    `;
+      const result = session.replaceStylesheet({ id, source });
+      expect(result.diagnostics).toEqual([]);
+      const { wrap, a, b, c } = result.module!.scopeSchema.exports;
+      const [red] = session.finalize().manifest.rules.filter((rule) => rule.value === 'red');
+      const deep = wrap!.targets.a!.targets.extra!.targets.b!.targets.c!;
+      for (const target of [deep, a!.targets.b!.targets.c!]) {
+        expect(target.selfClassName.split(' ')).toContain(red!.className);
+      }
+      for (const target of [c!, b!.targets.c!, b!.targets.a!.targets.c!]) {
+        expect(target.selfClassName.split(' ')).not.toContain(red!.className);
+      }
+    }
+  );
+
+  it('keeps observed structural declarations on compatible paths without requiring a prefix element', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const result = session.replaceStylesheet({
+      id,
+      source: `
+      .a .b > .c:has(.x) { color:red }
+      .wrap .a .b .c, .other .b .c { padding:1px }`
+    });
+    const { wrap, a, other } = result.module!.scopeSchema.exports;
+    const red = session.finalize().manifest.rules.find((rule) => rule.value === 'red')!;
+    expect(a!.selfClassName).toBe('');
+    expect(wrap!.targets.a!.targets.b!.targets.c!.selfClassName.split(' ')).toContain(
+      red.className
+    );
+    expect(other!.targets.b!.targets.c!.selfClassName.split(' ')).not.toContain(red.className);
+  });
+
   it.each(['forward', 'reverse', 'single-Module'])(
     'keeps shared descendant effect order independent of unrelated structural planning: %s',
     (order) => {

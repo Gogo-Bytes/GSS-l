@@ -169,8 +169,9 @@ function liftCurrentStrengthBand(
   const byCurrentStrength = new Map<string, number>();
   const currentStrengthKey = (o: Occurrence) => `${o.propertyKey}\x1f${o.instance.specificity}`;
   const isCurrentBand = (o: Occurrence) => {
-    const subject = o.instance.rule.nodes.at(-1)!;
+    const subject = o.instance.rule.nodes.at(-1);
     return (
+      subject !== undefined &&
       !o.instance.rule.externalTarget &&
       !o.instance.rule.externalCondition &&
       o.instance.rule.relations.every((r) => r === 'descendant') &&

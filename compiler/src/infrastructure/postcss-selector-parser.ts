@@ -50,6 +50,8 @@ export type ParsedRuleBranch =
       selector: string;
       selectorListGuard?: string;
       hasLocalClassRefs?: true;
+      nativeSubject?: string;
+      functionalStrength?: string;
     };
 
 type RawCompound = {
@@ -182,6 +184,10 @@ export function parseRuleBranches(
       continue;
     }
 
+    const pseudo = branch.nodes.find(
+      (part) => part.type === 'pseudo' && part.value.startsWith('::')
+    );
+    const subject = pseudo?.type === 'pseudo' ? { nativeSubject: pseudo.value.slice(2) } : {};
     const path = parseScopedClassPath(branch.nodes);
     if (path) {
       const functionalStrength = hasExplicitGlobal
@@ -191,6 +197,7 @@ export function parseRuleBranches(
         kind: 'scoped',
         path: {
           ...path,
+          ...(path.externalTarget ? subject : {}),
           ...(extraClassWeight ? { extraClassWeight } : {}),
           selector: trimCssWhitespace(branch.toString()),
           ...(selectorListGuard ? { selectorListGuard } : {}),
@@ -209,13 +216,13 @@ export function parseRuleBranches(
         branch.insertAfter(anchor, anchor.clone({ spaces: { before: '', after: '' } }));
       }
     }
-    // Fallback for valid CSS selectors that reference local classes inside non-standard compound shapes
-    // (e.g. `body:has(.modalOpen)` or `.card > div > .title` with intermediate tag-only segments):
-    // emit as a scoped global-subject rule whose local `.class` tokens are rewritten to scope markers!
+    const { a, b, c } = selectorSpecificity(branch);
     results.push({
       kind: 'global',
       selector: trimCssWhitespace(branch.toString()),
       hasLocalClassRefs: true,
+      ...subject,
+      ...(hasExplicitGlobal ? {} : { functionalStrength: `${a},${b},${c}` }),
       ...(selectorListGuard ? { selectorListGuard } : {})
     });
   }
