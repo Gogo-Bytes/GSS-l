@@ -367,6 +367,16 @@ async function checkDeclarationPriority(page) {
 export async function checkDeclarationFallback(browser) {
   const page = await browser.newPage();
   const cases = [
+    [
+      'unsupported-shorthand',
+      'background-color:red;background:gss-unsupported(white)',
+      { backgroundColor: 'rgb(255, 0, 0)' }
+    ],
+    [
+      'invalid-at-computed-time',
+      'background-color:red;background:var(--missing)',
+      { backgroundColor: 'rgba(0, 0, 0, 0)' }
+    ],
     ['last-supported', 'display:block;display:flex', { display: 'flex' }],
     ['reverse-order', 'display:flex;display:block', { display: 'block' }],
     [

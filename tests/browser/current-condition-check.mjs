@@ -419,6 +419,30 @@ async function checkScopeMarkers(browser) {
     const expected = ['rgb(0, 0, 255)', 'rgb(0, 0, 0)', 'rgb(0, 0, 0)'];
     assert.deepEqual(colors, [...expected, ...expected]);
 
+    for (const reverse of [false, true]) {
+      const section = '@scope (section) { .card { color: blue } }';
+      const panelScope = '@scope (.panel) { .card { color: red } }';
+      const rules = reverse ? panelScope + section : section + panelScope;
+      const update = session.replaceStylesheet({ id: '/p/Scope.gss', source: rules });
+      assert.deepEqual(update.diagnostics, []);
+      const names = update.module.scopeSchema.exports;
+      const targets = (root, target) =>
+        `<section class="${root}"><span class="${target}"></span></section>
+         <section><div class="${root}"><span class="${target}"></span></div></section>
+         <section><span class="${target}"></span></section>`;
+      await page.setContent(`<style>${rules}\n${session.finalize().css}</style>
+        ${targets('panel', 'card')}${targets(names.panel.selfClassName, names.card.selfClassName)}`);
+      const actual = await page
+        .locator('span')
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.ownerDocument.defaultView.getComputedStyle(node).color)
+        );
+      const blue = 'rgb(0, 0, 255)',
+        red = 'rgb(255, 0, 0)';
+      const wanted = [reverse ? blue : red, red, blue];
+      assert.deepEqual(actual, [...wanted, ...wanted], rules);
+    }
+
     // Chromium 145 drops bare declarations under a group inside @scope.
     // Compare against the explicit zero-specificity equivalent on both sides of the threshold.
     const nested = (declarations) => `@scope (.panel) { @media all { @supports (display: grid) {

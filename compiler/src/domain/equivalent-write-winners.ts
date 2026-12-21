@@ -9,14 +9,20 @@ type Writer = {
 
 export function equivalentWriteWinners<I extends Writer>(group: readonly I[]) {
   const writes = group.flatMap((instance) =>
-    instance.declarations.map((declaration, index) => ({ instance, declaration, index }))
+    instance.declarations.map((declaration, index) => ({
+      instance,
+      declaration,
+      index,
+      // An unsupported branch can invalidate a whole selector list.
+      keys: localEffectKeys(declaration.property).map((effect) =>
+        JSON.stringify([instance.rule.selectorListGuard, effect])
+      )
+    }))
   );
   const effects = new Map<string, (typeof writes)[number]>();
   for (const write of writes) {
     const { instance, declaration, index } = write;
-    for (const effect of localEffectKeys(declaration.property)) {
-      // Browsers can discard an entire selector list if one branch is invalid.
-      const key = JSON.stringify([instance.rule.selectorListGuard, effect]);
+    for (const key of write.keys) {
       const other = effects.get(key);
       if (
         !other ||
@@ -29,11 +35,20 @@ export function equivalentWriteWinners<I extends Writer>(group: readonly I[]) {
       }
     }
   }
-  const winners = new Set(effects.values());
   const mixed = mixedCustomPropertyKeys(writes.map((w) => w.declaration));
   const result = new Map(group.map((i) => [i, [] as number[]]));
   for (const write of writes) {
-    if (winners.has(write) || mixed.has(propertyNameKey(write.declaration.property))) {
+    // Only the browser can decide whether an unexpanded shorthand parses.
+    // Equal write sets (aliases) and safe expansion keep their usual pruning.
+    const survives = write.keys.some((key) => {
+      const winner = effects.get(key)!;
+      return (
+        winner === write ||
+        (winner.instance === write.instance &&
+          winner.keys.some((effect) => !write.keys.includes(effect)))
+      );
+    });
+    if (survives || mixed.has(propertyNameKey(write.declaration.property))) {
       result.get(write.instance)!.push(write.index);
     }
   }

@@ -13,6 +13,31 @@ function compile(source: string, options = {}) {
   return { session, result, snapshot: session.finalize() };
 }
 
+it('keeps same-rule alternatives for unexpanded shorthands on every local subject', () => {
+  for (const selector of ['.a', '.a[x]', '.p > .a', '.a::before', '.a:has(i)']) {
+    const source = `${selector}{background-color:red;background:contrast-color(white)}`;
+    const { snapshot } = compile(source);
+    expect(snapshot.css, selector).toMatch(
+      /background-color: red;[\s\S]*background: contrast-color\(white\);/
+    );
+  }
+  const { snapshot } = compile(
+    '.a{padding-left:17px;padding:calc(1px * sibling-count())!important}' +
+      '.b{border-left-color:red;border-color:blue;border:1px solid contrast-color(white)}'
+  );
+  expect(snapshot.css).toContain('padding-left: 17px;');
+  expect(snapshot.css).toContain('padding: calc(1px * sibling-count()) !important;');
+  expect(snapshot.css).toMatch(
+    /border-left-color: red;[\s\S]*border-color: blue;[\s\S]*border: 1px solid contrast-color/
+  );
+  const sides = ['top', 'right', 'bottom', 'left']
+    .map((side) => `border-${side}:1px solid contrast-color(white)`)
+    .join(';');
+  expect(compile(`.a{border-color:red;${sides}}`).snapshot.css).toContain('border-color: red;');
+  expect(compile('.a{padding-left:17px;padding:4px}').snapshot.css).not.toContain('17px');
+  expect(compile('.a{background-color:red}.a{background:blue}').snapshot.css).not.toContain('red;');
+});
+
 it('keeps the spelling, order and source of each write to the same custom property', () => {
   const escaped = String.raw`--t\6fne`;
   for (const names of [

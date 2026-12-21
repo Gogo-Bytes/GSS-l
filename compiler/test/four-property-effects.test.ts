@@ -207,7 +207,7 @@ describe('four independent property effects through the compiler session', () =>
   ] of shorthandPairs) {
     for (const shorthandFirst of [false, true]) {
       it.each(importancePairs)(
-        `${shorthand} never resets ${property}, but resets ${resetProperty} (shorthand first: ${shorthandFirst}; importance: %s, %s)`,
+        `${shorthand} keeps independent ${property} and the ${resetProperty} alternative (shorthand first: ${shorthandFirst}; importance: %s, %s)`,
         (important, shorthandImportant) => {
           const independent = declaration(property, value, important);
           const reset = declaration(resetProperty, resetValue, important);
@@ -217,11 +217,11 @@ describe('four independent property effects through the compiler session', () =>
           );
           expect(snapshot.css).toContain(independent);
           expect(snapshot.css).toContain(sh);
-          const resetSurvives = shorthandFirst
-            ? important || !shorthandImportant
-            : important && !shorthandImportant;
-          expect(snapshot.css.includes(`\n  ${reset}\n`)).toBe(resetSurvives);
-          expect(snapshot.manifest.rules).toHaveLength(resetSurvives ? 3 : 2);
+          expect(snapshot.css).toContain(reset);
+          expect(snapshot.manifest.rules).toHaveLength(3);
+          if (important === shorthandImportant) {
+            expect(snapshot.css.indexOf(sh) < snapshot.css.indexOf(reset)).toBe(shorthandFirst);
+          }
         }
       );
     }

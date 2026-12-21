@@ -4,6 +4,9 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 ## V2 核心契约概览
 
+- [同规则简写回退](https://github.com/Gogo-Bytes/GSS-l/issues/83)保留被未展开简写覆盖的长手声明，也支持多个单边简写覆盖 `border-color` 的组合。浏览器拒绝新值时仍可使用原值。安全展开和跨规则回退的边界不变。
+- [不同作用域的声明顺序](https://github.com/Gogo-Bytes/GSS-l/issues/84)在同模块内保留等距、同权竞争的源码顺序。浏览器裁决实际距离。`@supports`、`@container` 仍按固定条件排序，和普通规则同时命中时可能与原生源码顺序不同。
+
 - **CSS 原子化与跨文件复用**：废除旧版白名单门卫错误（`GSS1101`、`GSS1105`、`GSS1204`、`GSS1205`、`GSS1206`）与整文件非原子化回退（`GSS1104`）。未登记属性、厂商前缀、未来新属性、共存等权重状态（`:hover` vs `:focus`）、跨 `all: unset` 重置与兼容展开序列全部通过 `Bucket + OrderSlot` 机制直接原子化并支持跨文件去重复用。CSS 语法错误（`GSS1001`）、未支持的 @ 规则（`GSS1002`）、全局资源冲突（`GSS1301`）、工程路径／哈希冲突／非法兼容目标（`GSS1401`–`GSS1403`）与非法显式资产绑定（`GSS1501`）拒绝提交。
 - **自然选择器与 `:global` 语义**：`.class` 默认本地作用域路径；裸标签／属性／伪类（如 `.card p`、`.card > ul > li:first-child`）无需包裹 `:global()`；`:global(.cls)` 仅用于引用外部全局类名；不含本地类的纯全局规则（如 `body`、`*, *::before`、`:root`）原样作为全局样式输出。
 - **零配置条件与层叠层**支持 `@media`、`@supports`、`@container`、具名和匿名 `@layer`。同槽媒体或同类容器查询默认先排简单断点（`max-width` 降序、`min-width` 升序），再排复杂查询。[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)支持通过 `config.conditions` 指定顺序，具名层顺序可通过 `config.layers` 指定。

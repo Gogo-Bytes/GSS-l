@@ -907,71 +907,29 @@ describe('GssCompilerSession', () => {
     }
   );
 
-  it('resolves grid family shorthand and longhand effects', () => {
-    const compiler = createGssCompilerSession({ projectRoot: '/project' });
-
-    compiler.replaceStylesheet({
-      id: '/project/src/grid.gss',
-      source: '.grid { grid-template-columns: 1fr; grid: auto / 2fr 1fr; }'
-    });
-
-    expect(compiler.finalize()).toMatchObject({ report: { modules: 1, rules: 1 } });
-    expect(compiler.finalize().css).toContain('grid: auto / 2fr 1fr;');
-    expect(compiler.finalize().css).not.toContain('grid-template-columns: 1fr;');
-  });
-
-  it('resolves border family shorthand and longhand effects', () => {
-    const compiler = createGssCompilerSession({ projectRoot: '/project' });
-
-    compiler.replaceStylesheet({
-      id: '/project/src/border.gss',
-      source: '.box { border-top-color: red; border: 1px solid blue; }'
-    });
-
-    expect(compiler.finalize()).toMatchObject({ report: { modules: 1, rules: 1 } });
-    expect(compiler.finalize().css).toContain('border: 1px solid blue;');
-    expect(compiler.finalize().css).not.toContain('border-top-color: red;');
-  });
-
   it.each([
-    ['.box { border-image: none 1; border: 1px solid blue; }', false],
-    ['.box { border: 1px solid blue; border-image: none 1; }', true]
-  ])('audits border shorthand reset of border-image effects: %s', (source, keepsBorderImage) => {
+    ['grid-template-columns: 1fr;', 'grid: auto / 2fr 1fr;'],
+    ['border-top-color: red;', 'border: 1px solid blue;'],
+    ['border-image: none 1;', 'border: 1px solid blue;'],
+    ['font-variant: small-caps;', 'font: 16px serif;']
+  ])('keeps %s and %s in authored order within a rule', (narrow, broad) => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
-    const result = compiler.replaceStylesheet({ id: '/project/src/border-image.gss', source });
-    expect(result.committed).toBe(true);
-    const css = compiler.finalize().css;
-    expect(css).toContain(`\n  border: 1px solid blue;\n`);
-    expect(css.includes(`\n  border-image: none 1;\n`)).toBe(keepsBorderImage);
-  });
-
-  it('lets font shorthand reset the represented font-variant family', () => {
-    const compiler = createGssCompilerSession({ projectRoot: '/project' });
-
-    const replacement = compiler.replaceStylesheet({
-      id: '/project/src/type.gss',
-      source: '.text { font-variant: small-caps; font: 16px serif; }'
-    });
-
-    expect(replacement).toMatchObject({ committed: true, diagnostics: [] });
-    const css = compiler.finalize().css;
-    expect(css).toContain('font: 16px serif;');
-    expect(css).not.toContain('font-variant: small-caps;');
-  });
-
-  it('keeps a later font-variant override after font shorthand', () => {
-    const compiler = createGssCompilerSession({ projectRoot: '/project' });
-
-    const replacement = compiler.replaceStylesheet({
-      id: '/project/src/type.gss',
-      source: '.text { font: 16px serif; font-variant: small-caps; }'
-    });
-
-    expect(replacement).toMatchObject({ committed: true, diagnostics: [] });
-    const css = compiler.finalize().css;
-    expect(css).toContain('font: 16px serif;');
-    expect(css).toContain('font-variant: small-caps;');
-    expect(css.indexOf('font: 16px serif;')).toBeLessThan(css.indexOf('font-variant: small-caps;'));
+    const id = '/project/src/same-rule.gss';
+    for (const [first, second] of [
+      [narrow, broad],
+      [broad, narrow]
+    ] as const) {
+      const result = compiler.replaceStylesheet({ id, source: `.item { ${first} ${second} }` });
+      expect(result).toMatchObject({ committed: true, diagnostics: [] });
+      const { css, report } = compiler.finalize();
+      expect(report).toMatchObject({ modules: 1, rules: 2 });
+      expect(css).toContain(first);
+      expect(css.indexOf(second)).toBeGreaterThan(css.indexOf(first));
+    }
+    compiler.replaceStylesheet({ id, source: `.item { ${narrow} } .item { ${broad} }` });
+    const { css } = compiler.finalize();
+    expect(css).toContain(broad);
+    expect(css).not.toContain(narrow);
   });
 
   it('retains an important font-variant over a normal font shorthand', () => {

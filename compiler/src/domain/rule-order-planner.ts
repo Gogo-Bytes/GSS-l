@@ -72,12 +72,30 @@ export function fixedConditions(chain: readonly OrderableCondition[], config: Ru
   );
 }
 
+// Nested scopes can select the same nearest root. Keep the scope position
+// relative to fixed conditions, but compare roots and limits only within a slot.
+function styleBand(chain: readonly OrderableCondition[], config: RuleOrderConfig) {
+  const fixed = fixedConditions(chain, config);
+  if (!fixed.some((condition) => condition.kind === 'scope')) {
+    return fixed;
+  }
+  const band: OrderableCondition[] = [];
+  for (const condition of fixed) {
+    if (condition.kind !== 'scope') {
+      band.push(condition);
+    } else if (band.at(-1)?.kind !== 'scope') {
+      band.push({ kind: 'scope', query: '' });
+    }
+  }
+  return band;
+}
+
 export function compareConditionBands(
   left: readonly OrderableCondition[],
   right: readonly OrderableCondition[],
   config: RuleOrderConfig
 ): number {
-  return compareConditions(fixedConditions(left, config), fixedConditions(right, config), config);
+  return compareConditions(styleBand(left, config), styleBand(right, config), config);
 }
 
 // A strict within-slot order already preserves the edge. Equal keys must

@@ -325,6 +325,30 @@ describe('V2 CSS admission and atomic output', () => {
     }
   );
 
+  it('orders overlapping scopes within the same fixed condition band', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const section = '@scope (section) { .card { color: blue } }';
+    const panel = '@scope (.panel) { .card { color: red } }';
+    const colors = (source: string) => {
+      const update = session.replaceStylesheet({ id: '/project/Scope.gss', source });
+      expect(update.diagnostics).toEqual([]);
+      return session.finalize().manifest.rules.map((rule) => rule.value);
+    };
+    expect(colors(section + panel)).toEqual(['blue', 'red']);
+    expect(colors(panel + section)).toEqual(['red', 'blue']);
+    expect(colors(`@media all { ${section} } ${panel}`)).toEqual(['blue', 'red']);
+    expect(colors(`@supports (display:grid) { ${section} ${panel} }`)).toEqual(['blue', 'red']);
+    expect(colors(`@scope (body) { ${section} } ${panel}`)).toEqual(['blue', 'red']);
+    for (const condition of ['@supports (display:grid)', '@container (width > 1px)']) {
+      expect(colors(`${condition} { .card { color:blue } } .card { color:red }`)).toEqual([
+        'red',
+        'blue'
+      ]);
+    }
+    expect(colors(`${panel} @container (width > 1px) { ${section} }`)).toEqual(['blue', 'red']);
+    expect(colors(`@supports (display:grid) { ${section} } ${panel}`)).toEqual(['red', 'blue']);
+  });
+
   it('isolates identical @scope class references per module and shares native roots', () => {
     const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
     for (const id of ['/project/A.gss', '/project/B.gss']) {

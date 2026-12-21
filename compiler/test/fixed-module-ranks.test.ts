@@ -293,9 +293,12 @@ it.each([
 it('keeps valid negative zero and leaves var() pending at computed-value time', () => {
   const zero = compile('.a { padding-left: 9px; padding: -0px; }');
   expect(rulesFor(zero, ['a']).some((rule) => rule.value === '-0px')).toBe(true);
-  expect(rulesFor(zero, ['a']).some((rule) => rule.value === '9px')).toBe(false);
+  expect(rulesFor(zero, ['a']).some((rule) => rule.value === '9px')).toBe(true);
   const variable = compile('.a { padding-left: 9px; padding: var(--missing); }');
-  expect(rulesFor(variable, ['a']).map((rule) => rule.property)).toEqual(['padding']);
+  expect(rulesFor(variable, ['a']).map((rule) => rule.property)).toEqual([
+    'padding-left',
+    'padding'
+  ]);
 });
 
 it.each(['padding-inline', 'padding-block'])(
@@ -528,6 +531,7 @@ it('expands inset in atomic mode with unknown properties and keeps inset atomic 
 it('preserves authored shorthand precedence when var cannot be expanded', () => {
   const laterShorthand = compile('.a { margin-left: 9px; margin: var(--space); }');
   expect(rulesFor(laterShorthand, ['a']).map((rule) => [rule.property, rule.value])).toEqual([
+    ['margin-left', '9px'],
     ['margin', 'var(--space)']
   ]);
   const laterLonghand = compile('.a { margin: var(--space); margin-left: 9px; }');

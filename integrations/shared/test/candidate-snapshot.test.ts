@@ -26,8 +26,7 @@ it('replays the reachable set deterministically, including modules not prepared 
   expect(actual.snapshot).toEqual(oracle.finalize());
   expect(actual.snapshot).toEqual(other.snapshot);
   expect(actual.stylesheets.map(({ input }) => input.id)).toEqual([a, b]);
-  expect(actual.snapshot.css).toContain('margin: var(--space)');
-  expect(actual.snapshot.css).not.toContain('margin-left: 9px');
+  expect(actual.snapshot.css).toMatch(/margin-left: 9px;[\s\S]*margin: var\(--space\);/);
 });
 
 it('drops an unreachable contribution even when it remains in the preparation cache', async () => {

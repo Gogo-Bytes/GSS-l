@@ -124,8 +124,7 @@ it('uses the main CSS graph across entries, lazy removal, failed input, recovery
     const first = await currentRun();
     expect(first.hasErrors(), first.toString({ all: false, errors: true })).toBe(false);
     expect(css(first)).toContain('color: blue');
-    expect(css(first)).toContain('margin: var(--space)');
-    expect(css(first)).not.toContain('margin-left: 9px');
+    expect(css(first)).toMatch(/margin-left: 9px;[\s\S]*margin: var\(--space\);/);
     for (const entry of first.compilation.entrypoints.values()) {
       expect(entry.getFiles().some((file) => file.endsWith('.css'))).toBe(true);
     }

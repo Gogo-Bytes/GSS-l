@@ -25,7 +25,7 @@ describe('contained intrinsic physical size effects', () => {
         [true, false],
         [true, true]
       ])(
-        `${property} retains only effective declarations (shorthand first: ${shorthandFirst}, importance: %s/%s)`,
+        `${property} retains the unexpanded shorthand and its alternative (shorthand first: ${shorthandFirst}, importance: %s/%s)`,
         (shorthandImportant, longhandImportant) => {
           const session = createGssCompilerSession({ projectRoot: '/project' });
           const sh = `contain-intrinsic-size: 100px 200px${shorthandImportant ? ' !important' : ''};`;
@@ -40,15 +40,11 @@ describe('contained intrinsic physical size effects', () => {
             module: { compilationMode: 'atomic' }
           });
           const { manifest, css } = session.finalize();
-          // The shorthand still provides the other axis even when one longhand wins.
           expect(css).toContain(sh);
-          const longhandWins =
-            longhandImportant !== shorthandImportant ? longhandImportant : shorthandFirst;
-          expect(manifest.rules.map((rule) => rule.property)).toEqual(
-            longhandWins ? ['contain-intrinsic-size', property] : ['contain-intrinsic-size']
-          );
-          if (longhandWins) {
-            expect(css).toContain(lh);
+          expect(css).toContain(lh);
+          expect(manifest.rules).toHaveLength(2);
+          if (shorthandImportant === longhandImportant) {
+            expect(css.indexOf(sh) < css.indexOf(lh)).toBe(shorthandFirst);
           }
           expect(manifest.preservedRules).toEqual([]);
         }
