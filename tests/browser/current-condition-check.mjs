@@ -11,6 +11,7 @@ export async function checkCurrentConditions(browser) {
   await checkScopeMarkers(browser);
   await checkModuleOrderIndependence(browser);
   await checkInterleavedMedia(browser);
+  await checkMixedQueries(browser);
   await checkConditionalResources(browser);
   await checkExternalEscapedOpacity(browser);
   await checkExternalOrder(browser);
@@ -527,10 +528,8 @@ async function checkModuleOrderIndependence(browser) {
         const result = session.replaceStylesheet({ id: '/p/Card.gss', source });
         assert.deepEqual(result.diagnostics, []);
         const classes = result.module.scopeSchema.exports.card.selfClassName;
-        // Media preserves authored ties. Container retains simple-before-compound.
-        const reference = kind === 'media' ? source : simple + compound;
-        const expected = reference.endsWith(simple) ? 'rgb(0, 0, 255)' : 'rgb(0, 128, 0)';
-        await page.setContent(`<style>${reference}\n${session.finalize().css}</style>
+        const expected = source.endsWith(simple) ? 'rgb(0, 0, 255)' : 'rgb(0, 128, 0)';
+        await page.setContent(`<style>${source}\n${session.finalize().css}</style>
           <section style="container-type:size;width:1240px;height:400px">
             <p class="card">native</p><p class="${classes}">compiled</p>
           </section>`);
@@ -2276,6 +2275,48 @@ async function checkInterleavedMedia(browser) {
                 : 'rgb(0, 0, 0)'
         )
       );
+    }
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkMixedQueries(browser) {
+  const page = await browser.newPage();
+  try {
+    const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+    const id = '/p/Mixed.gss';
+    const red = 'rgb(255, 0, 0)',
+      blue = 'rgb(0, 0, 255)';
+    const markup = (a, b, c) => `<div class="${a} ${b}"></div><div class="${b} ${c}"></div>`;
+    for (const [outer, middle] of [
+      ['@supports (display:grid)', ''],
+      ['@container tile (max-width:500px)', ''],
+      ['@container tile (max-width:500px)', '@container page (min-width:1000px)'],
+      ['@supports (display:grid)', '@container tile (max-width:500px)'],
+      ['@media all', '@supports (display:grid)']
+    ]) {
+      const wrap = (condition, rule) => (condition ? `${condition}{${rule}}` : rule);
+      const edge = (name) => wrap(outer, `.${name}{color:red;opacity:.8}`);
+      const source = edge('a') + wrap(middle, '.b{color:blue}') + edge('c');
+      const result = session.replaceStylesheet({ id, source });
+      assert.deepEqual(result.diagnostics, []);
+      const { a, b, c } = result.module.scopeSchema.exports;
+      await page.setContent(`<style>body{color:black}${source}\n${session.finalize().css}</style>
+        <main style="container:page / inline-size;width:1100px"><section style="container:tile / inline-size">
+        ${markup('a', 'b', 'c')}${markup(a.selfClassName, b.selfClassName, c.selfClassName)}</section></main>`);
+      for (const width of [450, 650, 450]) {
+        const colors = await page.locator('section').evaluate((section, size) => {
+          section.style.width = size + 'px';
+          return Array.from(
+            section.children,
+            (node) => node.ownerDocument.defaultView.getComputedStyle(node).color
+          );
+        }, width);
+        const hit = (query) => width <= 500 || !query.includes('tile');
+        const expected = [hit(middle) ? blue : red, hit(outer) ? red : blue];
+        assert.deepEqual(colors, [...expected, ...expected], source);
+      }
     }
   } finally {
     await page.close();

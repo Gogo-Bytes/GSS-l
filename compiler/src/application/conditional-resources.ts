@@ -60,7 +60,7 @@ export function orderConditionalResources<
     const { kind, name, conditions, origins } = definition;
     // Leave different supports/container contexts and explicit registrations
     // at their existing output positions.
-    const band = fixedConditions(conditions, config).map((c) => [c.kind, c.query]);
+    const band = fixedConditions(conditions, config, 'resource').map((c) => [c.kind, c.query]);
     const key = JSON.stringify([kind, name, layer, band]);
     const owners = families.get(key) ?? new Map<string, Position[]>();
     families.set(key, owners);

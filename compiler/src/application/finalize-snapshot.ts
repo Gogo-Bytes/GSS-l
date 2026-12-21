@@ -11,7 +11,7 @@ import { orderConditionalResources } from './conditional-resources.js';
 import { renderCssWithSourceMap, type CssMapBlock } from './css-source-map.js';
 import type { ModuleContribution } from './module-contribution.js';
 import type { PlannedDeclaration } from './planned-declaration.js';
-import { assembleLayerBlocks, renderWrappedCss } from './render-wrapped-css.js';
+import { assembleLayerBlocks, prepareStyleBlock } from './render-wrapped-css.js';
 import type { PlannedResource } from './resource-planning.js';
 
 type Origin = {
@@ -154,7 +154,7 @@ export function finalizeSnapshot(
     resolve,
     compareOrigins
   });
-  const rendered = renderCssWithSourceMap([blocks], sourceTexts);
+  const rendered = renderCssWithSourceMap(blocks, sourceTexts);
   const atomicModules = [...modules.values()].filter(
     ({ artifact }) => artifact.compilationMode === 'atomic'
   ).length;
@@ -211,22 +211,19 @@ export function finalizeSnapshot(
   };
 }
 
-function renderRule(rule: PlannedDeclaration, resolve: AssetUrlResolver): string {
+function renderRule(rule: PlannedDeclaration, resolve: AssetUrlResolver) {
   const { property, important } = rule.identity;
   const value = renderAssetValue(rule.identity, resolve);
   const declarations = rule.physicalDeclarations ?? [{ property, value, important }];
-  return renderWrappedCss(
-    [
-      `${rule.selector} {`,
-      ...declarations.map(
-        (declaration) =>
-          `  ${declaration.property}: ${renderAssetValue(declaration, resolve)}${declaration.important ? ' !important' : ''};`
-      ),
-      '}'
-    ],
-    rule.wrappers ?? [],
-    rule.layer
-  );
+  const lines = [
+    `${rule.selector} {`,
+    ...declarations.map(
+      (declaration) =>
+        `  ${declaration.property}: ${renderAssetValue(declaration, resolve)}${declaration.important ? ' !important' : ''};`
+    ),
+    '}'
+  ];
+  return prepareStyleBlock(lines, rule.wrappers ?? [], rule.layer);
 }
 
 function buildOutputBlocks(input: {
@@ -278,6 +275,7 @@ function buildOutputBlocks(input: {
       : {}),
     layer: global.layer,
     css: global.renderCss?.(resolve) ?? global.css,
+    ...(global.wrappers && { wrappers: global.wrappers }),
     origin: {
       moduleId: global.moduleId,
       offset: global.source.start,
@@ -315,7 +313,7 @@ function buildOutputBlocks(input: {
       block: {
         atom,
         layer: atom.rule.layer,
-        css: renderRule(atom.rule, resolve),
+        ...renderRule(atom.rule, resolve),
         origin: primary(atom.origins),
         declarationPositions: atom.rule.declarationOffsets === undefined
       }

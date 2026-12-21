@@ -2,10 +2,12 @@ import type postcss from 'postcss';
 import { parseCss } from '../infrastructure/parse-css.js';
 import { declarationSource } from '../infrastructure/postcss-declaration.js';
 import { GenMapping, addSegment, toEncodedMap } from '@jridgewell/gen-mapping';
+import type { CssWrapper } from './render-wrapped-css.js';
 import type { SourceMapArtifact } from './source-adapter.js';
 
 export type CssMapBlock = {
   css: string;
+  wrappers?: readonly CssWrapper[];
   /** One deterministic primary origin; other owners remain in the manifest. */
   origin?: {
     moduleId: string;
@@ -22,25 +24,47 @@ export type CssMapBlock = {
 };
 
 export function renderCssWithSourceMap(
-  sections: readonly (readonly CssMapBlock[])[],
+  blocks: readonly CssMapBlock[],
   sourceTexts: ReadonlyMap<string, string>
 ): { css: string; sourceMap: SourceMapArtifact & { version: 3 } } {
   const map = new GenMapping();
   const parts: string[] = [];
   let line = 0;
-  for (const block of sections.flat()) {
-    if (parts.length) {
-      parts.push('\n\n');
-      line += 2;
+  let opened: readonly CssWrapper[] = [];
+  function append(text: string) {
+    parts.push(text);
+    line += text.split('\n').length - 1;
+  }
+  function closeTo(depth: number) {
+    for (let i = opened.length - 1; i >= depth; i--) {
+      append('\n' + opened[i]!.close);
     }
-    parts.push(block.css);
+  }
+  // Share only the adjacent rendered prefix. A slot boundary need not close
+  // a query, but moving an atom past even one intervening rule can change a tie.
+  for (const block of blocks) {
+    const next = block.wrappers ?? [];
+    let common = 0;
+    while (common < next.length && opened[common]?.open === next[common]!.open) {
+      common++;
+    }
+    closeTo(common);
+    if (parts.length) {
+      append('\n\n');
+    }
+    const openingLine = line;
+    for (let i = common; i < next.length; i++) {
+      append(next[i]!.open + '\n');
+    }
+    opened = next;
     if (block.origin) {
-      recordBlockOrigin(map, block, line, sourceTexts);
+      recordBlockOrigin(map, block, line, sourceTexts, openingLine);
     } else {
       addSegment(map, line, 0);
     }
-    line += block.css.split('\n').length - 1;
+    append(block.css);
   }
+  closeTo(0);
   const encoded = toEncodedMap(map);
   return {
     css: parts.join(''),
@@ -63,7 +87,8 @@ function recordBlockOrigin(
   map: GenMapping,
   block: CssMapBlock,
   line: number,
-  sourceTexts: ReadonlyMap<string, string>
+  sourceTexts: ReadonlyMap<string, string>,
+  openingLine: number
 ): void {
   const origin = block.origin!;
   const source = sourceTexts.get(origin.moduleId);
@@ -106,6 +131,9 @@ function recordBlockOrigin(
     addOrigin(generatedLine, generatedColumn + declaration.prop.length + 2, offset + prefix.length);
   };
 
+  if (openingLine !== line) {
+    addOrigin(openingLine, 0, origin.offset);
+  }
   addOrigin(line, 0, origin.offset);
   if (origin.frameOffsets) {
     parseCss(block.css).walkRules((rule) => {

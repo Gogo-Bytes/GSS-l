@@ -8,7 +8,7 @@
 - 基于 `@gss-l/integration-preparation` 共享宿主核心层统一的四大构建工具闭环（`@gss-l/vite`、`@gss-l/webpack`、`@gss-l/rspack`、`@gss-l/rsbuild`）；
 - 25 样式表设计系统压测与 GitHub Actions CI（`.github/workflows/ci.yml`）。
 
-[模块内分级与跨媒体保序 #73](https://github.com/Gogo-Bytes/GSS-l/issues/73) 已实施。默认 rank 1，合并后分级，未配置的同强度媒体竞争遵循作者顺序。显式配置冲突仍保留为[设计选项](PROPERTY-ORDER-DESIGN.md#rank-plan)。
+[模块内分级与跨媒体保序 #73](https://github.com/Gogo-Bytes/GSS-l/issues/73) 已实施。默认 rank 1，合并后分级，[三类查询 #85](https://github.com/Gogo-Bytes/GSS-l/issues/85) 统一保留未配置条件下的同级竞争顺序，相邻原子复用查询包装。显式配置冲突仍保留为[设计选项](PROPERTY-ORDER-DESIGN.md#rank-plan)。
 
 [未支持的 @ 规则 #76](https://github.com/Gogo-Bytes/GSS-l/issues/76) 按 [CSS 编译边界](ARCHITECTURE.md#css-admission) 报错。后续按实际用例逐项补齐支持。
 

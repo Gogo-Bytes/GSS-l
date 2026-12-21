@@ -339,14 +339,8 @@ describe('V2 CSS admission and atomic output', () => {
     expect(colors(`@media all { ${section} } ${panel}`)).toEqual(['blue', 'red']);
     expect(colors(`@supports (display:grid) { ${section} ${panel} }`)).toEqual(['blue', 'red']);
     expect(colors(`@scope (body) { ${section} } ${panel}`)).toEqual(['blue', 'red']);
-    for (const condition of ['@supports (display:grid)', '@container (width > 1px)']) {
-      expect(colors(`${condition} { .card { color:blue } } .card { color:red }`)).toEqual([
-        'red',
-        'blue'
-      ]);
-    }
-    expect(colors(`${panel} @container (width > 1px) { ${section} }`)).toEqual(['blue', 'red']);
-    expect(colors(`@supports (display:grid) { ${section} } ${panel}`)).toEqual(['red', 'blue']);
+    expect(colors(`${panel} @container (width > 1px) { ${section} }`)).toEqual(['red', 'blue']);
+    expect(colors(`@supports (display:grid) { ${section} } ${panel}`)).toEqual(['blue', 'red']);
   });
 
   it('isolates identical @scope class references per module and shares native roots', () => {
@@ -692,7 +686,7 @@ describe('V2 CSS admission and atomic output', () => {
   });
 });
 
-describe('module-local media order', () => {
+describe('module-local conditional order', () => {
   const id = '/project/Media.gss';
   const a = '@media (min-width:640px){.early{color:red}}';
   const b = '@media (min-width:1024px){.middle{color:blue}}';
@@ -755,6 +749,47 @@ describe('module-local media order', () => {
     expect(colors(compile(source))).toEqual(['blue', 'red']);
   });
 
+  it.each(['@supports (display:grid)', '@container (width > 1px)', '@media all'])(
+    'splits only competing repeated atoms under %s',
+    (condition) => {
+      const outer = (name: string) => `${condition}{.${name}{color:red}}`;
+      const session = compile(outer('early') + '.middle{color:blue}' + outer('late'));
+      const names = session.getScopeSchema(id)!.exports;
+      expect(names.early!.selfClassName).not.toBe(names.late!.selfClassName);
+      expect(colors(session)).toEqual(['red', 'blue', 'red']);
+      expect(session.finalize().css.split(condition)).toHaveLength(3);
+      const independent = compile(outer('early') + '.middle{opacity:.5}' + outer('late'));
+      expect(colors(independent)).toEqual(['red']);
+    }
+  );
+
+  it.each([
+    ['@supports (display:grid)', '@supports (display:flex)'],
+    ['@container (min-width:800px)', '@container (min-width:400px)'],
+    ['@supports (display:grid)', '@container (min-width:400px)'],
+    ['@supports (display:grid)', '@media all'],
+    ['@container page (min-width:1000px)', '@container tile (max-width:500px)']
+  ])('preserves both orders of %s and %s', (left, right) => {
+    const first = `${left}{.early{color:red}}`;
+    const second = `${right}{.middle{color:blue}}`;
+    expect(colors(compile(first + second))).toEqual(['red', 'blue']);
+    expect(colors(compile(second + first))).toEqual(['blue', 'red']);
+  });
+
+  it.each(['container', 'supports'] as const)('keeps explicit %s order', (kind) => {
+    const queries =
+      kind === 'container'
+        ? ['(width > 1px)', '(width > 2px)']
+        : ['(display:grid)', '(display:flex)'];
+    const session = createGssCompilerSession({
+      projectRoot: '/project',
+      conditions: { [kind]: queries }
+    });
+    const source = `@${kind} ${queries[1]}{.a{color:blue}} @${kind} ${queries[0]}{.a{color:red}}`;
+    expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
+    expect(colors(session)).toEqual(['red', 'blue']);
+  });
+
   it('shares across disjoint conditions even when a later base write connects both', () => {
     const middle = b.replace('min-width:1024px', 'max-width:500px');
     const session = compile(a + middle + c + '.last{color:green}');
@@ -791,4 +826,30 @@ describe('module-local media order', () => {
         .manifest.rules.map((r) => r.value)
     ).toEqual(['3px', 'var(--gap)', '4px']);
   });
+});
+
+it('keeps query runs separated by competing writes and layer or scope boundaries', () => {
+  const session = createGssCompilerSession({ projectRoot: '/project' });
+  const compile = (source: string) => {
+    const result = session.replaceStylesheet({ id: '/project/Blocks.gss', source });
+    expect(result.diagnostics).toEqual([]);
+    return session.finalize().css;
+  };
+  const left = '@media (min-width:640px){.a{margin-left:7px}}';
+  const right = '@media (min-width:640px){.c{margin-right:7px}}';
+  const middle = '@media (min-width:900px){.b{margin:2px}}';
+  const css = compile(left + middle + right);
+  expect(css.match(/@media/g)).toHaveLength(3);
+  expect(css).toMatch(/margin-left: 7px;[\s\S]*margin: 2px;[\s\S]*margin-right: 7px;/);
+  expect(
+    compile(left + middle.replace('margin:2px', 'color:red') + right).match(/@media/g)
+  ).toHaveLength(2);
+  for (const [wrapper, other] of [
+    ['@layer', '@layer'],
+    ['@layer a', '@layer b'],
+    ['@scope (.a)', '@scope (.b)']
+  ] as const) {
+    const pair = compile(`${wrapper}{${left}${right}}${other}{${left}${right}}`);
+    expect(pair.match(/@media/g), wrapper).toHaveLength(2);
+  }
 });

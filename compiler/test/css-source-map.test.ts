@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import postcss from 'postcss';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { createGssCompilerSession } from '../src/index.js';
 
@@ -940,6 +941,72 @@ it('keeps the source of each reopened query, frame and registration after media 
     expect(originalPositionFor(map, generatedPosition(css, token, occurrence))).toMatchObject({
       source: 'Media.gss',
       line
+    });
+  }
+});
+
+it('shares nested query prefixes across modules and slots without losing declaration sources', () => {
+  const session = createGssCompilerSession({ projectRoot: '/project', namingMode: 'production' });
+  const a = {
+    id: '/project/A.gss',
+    source:
+      '@layer ui { @media all { @supports (display:grid) {\n.a{color:red}\n.b{color:blue}\n} } }'
+  };
+  const b = {
+    id: '/project/B.gss',
+    source:
+      '@layer ui { @media all {\n@container (width > 1px){.b{opacity:.4}}\n@supports (display:grid){.b{display:block;display:grid}} } }'
+  };
+  const add = (sheet: typeof a) => expect(session.replaceStylesheet(sheet).diagnostics).toEqual([]);
+  add(b);
+  add(a);
+  const { css, sourceMap, manifest } = session.finalize();
+  const chain: string[] = [];
+  postcss.parse(css).walkAtRules((rule) => {
+    const parent = rule.parent;
+    chain.push(`${parent?.type === 'atrule' ? parent.name : 'root'}/${rule.name}`);
+  });
+  expect(chain).toEqual(['root/layer', 'layer/media', 'media/container', 'media/supports']);
+  expect(manifest.rules.map((r) => r.value)).toEqual(['.4', 'red', 'grid', 'blue']);
+  const map = new TraceMap(sourceMap);
+  for (const [file, line, token] of [
+    [a, 2, 'color: red'],
+    [a, 3, 'color: blue'],
+    [b, 2, 'opacity:'],
+    [b, 3, 'display: block'],
+    [b, 3, 'display: grid']
+  ] as const) {
+    expect(originalPositionFor(map, generatedPosition(css, token))).toMatchObject({
+      source: file.id.slice('/project/'.length),
+      line,
+      column: file.source.split('\n')[line - 1]!.lastIndexOf(token.replace(': ', ':'))
+    });
+  }
+  session.invalidate(a.id);
+  expect(session.finalize().css).not.toContain('color:');
+  add(a);
+  expect(session.finalize()).toMatchObject({ css, sourceMap, manifest });
+});
+
+it('shares queries across preserved and atomic selectors while mapping each asset and declaration', () => {
+  const session = createGssCompilerSession({ projectRoot: '/p' });
+  const source =
+    '@media all {\nbody{background-image:url(tile.svg)}\n:where(.card) > p{opacity:.7}\n.card{color:red}\n}';
+  const result = session.replaceStylesheet({
+    id: '/p/Card.gss',
+    source,
+    assetReferences: [{ url: 'tile.svg', identity: 'tile' }]
+  });
+  expect(result.diagnostics).toEqual([]);
+  const { css, sourceMap, manifest } = session.finalize({ resolveAssetUrl: () => '/image.svg' });
+  expect(css.match(/@media all/g)).toHaveLength(1);
+  expect(css).toContain('url("/image.svg")');
+  expect(manifest.preservedRules).toHaveLength(2);
+  const map = new TraceMap(sourceMap);
+  for (const [i, token] of ['background-image:', 'opacity:', 'color:'].entries()) {
+    expect(originalPositionFor(map, generatedPosition(css, token))).toMatchObject({
+      source: 'Card.gss',
+      line: i + 2
     });
   }
 });

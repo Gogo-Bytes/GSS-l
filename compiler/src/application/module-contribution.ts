@@ -32,7 +32,7 @@ import type { CssParserPort, ParsedStylesheet } from './css-parser-port.js';
 import { toLogicalModuleId } from './module-identity.js';
 import type { NameAllocatorPort } from './name-allocator.js';
 import type { PlannedDeclaration } from './planned-declaration.js';
-import { renderWrappedCss } from './render-wrapped-css.js';
+import { prepareStyleBlock, renderWrappedCss, type CssWrapper } from './render-wrapped-css.js';
 import { planResource, type PlannedResource } from './resource-planning.js';
 import { renderModuleCode, toScopeExports, type MutableScopeNode } from './scope-exports.js';
 import { bindScopeConditions, renderNativeSelector } from './selector-rendering.js';
@@ -41,6 +41,7 @@ import { collectAssetDependencies } from './stylesheet-assets.js';
 type PreservedRule = ParsedGlobalStyleRule & ParsedStyleRule;
 
 export type PlannedGlobalBlock = {
+  wrappers?: readonly CssWrapper[];
   order?: OrderableRule;
   definition?: {
     kind: 'keyframes' | 'property';
@@ -358,7 +359,7 @@ function buildPreservedBlocks(input: {
           offset: decl.source.start
         }));
       });
-      const css = renderWrappedCss(
+      const block = prepareStyleBlock(
         [
           `${selectorListBranch(globalRule, renderedSelector)} {`,
           ...physical.map(
@@ -386,8 +387,8 @@ function buildPreservedBlocks(input: {
         source: globalRule.source,
         sourceOrdinal: globalRule.sourceOrdinal,
         declarationOffsets: physical.map(({ offset }) => offset),
-        css,
-        ...bindCssAssets(css, bindings)
+        ...block,
+        ...bindCssAssets(block.css, bindings)
       });
     }
   }

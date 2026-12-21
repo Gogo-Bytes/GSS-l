@@ -59,32 +59,31 @@ export function compareRuleOrder(
   return compareCodeUnits(stableKey(left), stableKey(right));
 }
 
-// Compare a fixed projection before slots. Pairwise exceptions here would make
-// the output comparator non-transitive. Explicit media entries keep their old
-// positions, with unregistered siblings sharing the trailing media position.
-export function fixedConditions(chain: readonly OrderableCondition[], config: RuleOrderConfig) {
-  const registered = config.conditions?.media;
-  if (!registered?.length) {
-    return chain.filter((c) => c.kind !== 'media');
-  }
-  return chain.map((c) =>
-    c.kind === 'media' && !registered.includes(c.query) ? { ...c, query: '' } : c
-  );
-}
-
-// Nested scopes can select the same nearest root. Keep the scope position
-// relative to fixed conditions, but compare roots and limits only within a slot.
-function styleBand(chain: readonly OrderableCondition[], config: RuleOrderConfig) {
-  const fixed = fixedConditions(chain, config);
-  if (!fixed.some((condition) => condition.kind === 'scope')) {
-    return fixed;
-  }
+// A fixed projection keeps the comparator transitive. Resource definitions
+// participate in media ordering only, even inside other conditional groups.
+export function fixedConditions(
+  chain: readonly OrderableCondition[],
+  config: RuleOrderConfig,
+  subject: 'style' | 'resource'
+) {
   const band: OrderableCondition[] = [];
-  for (const condition of fixed) {
-    if (condition.kind !== 'scope') {
+  for (const condition of chain) {
+    const { kind, query } = condition;
+    if (
+      kind === 'media' ||
+      (subject === 'style' && (kind === 'supports' || kind === 'container'))
+    ) {
+      const registered = config.conditions?.[kind];
+      if (registered?.length) {
+        band.push(registered.includes(query) ? condition : { kind, query: '' });
+      }
+    } else if (subject === 'style' && kind === 'scope') {
+      // Nested scopes can select the same nearest root.
+      if (band.at(-1)?.kind !== 'scope') {
+        band.push({ kind, query: '' });
+      }
+    } else {
       band.push(condition);
-    } else if (band.at(-1)?.kind !== 'scope') {
-      band.push({ kind: 'scope', query: '' });
     }
   }
   return band;
@@ -95,7 +94,11 @@ export function compareConditionBands(
   right: readonly OrderableCondition[],
   config: RuleOrderConfig
 ): number {
-  return compareConditions(styleBand(left, config), styleBand(right, config), config);
+  return compareConditions(
+    fixedConditions(left, config, 'style'),
+    fixedConditions(right, config, 'style'),
+    config
+  );
 }
 
 // A strict within-slot order already preserves the edge. Equal keys must

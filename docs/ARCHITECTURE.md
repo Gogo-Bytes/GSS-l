@@ -34,7 +34,7 @@
    - **本地类优先**。同一模块内，纯全局规则先于本地原子规则输出。只有层叠需要比较输出顺序时，本地类才因此胜出。两类规则之间的源码先后不影响原子复用。详见[默认顺序与反例](PROPERTY-ORDER-DESIGN.md#global-before-local)。
 3. **约定优于配置的 `@media` / `@supports` / `@container` / `@layer`**
    - 零配置开箱即用：编译器内置确定性默认顺序，无需在宿主配置中预先登记媒体查询或层名称。
-   - 未配置时，同一模块、同层的媒体查询和 `@scope` 样式声明在其他条件相同时按作者顺序输出，作用域接近度由浏览器判断。同槽沿用简单断点先、复杂查询后的[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)。不同容器查询的默认排序保持原约定。
+   - 未配置时，同模块、同层的普通声明、`@media`、`@supports`、`@container` 和嵌套条件之间的平局按书写顺序裁决，作用域接近度由浏览器判断。同槽沿用简单断点先、复杂查询后的[条件排序](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)。最终排序后，相邻原子共享相同的查询包装前缀，不改变任何声明的位置。
    - `GssCompilerConfig` 中的 `layers` 与 `conditions` 仅在用户有特定顺序偏好时提供可选覆盖。
    - 每个匿名 `@layer { … }` 都有独立的编译器内部名称，层内按通常方式原子化和导出，最终 CSS 保留匿名块。详见[层与作用域的复用边界](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)。
    - `@import` 保留为浏览器导入，按逻辑模块 ID 和模块内声明顺序排列。字符串及 `url()` 写法都参与宿主 URL 绑定。导入前声明的层顺序必须保留，详见[样式表头部](PROPERTY-ORDER-DESIGN.md#stylesheet-header)。

@@ -1,10 +1,12 @@
 import type { ParsedCondition } from '../domain/parsed-stylesheet.js';
 
-export function renderWrappedCss(
+export type CssWrapper = { open: string; close: string };
+
+function prepareWrappedCss(
   lines: readonly string[],
   conditions: readonly ParsedCondition[],
   layer?: string | null
-): string {
+) {
   const wrappers = conditions.map(({ kind, query, renderedQuery }) =>
     query ? `@${kind} ${renderedQuery ?? query}` : `@${kind}`
   );
@@ -14,14 +16,41 @@ export function renderWrappedCss(
   if (layer && !depth) {
     wrappers.unshift(`@layer ${layer}`);
   }
-  if (wrappers.length === 0 && !depth) {
-    return lines.join('\n');
-  }
   const indent = '  '.repeat(depth + wrappers.length);
+  return {
+    css: lines.map((line) => indent + line).join('\n'),
+    wrappers: wrappers.map((wrapper, index) => {
+      const prefix = '  '.repeat(depth + index);
+      return { open: `${prefix}${wrapper} {`, close: `${prefix}}` };
+    })
+  };
+}
+
+export function prepareStyleBlock(
+  lines: readonly string[],
+  conditions: readonly ParsedCondition[],
+  layer?: string | null
+): { css: string; wrappers?: readonly CssWrapper[] } {
+  if (!conditions.length && !layer) {
+    return { css: lines.join('\n') };
+  }
+  return conditions.some(
+    ({ kind }) => kind === 'media' || kind === 'container' || kind === 'supports'
+  )
+    ? prepareWrappedCss(lines, conditions, layer)
+    : { css: renderWrappedCss(lines, conditions, layer) };
+}
+
+export function renderWrappedCss(
+  lines: readonly string[],
+  conditions: readonly ParsedCondition[],
+  layer?: string | null
+): string {
+  const { css, wrappers } = prepareWrappedCss(lines, conditions, layer);
   return [
-    ...wrappers.map((wrapper, index) => `${'  '.repeat(depth + index)}${wrapper} {`),
-    ...lines.map((line) => indent + line),
-    ...wrappers.map((_, index) => `${'  '.repeat(depth + wrappers.length - index - 1)}}`)
+    ...wrappers.map(({ open }) => open),
+    css,
+    ...wrappers.map(({ close }) => close).reverse()
   ].join('\n');
 }
 
