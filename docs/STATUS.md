@@ -6,7 +6,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 - [同规则简写回退](https://github.com/Gogo-Bytes/GSS-l/issues/83)保留被未展开简写覆盖的长手声明，也支持多个单边简写覆盖 `border-color` 的组合。浏览器拒绝新值时仍可使用原值。安全展开和跨规则回退的边界不变。
 - [不同作用域的声明顺序](https://github.com/Gogo-Bytes/GSS-l/issues/84)在同模块内保留等距、同权竞争的源码顺序。浏览器裁决实际距离。
-- [统一条件分级与查询块合并](https://github.com/Gogo-Bytes/GSS-l/issues/85)覆盖同模块内普通声明、媒体、功能和容器查询的交错竞争。最终产物按已排定顺序共享相邻原子的查询前缀，条件资源仍保留原有排序规则。
+- [统一条件分级与查询块合并](https://github.com/Gogo-Bytes/GSS-l/issues/85)覆盖同模块内普通声明、媒体、功能和容器查询的交错竞争。最终产物按已排定顺序共享相邻原子的查询前缀。
 
 - **CSS 原子化与跨文件复用**：废除旧版白名单门卫错误（`GSS1101`、`GSS1105`、`GSS1204`、`GSS1205`、`GSS1206`）与整文件非原子化回退（`GSS1104`）。未登记属性、厂商前缀、未来新属性、共存等权重状态（`:hover` vs `:focus`）、跨 `all: unset` 重置与兼容展开序列全部通过 `Bucket + OrderSlot` 机制直接原子化并支持跨文件去重复用。CSS 语法错误（`GSS1001`）、未支持的 @ 规则（`GSS1002`）、全局资源冲突（`GSS1301`）、工程路径／哈希冲突／非法兼容目标（`GSS1401`–`GSS1403`）与非法显式资产绑定（`GSS1501`）拒绝提交。
 - **自然选择器与 `:global` 语义**：`.class` 默认本地作用域路径；裸标签／属性／伪类（如 `.card p`、`.card > ul > li:first-child`）无需包裹 `:global()`；`:global(.cls)` 仅用于引用外部全局类名；不含本地类的纯全局规则（如 `body`、`*, *::before`、`:root`）原样作为全局样式输出。
@@ -49,7 +49,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 - CSS 解析与嵌套使用 PostCSS 工具链。属性写入依据 [Webref 生成表](../compiler/src/domain/webref-effects.generated.ts)和补充规则，[安全拆分](../compiler/src/domain/expand-safe-box.ts)另行判断。配置兼容目标时才使用 [Lightning CSS](../compiler/src/infrastructure/lightning-compatibility-transformer.ts) 做兼容转换。三引擎[属性写入审计](PROPERTY-ORDER-DESIGN.md#possible-writes)检查排序遗漏和剪枝所依赖的简写重置，最终计算值仍由浏览器验证。
 
 - [模块内分级](PROPERTY-ORDER-DESIGN.md#rank-plan)已按 [#73](https://github.com/Gogo-Bytes/GSS-l/issues/73) 实施。默认 rank 1，合并安全的同值写入后分级。同级条件顺序已能保证作者顺序时不升级。正反断点的两模块共享三个版本。显式配置与源码冲突的最终优先级仍待决定。
-- 同文件同层的同名 `@keyframes` 与 `@property` 保留未配置的媒体竞争顺序。先写 640px 的 0.4，再写 1200px 横屏的 0.8，1280px 横屏下两者均为 0.8。顺序互换均为 0.4。同上下文的冲突诊断及跨文件动画名约定保持不变。
+- [同文件同层的同名资源 #86](https://github.com/Gogo-Bytes/GSS-l/issues/86) 中，`@keyframes` 与 `@property` 分别保留未配置的媒体、功能和容器查询与无条件定义的竞争顺序。先写 640px 的 0.4，再写 1200px 横屏的 0.8，1280px 横屏下两者均为 0.8。顺序互换均为 0.4。同上下文的冲突诊断及跨文件动画名约定保持不变。
 - GSS 采用[静态层序](PROPERTY-ORDER-DESIGN.md#static-layer-order)。条件内首次出现的层也参与登记，视口变化不改变层序。可通过 `config.layers` 显式指定顺序。
 - [跨规则的 `all`](PROPERTY-ORDER-DESIGN.md#cross-rule-all) 默认先于具体属性输出。上一层为红色时，本层的 `.card { color: blue } .card { all: revert-layer }` 在 GSS 中显示蓝色。需要回退到红色时，将两条声明按原顺序写入同一规则。
 - [可能竞争的兼容属性](PROPERTY-ORDER-DESIGN.md#possible-writes)保留各自的拼写和必要顺序。`background-blend-mode:multiply; background:red` 保留两条声明，浏览器决定重置行为。旧式逻辑属性仍遵守 GSS 逻辑在前、物理在后的顺序。

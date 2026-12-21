@@ -55,6 +55,10 @@ export type ParsedCondition = {
   scopeModule?: string;
 };
 
+export function isQueryCondition({ kind }: ParsedCondition): boolean {
+  return kind === 'media' || kind === 'supports' || kind === 'container';
+}
+
 export type ParsedSelectorNode = {
   readonly name: string;
   /** Leading non-class compound prefix such as `button` or `#hero` on `button.btn`. */

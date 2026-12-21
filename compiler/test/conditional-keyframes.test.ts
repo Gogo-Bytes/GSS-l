@@ -288,12 +288,14 @@ describe('conditional keyframe definitions within one Module', () => {
   });
 });
 
-describe('conditional resources follow module media order', () => {
+describe('conditional resources follow module order', () => {
   const definition = (n: number) =>
     `@keyframes pulse{to{opacity:.${n}}}@property --tone{syntax:"<number>";inherits:false;initial-value:.${n}}`;
   const base = definition(2);
   const narrow = '@media (min-width:640px){' + definition(4) + '}';
   const wide = '@media (min-width:1024px){' + definition(8) + '}';
+  const grid = '@supports (display:grid){' + definition(4) + '}';
+  const panel = '@container panel (min-width:1px){' + definition(8) + '}';
   const values = (css: string, prop: string) =>
     [...css.matchAll(new RegExp(prop + ':\\s*\\.(\\d)', 'g'))].map((match) => Number(match[1]));
 
@@ -301,6 +303,13 @@ describe('conditional resources follow module media order', () => {
     [wide + narrow + base, [8, 4, 2]],
     [base + narrow + wide, [2, 4, 8]],
     [wide + base + narrow, [8, 2, 4]],
+    [grid + base, [4, 2]],
+    [panel + base, [8, 2]],
+    [panel + grid + base, [8, 4, 2]],
+    [base + grid + panel, [2, 4, 8]],
+    ['@supports (display:grid){' + narrow + '}@supports (color:red){' + wide + '}', [4, 8]],
+    ['@layer theme{' + grid + wide + base + '}', [4, 8, 2]],
+    ['@layer {' + panel + narrow + base + '}', [8, 4, 2]],
     ['@layer theme{' + wide + narrow + base + '}', [8, 4, 2]],
     ['@layer {' + wide + narrow + base + '}', [8, 4, 2]],
     [wide.replace('pulse', '"pulse"') + base, [8, 2]]
@@ -312,11 +321,29 @@ describe('conditional resources follow module media order', () => {
     expect(values(css, 'initial-value')).toEqual(expected);
   });
 
-  it('keeps separate supports contexts at their prior positions', () => {
-    const session = createGssCompilerSession({ projectRoot: '/project' });
-    const source = '@supports (display:grid){' + narrow + '}@supports (color:red){' + wide + '}';
-    expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
-    expect(values(session.finalize().css, 'initial-value')).toEqual([4, 8]);
+  it('keeps explicitly configured resource groups at their original positions', () => {
+    const session = createGssCompilerSession({
+      projectRoot: '/project',
+      conditions: { supports: ['(display:grid)'], container: ['panel (min-width:1px)'] }
+    });
+    for (const [source, expected] of [
+      [grid + base, [2, 4]],
+      [panel + base, [2, 8]]
+    ] as const) {
+      expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
+      const { css } = session.finalize();
+      expect(values(css, 'opacity')).toEqual(expected);
+      expect(values(css, 'initial-value')).toEqual(expected);
+    }
+    const unlisted =
+      '@supports (display:flex){@keyframes pulse{to{opacity:.4}}}' +
+      '@supports (color:red){@keyframes pulse{to{opacity:.8}}}';
+    expect(session.replaceStylesheet({ id, source: unlisted }).committed).toBe(true);
+    expect(values(session.finalize().css, 'opacity')).toEqual([8, 4]);
+    const sameGroup =
+      '@supports (display:grid){@keyframes "pulse"{to{opacity:.4}}@keyframes pulse{to{opacity:.8}}}';
+    expect(session.replaceStylesheet({ id, source: sameGroup }).committed).toBe(true);
+    expect(values(session.finalize().css, 'opacity')).toEqual([8, 4]);
   });
 
   it('uses the last occurrence of a repeated definition and retains both origins', () => {
@@ -328,9 +355,12 @@ describe('conditional resources follow module media order', () => {
     expect(manifest.resources.filter((r) => r.origins.length === 2)).toHaveLength(2);
   });
 
-  it('keeps a shared property between both owners’ conditional definitions', () => {
+  it.each([
+    [narrow, wide],
+    [grid, panel]
+  ])('keeps a shared property between both owners’ conditional definitions', (first, last) => {
     const property = (text: string) => text.replace(/@keyframes pulse\{to\{[^}]+\}\}/g, '');
-    const inputs = [property(narrow + base), property(base + wide)];
+    const inputs = [property(first + base), property(base + last)];
     const session = createGssCompilerSession({ projectRoot: '/project' });
     for (const i of [1, 0]) {
       expect(

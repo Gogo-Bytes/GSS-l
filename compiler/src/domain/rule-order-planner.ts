@@ -1,6 +1,6 @@
 import { compareCodeUnits } from './compare-code-units.js';
 import { comparePropertyRenderOrder } from './module-order-policy.js';
-import type { ParsedCondition } from './parsed-stylesheet.js';
+import { isQueryCondition, type ParsedCondition } from './parsed-stylesheet.js';
 
 export type OrderableCondition = ParsedCondition;
 
@@ -59,8 +59,18 @@ export function compareRuleOrder(
   return compareCodeUnits(stableKey(left), stableKey(right));
 }
 
-// A fixed projection keeps the comparator transitive. Resource definitions
-// participate in media ordering only, even inside other conditional groups.
+// Configured supports and container queries keep their original resource positions.
+export function isResourceOrderQuery(
+  condition: OrderableCondition,
+  config: RuleOrderConfig
+): boolean {
+  return (
+    condition.kind === 'media' ||
+    (isQueryCondition(condition) && !config.conditions?.[condition.kind]?.length)
+  );
+}
+
+// A fixed projection keeps the comparator transitive.
 export function fixedConditions(
   chain: readonly OrderableCondition[],
   config: RuleOrderConfig,
@@ -70,8 +80,7 @@ export function fixedConditions(
   for (const condition of chain) {
     const { kind, query } = condition;
     if (
-      kind === 'media' ||
-      (subject === 'style' && (kind === 'supports' || kind === 'container'))
+      subject === 'style' ? isQueryCondition(condition) : isResourceOrderQuery(condition, config)
     ) {
       const registered = config.conditions?.[kind];
       if (registered?.length) {

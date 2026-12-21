@@ -2331,11 +2331,21 @@ async function checkConditionalResources(browser) {
     const base = definition('.2');
     const narrow = '@media (min-width:640px){' + definition('.4') + '}';
     const wide = '@media (min-width:1200px) and (orientation:landscape){' + definition('.8') + '}';
+    const grid = '@supports (display:grid){' + definition('.4') + '}';
+    const container = '@container (min-width:1px){' + definition('.8') + '}';
+    const nested = '@supports (display:grid){' + wide + '}';
     const session = createGssCompilerSession({ projectRoot: '/p' });
     for (const [definitions, expected] of [
       [base + narrow + wide, ['0.2', '0.4', '0.8']],
       [base + wide + narrow, ['0.2', '0.4', '0.4']],
-      [wide + narrow + base, ['0.2', '0.2', '0.2']]
+      [wide + narrow + base, ['0.2', '0.2', '0.2']],
+      [grid + base, ['0.2', '0.2', '0.2']],
+      [base + grid, ['0.4', '0.4', '0.4']],
+      [container + base, ['0.2', '0.2', '0.2']],
+      [base + container, ['0.8', '0.8', '0.8']],
+      [nested + narrow + base, ['0.2', '0.2', '0.2']],
+      [base + narrow + nested, ['0.2', '0.4', '0.8']],
+      [base + '@supports not (display:grid){' + wide + '}', ['0.2', '0.2', '0.2']]
     ]) {
       const source = definitions + '.card{animation:fade 1s both paused}';
       const id = '/p/Motion.gss';
@@ -2345,7 +2355,9 @@ async function checkConditionalResources(browser) {
         [source, 'card'],
         [session.finalize().css, cls]
       ]) {
-        await page.setContent(`<style>${css}</style><div class="${name}"></div>`);
+        await page.setContent(
+          `<style>${css}</style><main style="container-type:inline-size"><div class="${name}"></div></main>`
+        );
         for (const i of [0, 1, 2, 1, 0]) {
           await page.setViewportSize({ width: [500, 800, 1280][i], height: 480 });
           const values = await page.locator('div').evaluate((node) => {

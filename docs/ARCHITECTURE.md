@@ -55,7 +55,7 @@
 4. **Optimize（等价优化）**：执行同路径确定性覆盖剪枝与安全静态盒属性展开。[可能互相覆盖的声明](PROPERTY-ORDER-DESIGN.md#possible-writes)参与排序，只有确定的写入才可用于剪枝。
 5. **Emit & Session（规范身份、短名分配与快照）**：以唯一结构化规范身份分配确定性类名（生产模式 9 字符 `g` + 48-bit SHA-256 `base64url`，开发模式 `g-<prop>-<val>-<digest>`），汇总输出全局去重 CSS、SourceMap v3 与 Manifest。
 
-**模块内排序与跨模块复用**。同级条件顺序能保序时复用该级，反向或同条件竞争才升一级。模块独立规划，聚合时复用完整身份相同的原子。同模块同层的同名动画和注册属性共用媒体保序规则，保留资源身份。算法、反例和显式配置的未决边界见[模块内分级设计](PROPERTY-ORDER-DESIGN.md#rank-plan)。
+**模块内排序与跨模块复用**。同级条件顺序能保序时复用该级，反向或同条件竞争才升一级。模块独立规划，聚合时复用完整身份相同的原子。同模块同层的同名动画和注册属性沿用[三类查询的保序规则](PROPERTY-ORDER-DESIGN.md#responsive-condition-order)，只调整同种资源的输出位置，保留资源身份。算法、反例和显式配置的未决边界见[模块内分级设计](PROPERTY-ORDER-DESIGN.md#rank-plan)。
 
 [层序在编译时确定](PROPERTY-ORDER-DESIGN.md#static-layer-order)，条件内首次声明的层也参与登记。同层内没有其他保序约束时，[跨规则的 `all`](PROPERTY-ORDER-DESIGN.md#cross-rule-all) 默认先于具体属性输出，同一规则内的重置保留声明顺序。
 

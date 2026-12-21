@@ -1,4 +1,4 @@
-import type { ParsedCondition } from '../domain/parsed-stylesheet.js';
+import { isQueryCondition, type ParsedCondition } from '../domain/parsed-stylesheet.js';
 
 export type CssWrapper = { open: string; close: string };
 
@@ -34,9 +34,7 @@ export function prepareStyleBlock(
   if (!conditions.length && !layer) {
     return { css: lines.join('\n') };
   }
-  return conditions.some(
-    ({ kind }) => kind === 'media' || kind === 'container' || kind === 'supports'
-  )
+  return conditions.some(isQueryCondition)
     ? prepareWrappedCss(lines, conditions, layer)
     : { css: renderWrappedCss(lines, conditions, layer) };
 }
