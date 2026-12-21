@@ -23,6 +23,7 @@
    - **真实结构由浏览器判断。** 导出路径不指定元素只能充当父节点或子节点。对 `.p[x] > .p[y] strong`，即使两层都用 `styles.p.p`，只要外层有 `x`、内层有 `y` 且为直接子元素，内层的 `strong` 后代就应命中。去掉 `x` 或在两层之间插入无关节点则不命中。对 `.p + .p`，中间元素既是前一对的目标，也能作为后一对的来源。
    - 解析器把函数参数中的点号标为 class 时，编译器还会检查 CSS 词法。比如 `:future(1.5px, .item)` 只改写 `.item`，转义数字开头的类仍能导出。`::view-transition-old(*.hero)` 中的 `hero` 属于过渡名称匹配，原子和保留选择器都不把它当作 DOM class。
    - `:global(.cls)` 仅用于显式引用外部普通全局类名。
+   - [嵌套子规则继承父选择器的有效性](https://github.com/Gogo-Bytes/GSS-l/issues/87)。展开引入的 `:is()` 不能使原本无效的普通父列表部分生效。
    - 嵌套选择器中的 `[lang|=en]`、`[data-key="a|b"]` 与 `.a\|b` 均按原生语义解析。`.box { & > .a\|b { … } }` 与 `.box > .a\|b { … }` 生成相同的 `styles.box['a|b']`，仍要求直接子元素关系。展开时保留嵌套块前后的声明次序和各自的源码位置。
    - `@scope (.panel) to (.stop) { .card { … } }` 的根和边界均绑定本地标记，分别挂载 `styles.panel` 与 `styles.stop`。内部仍使用 `styles.card`。浏览器根据真实 DOM 判断作用域，`@scope` 不会自动增加路径前缀。外部根可以写成 `@scope (:global(.panel))`。
    - `.panel { @scope (&) { color: red } }` 用父选择器绑定作用域起点。直接写在作用域中的声明以零权重匹配作用域根。详见[嵌套和声明顺序](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)。

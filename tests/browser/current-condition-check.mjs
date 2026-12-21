@@ -713,6 +713,29 @@ export async function checkStyleRuleLists(browser) {
       await check(`${base}.card,.item,.123{opacity:.5}`, ['0.8', '1'], preserved);
       await check(String.raw`${base}.card,.item,.\31 23{opacity:.5}`, ['0.5', '0.5'], preserved);
       await check(`${base}.card,.item,{opacity:.5}`, ['0.8', '1'], preserved);
+      for (const nested of [
+        '.card,.item:unsupported{&{opacity:.5}}',
+        '.card,.item,{&{opacity:.5}}',
+        '.card,>.item{&{opacity:.5}}',
+        '.card,.item > > .card{&{opacity:.5}}',
+        '.card,.item:unsupported{@scope (&){opacity:.5!important}}',
+        '.card,.item:unsupported{@media all{&{&{opacity:.5}}}}',
+        '.card,.item{&,:unsupported{&{opacity:.5}}}',
+        '.item:unsupported{:is(&,.card){opacity:.5}}'
+      ]) {
+        await check(base + nested, ['0.8', '1'], preserved);
+      }
+      await check(
+        `${base}.item{opacity:1}.card,.item:unsupported{@scope{.card{opacity:.5!important}}}`,
+        ['0.8', '1'],
+        preserved
+      );
+      await check(`${base}:is(.card,.item:unsupported){&{opacity:.5}}`, ['0.5', '1'], preserved);
+      await check(
+        `${base}:where(.card,.item:unsupported){&{opacity:.5!important}}`,
+        ['0.5', '1'],
+        preserved
+      );
       // A nested forgiving list drops only its invalid option; :not() does not.
       await check(
         `${base}.card,.item:is([data-mode="on" s],[data-mode="ON"]){opacity:.5}`,

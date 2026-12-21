@@ -122,17 +122,22 @@ export function collectExternalClassesAndCheckLocal(
   return { hasLocalClass, hasExplicitGlobal };
 }
 
-function unwrapGlobalNodes(branch: selectorParser.Selector): string {
+function cloneWithoutGlobals(branch: selectorParser.Selector) {
   const clone = branch.clone();
   const globals: Pseudo[] = [];
   clone.walkPseudos((pseudo) => {
-    if (pseudo.value === ':global' && pseudo.nodes.length === 1) {
+    if (asciiLowercase(pseudo.value) === ':global' && pseudo.nodes.length === 1) {
       globals.push(pseudo);
     }
   });
   for (const pseudo of globals.reverse()) {
     pseudo.replaceWith(...[...pseudo.nodes[0]!.nodes]);
   }
+  return clone;
+}
+
+function unwrapGlobalNodes(branch: selectorParser.Selector): string {
+  const clone = cloneWithoutGlobals(branch);
   if (clone.first) {
     clone.first.spaces.before = '';
   }
@@ -141,7 +146,8 @@ function unwrapGlobalNodes(branch: selectorParser.Selector): string {
 
 export function parseRuleBranches(
   rule: postcss.Rule,
-  externalClasses: Set<string>
+  externalClasses: Set<string>,
+  ancestorGuard = ''
 ): readonly ParsedRuleBranch[] | undefined {
   const root = selectorParser().astSync(rule);
 
@@ -161,7 +167,7 @@ export function parseRuleBranches(
     }
   });
 
-  const selectorListGuard = nativeListGuard(root);
+  const selectorListGuard = ancestorGuard + (nativeListGuard(root) ?? '');
   const expandedBranches = root.nodes.flatMap(distributeLeadingLocalIs);
   const results: ParsedRuleBranch[] = [];
 
@@ -221,9 +227,15 @@ export function parseRuleBranches(
   return results.length > 0 ? results : undefined;
 }
 
-function nativeListGuard(root: selectorParser.Root): string | undefined {
+export function nativeListGuard(
+  root: selectorParser.Root,
+  context: 'flat' | 'parent' | 'relative' = 'flat'
+): string | undefined {
   const trailingComma = 'trailingComma' in root && root.trailingComma === true;
-  if (!trailingComma && root.nodes.length < 2) {
+  if (trailingComma || root.nodes.some((branch) => !branch.nodes.length)) {
+    return ',';
+  }
+  if (context === 'flat' && root.nodes.length < 2) {
     return undefined;
   }
   const guards = new Set<string>();
@@ -231,17 +243,19 @@ function nativeListGuard(root: selectorParser.Root): string | undefined {
     node.type === 'class' && /^[ \t\n\r\f]*\.[A-Za-z_][\w-]*[ \t\n\r\f]*$/.test(node.toString());
 
   for (const branch of root.nodes) {
-    const native = branch.clone();
-    const globals: Pseudo[] = [];
-    native.walkPseudos((node) => {
-      if (node.value === ':global' && node.nodes.length === 1) {
-        globals.push(node);
+    const native = cloneWithoutGlobals(branch);
+    if (native.first?.type === 'combinator') {
+      if (context !== 'relative') {
+        return ',';
       }
-    });
-    for (const node of globals.reverse()) {
-      node.replaceWith(...[...node.nodes[0]!.nodes]);
+      native.prepend(selectorParser.className({ value: 'g' }));
     }
-    if (native.nodes.every((node) => node.type === 'combinator' || plainClass(node))) {
+    if (context !== 'flat') {
+      native.walkNesting((node) => {
+        node.replaceWith(selectorParser.className({ value: 'g' }));
+      });
+    }
+    if (splitTopLevelCompounds(native.nodes)?.every(({ nodes }) => nodes.every(plainClass))) {
       continue;
     }
     native.walkClasses((node) => {
@@ -254,8 +268,7 @@ function nativeListGuard(root: selectorParser.Root): string | undefined {
     }
     guards.add(`, :not(*) ${native}`);
   }
-  const combined = [...guards].join('') + (trailingComma ? ',' : '');
-  return combined || undefined;
+  return [...guards].join('') || undefined;
 }
 
 function splitTopLevelCompounds(nodes: readonly Node[]): RawCompound[] | undefined {

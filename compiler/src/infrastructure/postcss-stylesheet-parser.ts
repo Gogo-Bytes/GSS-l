@@ -28,6 +28,7 @@ import {
   normalizeAuthoredAtRules
 } from './postcss-at-rules.js';
 import { declarationSource, readDeclaration } from './postcss-declaration.js';
+import { NestedSelectorGuards } from './postcss-nesting-guards.js';
 import {
   parseFontFaceResource,
   parseKeyframesRegistration,
@@ -74,7 +75,8 @@ function prepareAuthoredSelectors(
   authored: postcss.Root,
   id: string,
   source: string,
-  spanOf: SourceSpanReader
+  spanOf: SourceSpanReader,
+  guards: NestedSelectorGuards
 ): ParsedStylesheet | undefined {
   let selectorFailure: ParsedStylesheet | undefined;
   authored.walkRules((rule) => {
@@ -98,6 +100,7 @@ function prepareAuthoredSelectors(
         selectorFailure = syntaxFailure(id, { start, end });
         return false;
       }
+      guards.record(rule, selRoot);
       if (rule.selector.includes('|') && inStyleRule(rule)) {
         makeNestingExplicit(selRoot);
         rule.selector = selRoot.toString();
@@ -221,6 +224,7 @@ type StylesheetWalkState = {
   source: string;
   moduleId: string;
   spanOf: SourceSpanReader;
+  guards: NestedSelectorGuards;
   diagnostics: GssDiagnostic[];
   rules: ParsedStyleRule[];
   globalRules: ParsedGlobalStyleRule[];
@@ -240,10 +244,11 @@ function parseAndNormalizeStylesheet(
 ): ParsedStylesheet {
   const authored = parseAuthoredStylesheet(id, source);
   const spanOf = collectAuthoredSpans(authored, id);
+  const guards = new NestedSelectorGuards();
 
   const failure =
     normalizeAuthoredAtRules(authored, spanOf) ??
-    prepareAuthoredSelectors(authored, id, source, spanOf);
+    prepareAuthoredSelectors(authored, id, source, spanOf, guards);
   if (failure) {
     return failure;
   }
@@ -263,6 +268,7 @@ function parseAndNormalizeStylesheet(
     source,
     moduleId,
     spanOf,
+    guards,
     diagnostics: [],
     rules: [],
     globalRules: [],
@@ -460,7 +466,8 @@ function visitRuleNode(
     });
   }
 
-  const parsedBranches = parseRuleBranches(node, state.externalClassSet);
+  const ancestorGuard = state.guards.forRule(node, conditions);
+  const parsedBranches = parseRuleBranches(node, state.externalClassSet, ancestorGuard);
   if (!parsedBranches) {
     return syntaxFailure(state.id, state.spanOf(node));
   }
@@ -476,6 +483,7 @@ function visitRuleNode(
     state.globalRules.push({
       source: ruleSpan,
       selector: parsedBranches.map((branch) => branch.selector).join(', '),
+      ...(ancestorGuard ? { selectorListGuard: ancestorGuard } : {}),
       conditions,
       layer,
       declarations,

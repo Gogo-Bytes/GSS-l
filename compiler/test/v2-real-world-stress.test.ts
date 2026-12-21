@@ -1,3 +1,4 @@
+import postcss from 'postcss';
 import { describe, expect, it } from 'vitest';
 import { createGssCompilerSession } from '../src/index.js';
 
@@ -263,6 +264,25 @@ describe('V2 real-world multi-file stress, atomic reuse, and modern CSS parity',
       sources: ['A.gss', 'B.gss']
     });
     expect(session.getScopeSchema('/app/C.gss')!.exports.flat!.selfClassName).not.toBe(name);
+  });
+
+  it('keeps parent list validity through nested conditions without guarding authored :is() alternatives', () => {
+    const session = createGssCompilerSession({ projectRoot: '/app' });
+    const id = '/app/A.gss';
+    const source =
+      '.a,.b:unsupported{@media all{&{&{opacity:.2}}}}' + ':is(.a,.b:unsupported){opacity:.8}';
+    expect(session.replaceStylesheet({ id, source }).diagnostics).toEqual([]);
+    const { css } = session.finalize();
+    const selectors = new Map<string, string>();
+    postcss.parse(css).walkDecls('opacity', (decl) => {
+      selectors.set(decl.value, (decl.parent as postcss.Rule).selector);
+    });
+    expect(selectors.get('.2')).toContain(', :not(*) .g:unsupported');
+    expect(selectors.get('.8')).not.toContain(':not(*)');
+    expect(Object.keys(session.getScopeSchema(id)!.exports).sort()).toEqual(['a', 'b']);
+    const global = '.a,.b:GLOBAL(.outside){&{opacity:.5}}';
+    expect(session.replaceStylesheet({ id, source: global }).diagnostics).toEqual([]);
+    expect(session.finalize().css).not.toMatch(/:global\(/i);
   });
 
   it('leaves malformed alternatives in a forgiving :is() list for the browser', () => {

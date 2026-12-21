@@ -72,6 +72,8 @@ styles.a.b = "redAtom blueAtom"
 
 在不能解析 `s` 标志的浏览器，第二条规则整体无效，`<div className={styles.card} />` 保持 `0.8`；若把逗号两侧写成两条独立规则，`.card` 则为 `0.5`。在能解析列表的浏览器，只有 `.card` 命中时不能借用 `.item` 分支的属性强度。GSS 拆分 ownership 分支时，必要处附加永不匹配的 `:not(*) …` 分支，让浏览器检查同一列表的原生语法；这些分支不导出 marker，也不改变真正命中分支的强度。可能被浏览器丢弃的列表不能剪掉独立规则的声明，也不能与独立 atom 混用。atomic 与 preserved 均遵守此约束，不引入浏览器支持表，也不改变嵌套 `:is()`、`:where()` 或 `:has()` 自身的列表语义。[Selectors 4：选择器列表](https://www.w3.org/TR/selectors-4/#selector-list) · [原生与 Compiler 对照](../tests/browser/current-condition-check.mjs)
 
+[嵌套规则继承父选择器的有效性](https://github.com/Gogo-Bytes/GSS-l/issues/87)。例如 `.card, .item:unsupported { & { opacity: .5 } }` 在不支持该伪类的浏览器中整组失效。即使展开后用 `:is()` 表达父选择器，子规则也必须保留父列表的有效性检查。作者直接写的 `:is(.card, .item:unsupported)` 则仍可通过 `.card` 匹配。检查不增加导出、权重或真实 DOM 条件。
+
 ### 正确性基线与优化分离
 
 负责人在 #45 的后续讨论中同意：暂停逐项扩选择器白名单，先确立保留 GSS 语义的正确性基线，再逐步分离语义解释与优化。**获准的是该方向及设计核查，不是以下候选模型已定稿，也不是放开现有拒绝行为。** 本节为设计探索；当前实现仍以上述工作流及既有契约为准。[当前讨论与证据](https://github.com/Gogo-Bytes/GSS-l/issues/45)。
