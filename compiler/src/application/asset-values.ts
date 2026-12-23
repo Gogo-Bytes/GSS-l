@@ -3,6 +3,7 @@ import { parseCss } from '../infrastructure/parse-css.js';
 import type { ParsedDeclaration } from '../domain/parsed-stylesheet.js';
 import { propertySpelling } from '../domain/declaration-name.js';
 import { assetOccurrences, serializeString } from '../domain/css-syntax.js';
+import { conditionQuery } from '../infrastructure/postcss-at-rules.js';
 import { readDeclaration } from '../infrastructure/postcss-declaration.js';
 
 export type AssetBindings = ReadonlyMap<string, string>;
@@ -100,7 +101,7 @@ export function bindCssAssets(
     }
     const children = node.nodes?.map(describe) ?? [];
     if (node.type === 'atrule') {
-      return ['at-rule', node.name, node.params, children];
+      return ['at-rule', node.name, conditionQuery(node), children];
     }
     if (node.type === 'rule') {
       return ['rule', node.selector, children];

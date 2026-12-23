@@ -417,7 +417,10 @@ export function declarationValue(
     return exact;
   }
   if (exact.value !== parsed.value && exact.value.includes('/*')) {
-    const significant = (slice: string) => cssTokens(slice).filter((token) => !isTrivia(token));
+    if (isCustomProperty) {
+      return exact;
+    }
+    const significant = (text: string) => cssTokens(text).filter((token) => !isTrivia(token));
     const left = significant(exact.value);
     const right = significant(parsed.value);
     const differs =
@@ -433,6 +436,43 @@ export function declarationValue(
     }
   }
   return parsed;
+}
+
+function styleFunctionSpans(text: string): [number, number][] {
+  const { tokens, after } = pairComponentBlocks(text);
+  const spans: [number, number][] = [];
+  for (let i = 0; i < tokens.length;) {
+    const token = tokens[i]!;
+    const isStyle =
+      token.type === TokenType.Function &&
+      asciiLowercase(decodeIdentToken(text, token).value) === 'style';
+    if (isStyle) {
+      const next = after.get(i) ?? i + 1;
+      spans.push([token.start, tokens[next - 1]!.end]);
+      i = next;
+    } else {
+      i += 1;
+    }
+  }
+  return spans;
+}
+
+export function containerConditionQuery(raw: string | undefined, normalized: string): string {
+  if (raw === undefined || raw === normalized || !raw.includes('/*')) {
+    return normalized;
+  }
+  const rawSpans = styleFunctionSpans(raw);
+  const normSpans = styleFunctionSpans(normalized);
+  if (rawSpans.length !== normSpans.length) {
+    return raw;
+  }
+  let result = '';
+  let offset = 0;
+  for (const [i, [start, end]] of normSpans.entries()) {
+    result += normalized.slice(offset, start) + raw.slice(...rawSpans[i]!);
+    offset = end;
+  }
+  return result + normalized.slice(offset);
 }
 
 function parseStaticUrlSlice(text: string): string | undefined {

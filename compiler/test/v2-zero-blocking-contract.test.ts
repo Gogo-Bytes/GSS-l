@@ -853,3 +853,82 @@ it('keeps query runs separated by competing writes and layer or scope boundaries
     expect(pair.match(/@media/g), wrapper).toHaveLength(2);
   }
 });
+
+it('keeps comments in custom properties and @container style() queries without conflating distinct rules', () => {
+  const session = createGssCompilerSession({ projectRoot: '/project' });
+  const compile = (source: string) => {
+    const result = session.replaceStylesheet({ id: '/project/StyleQuery.gss', source });
+    expect(result.diagnostics).toEqual([]);
+    return { exports: result.module!.scopeSchema.exports, snapshot: session.finalize() };
+  };
+
+  const forward = compile(
+    '.a{--v:2px /*sp*/ 5px;}@container style(--v: 2px  5px){.b{opacity:.25}}'
+  );
+  expect(forward.snapshot.css).toContain('--v: 2px /*sp*/ 5px;');
+  expect(forward.snapshot.css).toContain('@container style(--v: 2px  5px) {');
+
+  const reverse = compile(
+    '.a{--v:2px  5px;}@container style(--v: 2px /*sp*/ 5px){.b{opacity:.25}}'
+  );
+  expect(reverse.snapshot.css).toContain('--v: 2px  5px;');
+  expect(reverse.snapshot.css).toContain('@container style(--v: 2px /*sp*/ 5px) {');
+
+  const nested = compile(
+    '.a{--v:2px /*sp*/ 5px;}.b{@container style(--v: 2px /*sp*/ 5px){opacity:.25}}'
+  );
+  expect(nested.snapshot.css).toContain('--v: 2px /*sp*/ 5px;');
+  expect(nested.snapshot.css).toContain('@container style(--v: 2px /*sp*/ 5px) {');
+
+  const distinct = compile(
+    '@container style(--v: 2px /*sp*/ 5px){.a{opacity:.25}}' +
+      '@container style(--v: 2px  5px){.b{opacity:.25}}' +
+      '@container style(--v: 2px /*other*/ 5px){.c{opacity:.25}}' +
+      '.d{--v:2px /*sp*/ 5px}.e{--v:2px  5px}.f{--v:2px /*other*/ 5px}' +
+      '.g{--v:2px /*tail*/}.h{--v:2px}'
+  );
+  const { a, b, c, d, e, f, g, h } = distinct.exports;
+  expect(new Set([a, b, c].map((node) => node!.selfClassName)).size).toBe(3);
+  expect(new Set([d, e, f].map((node) => node!.selfClassName)).size).toBe(3);
+  expect(g!.selfClassName).toBe(h!.selfClassName);
+  expect(distinct.snapshot.manifest.rules).toHaveLength(7);
+
+  const normalized = compile(
+    '.a{margin:2px /*sp*/ 5px}' +
+      '@container (min-width: 10px /*note*/){.b{opacity:.5}}' +
+      '@media (min-width: 10px /*note*/){.c{opacity:.5}}' +
+      '@supports (display: grid /*note*/){.d{opacity:.5}}'
+  );
+  expect(normalized.snapshot.css).toContain('margin: 2px  5px;');
+  expect(normalized.snapshot.css).toContain('@container (min-width: 10px ) {');
+  expect(normalized.snapshot.css).toContain('@media (min-width: 10px ) {');
+  expect(normalized.snapshot.css).toContain('@supports (display: grid ) {');
+
+  const escaped = compile(
+    '@container (width > 4p\\78\t/*external*/) and style(--v:2px /*sp*/ 5px){.a{opacity:.25}}' +
+      '@container (width > 4p\\78\t) and style(--v:2px /*sp*/ 5px){.b{opacity:.25}}'
+  );
+  expect(escaped.exports.a!.selfClassName).toBe(escaped.exports.b!.selfClassName);
+
+  const resourceQuery = (comment: string) =>
+    `@container style(--v:2px ${comment} 5px){@keyframes example{from{background-image:url("./x.png")}to{opacity:1}}}`;
+  const resourceSource = ['/*sp*/', '', '/*other*/'].map(resourceQuery).join('');
+  for (const compatibilityTargetStages of [undefined, [{ chrome: '145' }]]) {
+    const resourceSession = createGssCompilerSession({
+      projectRoot: '/project',
+      ...(compatibilityTargetStages ? { compatibilityTargetStages } : {})
+    });
+    const bound = resourceSession.replaceStylesheet({
+      id: '/project/StyleResource.gss',
+      source: resourceSource,
+      assetReferences: [{ url: './x.png', identity: 'x' }]
+    });
+    expect(bound.diagnostics).toEqual([]);
+    const resourceSnapshot = resourceSession.finalize({ resolveAssetUrl: (id) => `/${id}` });
+    expect(resourceSnapshot.manifest.resources).toHaveLength(3);
+    expect(resourceSnapshot.css).toContain('@container style(--v:2px /*sp*/ 5px) {');
+    expect(resourceSnapshot.css).toContain('@container style(--v:2px  5px) {');
+    expect(resourceSnapshot.css).toContain('@container style(--v:2px /*other*/ 5px) {');
+    expect(resourceSnapshot.css.match(/url\("\/x"\)/g)).toHaveLength(3);
+  }
+});

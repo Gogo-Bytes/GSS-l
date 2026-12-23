@@ -1,6 +1,6 @@
 import type postcss from 'postcss';
 import type { ParsedStylesheet } from '../application/css-parser-port.js';
-import { asciiLowercase, wholeIdentifier } from '../domain/css-syntax.js';
+import { asciiLowercase, containerConditionQuery, wholeIdentifier } from '../domain/css-syntax.js';
 import type { ParsedCondition } from '../domain/parsed-stylesheet.js';
 import type { SourceSpanReader } from './postcss-resource-parser.js';
 import { unsupportedAtRule } from './postcss-syntax-diagnostics.js';
@@ -12,6 +12,14 @@ const wrapperConditionKinds = new Set<ParsedCondition['kind']>([
   'scope',
   'starting-style'
 ]);
+
+export function conditionQuery(node: postcss.AtRule): string {
+  if (node.name !== 'container') {
+    return node.params;
+  }
+  const raw = node.raws.params?.value === node.params ? node.raws.params.raw : undefined;
+  return containerConditionQuery(raw, node.params);
+}
 
 export function isSupportedConditionKind(name: string): name is ParsedCondition['kind'] {
   return wrapperConditionKinds.has(name as ParsedCondition['kind']);

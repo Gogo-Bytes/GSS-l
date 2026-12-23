@@ -12,6 +12,7 @@ export async function checkCurrentConditions(browser) {
   await checkModuleOrderIndependence(browser);
   await checkInterleavedMedia(browser);
   await checkMixedQueries(browser);
+  await checkContainerStyleComments(browser);
   await checkConditionalResources(browser);
   await checkExternalEscapedOpacity(browser);
   await checkExternalOrder(browser);
@@ -2340,6 +2341,77 @@ async function checkMixedQueries(browser) {
         const expected = [hit(middle) ? blue : red, hit(outer) ? red : blue];
         assert.deepEqual(colors, [...expected, ...expected], source);
       }
+    }
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkContainerStyleComments(browser) {
+  const page = await browser.newPage();
+  try {
+    await page.setContent(
+      '<style>.probe-hit{--p:1}.probe-miss{--p:2}@container style(--p:1){.probe-target{opacity:.25}}</style>' +
+        '<div class="probe-hit"><span class="probe-target"></span></div>' +
+        '<div class="probe-miss"><span class="probe-target"></span></div>'
+    );
+    const probe = await page
+      .locator('.probe-target')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.ownerDocument.defaultView.getComputedStyle(node).opacity)
+      );
+    if (probe[0] !== '0.25' || probe[1] !== '1') {
+      return;
+    }
+
+    const commented = '2px /*sp*/ 5px';
+    const other = '2px /*other*/ 5px';
+    const plain = '2px  5px';
+    const cases = [
+      [commented, plain, false],
+      [plain, commented, false],
+      [commented, commented, false],
+      [commented, other, false],
+      [commented, plain, true],
+      [commented, commented, true]
+    ];
+    for (const [declValue, queryValue, nested] of cases) {
+      const rule = nested
+        ? `.b{@container style(--v: ${queryValue}){opacity:.25}}`
+        : `@container style(--v: ${queryValue}){.b{opacity:.25}}`;
+      const source = `.a{--v:${declValue}}${rule}`;
+      const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+      const result = session.replaceStylesheet({ id: '/p/StyleQuery.gss', source });
+      assert.deepEqual(result.diagnostics, [], source);
+      const { a, b } = result.module.scopeSchema.exports;
+      const compiled = session.finalize().css;
+      const results = [];
+      for (const [css, parent, child] of [
+        [source, 'a', 'b'],
+        [compiled, a.selfClassName, b.selfClassName]
+      ]) {
+        await page.setContent(
+          `<style>${css}</style><div class="${parent}"><span class="${child}"></span></div>`
+        );
+        results.push(
+          await page.locator('div').evaluate(
+            (container, values) => {
+              const span = container.firstElementChild;
+              const read = () => span.ownerDocument.defaultView.getComputedStyle(span).opacity;
+              const readings = [read()];
+              for (const value of values) {
+                container.style.setProperty('--v', value);
+                readings.push(read());
+              }
+              container.style.removeProperty('--v');
+              readings.push(read());
+              return readings;
+            },
+            [plain, commented, other]
+          )
+        );
+      }
+      assert.deepEqual(results[1], results[0], `${source} → ${compiled}`);
     }
   } finally {
     await page.close();

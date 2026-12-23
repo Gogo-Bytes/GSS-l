@@ -1,5 +1,6 @@
 import { parseCss } from './parse-css.js';
 import { transform, type Targets } from 'lightningcss';
+import { conditionQuery } from './postcss-at-rules.js';
 import { readDeclaration } from './postcss-declaration.js';
 import type {
   CompatibilityTransformer,
@@ -126,7 +127,7 @@ function expandResourceWithTargets(
       if (current.nodes?.length !== 1) {
         return undefined;
       }
-      wrappers.push({ name: current.name, params: current.params });
+      wrappers.push({ name: current.name, params: conditionQuery(current) });
       current = current.nodes[0];
     }
     if (current?.type !== 'atrule' || current.name !== kind) {

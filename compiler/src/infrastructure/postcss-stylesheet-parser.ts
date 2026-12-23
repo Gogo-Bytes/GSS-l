@@ -21,6 +21,7 @@ import type {
 } from '../domain/parsed-stylesheet.js';
 import type { GssDiagnostic, GssSourceRange } from '../public-types.js';
 import {
+  conditionQuery,
   inStyleRule,
   isKeyframe,
   isKeyframesRule,
@@ -380,7 +381,7 @@ function visitAtRuleNode(
     return visitStylesheetNodes(
       state,
       node.nodes,
-      [...conditions, { kind: node.name, query: node.params }],
+      [...conditions, { kind: node.name, query: conditionQuery(node) }],
       layer
     );
   }
