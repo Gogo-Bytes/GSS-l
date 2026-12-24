@@ -39,7 +39,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 - **现代函数**。独立探针改变主题、视口和变量，并排除无样式时结果相同的场景。18 组中有 16 组在上述三个引擎均生效且与原生一致，包括相对颜色、`color-mix()`、`light-dark()`、`round()`、`clamp()` 和 `env()`。另两组 `width: attr(data-gap px, 3px)` 和 `if(style(--state: active): 40px; else: 20px)` 仅在该版本 Chromium 生效。
 
 - [嵌套父选择器有效性 #87](https://github.com/Gogo-Bytes/GSS-l/issues/87) 由浏览器判定。普通父列表中有不支持的分支时，子规则不能因展开成 `:is()` 而生效。显式 `:is()` 和 `:where()` 仍允许忽略无效选项。
-- [自定义属性与 `@container style()` 内部注释 #88](https://github.com/Gogo-Bytes/GSS-l/issues/88) 保留会影响匹配的值内部注释与 `style()` 参数块内注释（含原生嵌套），避免不同条件误共享或匹配反转；普通声明、非相关条件与既有尾部空白／无意义尾部注释策略不变。浏览器对照独立读取原生样式，未通过 style 查询功能探针的引擎跳过。
+- [自定义属性与 `@container style()` 内部注释 #88](https://github.com/Gogo-Bytes/GSS-l/issues/88) 保留自定义属性、`@property` `initial-value` 与 `style()` 参数块（含原生嵌套）的内部注释并纳入原子／资源身份与冲突检查，避免误共享或匹配反转；普通声明、其他描述符、非相关条件与既有尾部空白／无意义尾部注释策略不变。浏览器对照独立读取原生样式，未通过 style 查询功能探针的引擎跳过。
 - [嵌套属性条件与转义类名](ARCHITECTURE.md)中的竖线不再导致整块样式丢失。Chromium、Firefox 和 WebKit 均已对照原生嵌套规则，核对 `[lang|=en]`、`[data-key="a|b"]`、`.a\|b` 在切换属性后对变量、简写和长手的影响。这项验证不涉及命名空间聚合。
 - [选择器参数](ARCHITECTURE.md)中的 `1.5px` 不再生成名为 `5px` 的导出，保留选择器里的 View Transition 名称也不再改写为本地类。
 - [Lightning CSS 分项对照](PROPERTY-ORDER-DESIGN.md#lightning-probe)可独立验证现有拆分语法。生产编译器仍使用原有安全拆分约束。

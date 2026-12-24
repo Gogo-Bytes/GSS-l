@@ -22,7 +22,7 @@ export function readDeclaration(node: Declaration, context: 'style' | 'descripto
   const spelling = name?.raw ?? (underscoreHack ? `_${node.prop}` : node.prop);
   const escaped = Boolean(name?.raw.includes('\\'));
   const custom = Boolean(name?.value.startsWith('--') && name.value !== '--');
-  const customValue = node.prop.startsWith('--') || (context !== 'descriptor' && custom);
+  const customValue = isCustomValue(node, name?.value, context !== 'descriptor' && custom);
   const normalized = node.value + (node.important ? (node.raws.important ?? ' !important') : '');
   const value = declarationValue(original, normalized, customValue);
 
@@ -41,6 +41,18 @@ export function readDeclaration(node: Declaration, context: 'style' | 'descripto
     ...resolveAuthoredProperty(spelling, decodedStandard, escaped, custom),
     ...value
   };
+}
+
+function isCustomValue(node: Declaration, name: string | undefined, custom: boolean): boolean {
+  if (custom || node.prop.startsWith('--')) {
+    return true;
+  }
+  return (
+    node.parent?.type === 'atrule' &&
+    asciiLowercase(node.parent.name) === 'property' &&
+    name !== undefined &&
+    asciiLowercase(name) === 'initial-value'
+  );
 }
 
 function resolveAuthoredProperty(

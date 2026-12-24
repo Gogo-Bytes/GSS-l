@@ -2373,14 +2373,28 @@ async function checkContainerStyleComments(browser) {
       [commented, commented, false],
       [commented, other, false],
       [commented, plain, true],
-      [commented, commented, true]
+      [commented, commented, true],
+      [commented, commented, false, 'initial-value', false],
+      [commented, plain, false, 'initial-value', false],
+      [plain, commented, false, 'initial-value', false],
+      [commented, other, false, 'initial-value', false],
+      [commented, commented, true, 'initial-value', false],
+      [commented, commented, false, 'initial-value', true],
+      [commented, plain, false, 'initial-value', true],
+      [commented, commented, false, String.raw`\69nitial-value`, false]
     ];
-    for (const [declValue, queryValue, nested] of cases) {
+    for (const [declValue, queryValue, nested, descriptor, compat = false] of cases) {
       const rule = nested
         ? `.b{@container style(--v: ${queryValue}){opacity:.25}}`
         : `@container style(--v: ${queryValue}){.b{opacity:.25}}`;
-      const source = `.a{--v:${declValue}}${rule}`;
-      const session = createGssCompilerSession({ projectRoot: '/p', namingMode: 'production' });
+      const source = descriptor
+        ? `@property --v{syntax:"*";inherits:true;${descriptor}:${declValue}}.a{opacity:1}${rule}`
+        : `.a{--v:${declValue}}${rule}`;
+      const session = createGssCompilerSession({
+        projectRoot: '/p',
+        namingMode: 'production',
+        ...(compat ? { compatibilityTargetStages: [{ chrome: '120' }] } : {})
+      });
       const result = session.replaceStylesheet({ id: '/p/StyleQuery.gss', source });
       assert.deepEqual(result.diagnostics, [], source);
       const { a, b } = result.module.scopeSchema.exports;
@@ -2390,6 +2404,7 @@ async function checkContainerStyleComments(browser) {
         [source, 'a', 'b'],
         [compiled, a.selfClassName, b.selfClassName]
       ]) {
+        await page.goto('about:blank');
         await page.setContent(
           `<style>${css}</style><div class="${parent}"><span class="${child}"></span></div>`
         );

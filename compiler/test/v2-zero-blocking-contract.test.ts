@@ -931,4 +931,49 @@ it('keeps comments in custom properties and @container style() queries without c
     expect(resourceSnapshot.css).toContain('@container style(--v:2px /*other*/ 5px) {');
     expect(resourceSnapshot.css.match(/url\("\/x"\)/g)).toHaveLength(3);
   }
+
+  const propComment = compile(
+    '@property --iv { syntax: "*"; inherits: true; INITIAL-VALUE: /*lead*/ 2px /*sp*/ 5px /*tail*/; }' +
+      String.raw`@property --esc-head { syntax: "*"; inherits: true; \69nitial-value: 2px /*sp*/ 5px; }` +
+      String.raw`@property --esc-mid { syntax: "*"; inherits: true; initial-\76 alue: 2px /*sp*/ 5px; }` +
+      '@property --hack { syntax: "*"; inherits: false; _initial-value: 2px /*sp*/ 5px; }' +
+      '@property --plain { syntax: "*"; inherits: false; initial-value: 2px /*tail*/; }' +
+      '@container style(--iv: 2px /*sp*/ 5px){.a{opacity:.25}}'
+  );
+  expect(propComment.snapshot.css).toContain('initial-value: 2px /*sp*/ 5px;');
+  expect(propComment.snapshot.css).toContain(String.raw`\69nitial-value: 2px /*sp*/ 5px;`);
+  expect(propComment.snapshot.css).toContain(String.raw`initial-\76 alue: 2px /*sp*/ 5px;`);
+  expect(propComment.snapshot.css).toContain('_initial-value: 2px  5px;');
+  expect(propComment.snapshot.css).toContain('initial-value: 2px;');
+  expect(propComment.snapshot.css).toContain('@container style(--iv: 2px /*sp*/ 5px) {');
+});
+
+it('deduplicates @property registrations only when initial-value comments agree', () => {
+  for (const compatibilityTargetStages of [undefined, [{ chrome: '120' }]]) {
+    for (const withAsset of [false, true]) {
+      const session = createGssCompilerSession({
+        projectRoot: '/project',
+        ...(compatibilityTargetStages ? { compatibilityTargetStages } : {})
+      });
+      const register = (file: string, value: string) => {
+        const url = `./${file}.png`;
+        const asset = withAsset ? ` url("${url}")` : '';
+        return session.replaceStylesheet({
+          id: `/project/${file}.gss`,
+          source: `@property --iv { syntax: "*"; inherits: true; initial-value: ${value}${asset}; }`,
+          ...(withAsset ? { assetReferences: [{ url, identity: 'x' }] } : {})
+        });
+      };
+      expect(register('A', '2px /*sp*/ 5px').committed).toBe(true);
+      expect(register('B', '2px /*sp*/ 5px').committed).toBe(true);
+      const { manifest, css } = session.finalize({ resolveAssetUrl: (id) => `/${id}` });
+      expect(manifest.resources).toHaveLength(1);
+      expect(css).toContain(`initial-value: 2px /*sp*/ 5px${withAsset ? ' url("/x")' : ''};`);
+      for (const conflicting of ['2px  5px', '2px /*other*/ 5px']) {
+        const rejected = register('C', conflicting);
+        expect(rejected.committed).toBe(false);
+        expect(rejected.diagnostics).toMatchObject([{ code: 'GSS1301' }]);
+      }
+    }
+  }
 });
