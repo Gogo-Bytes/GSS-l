@@ -110,8 +110,8 @@ function replaceSessionStylesheet(
     };
   }
 
-  const conflictingResource = findConflictingResource(modules, input.id, prepared.resources);
-  if (conflictingResource) {
+  const conflict = findConflictingResource(modules, prepared);
+  if (conflict) {
     return {
       id: input.id,
       committed: false,
@@ -121,10 +121,9 @@ function replaceSessionStylesheet(
           code: 'GSS1301',
           severity: 'error',
           phase: 'registry',
-          message: `Global resource ${conflictingResource} has incompatible registrations.`,
           id: input.id,
           reason: 'conflicting-global-resource',
-          suggestion: 'Keep one project-wide registration with identical descriptors.'
+          ...conflict
         }
       ]
     };

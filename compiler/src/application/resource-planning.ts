@@ -1,7 +1,10 @@
 import { renderWrappedCss } from './render-wrapped-css.js';
 import { parseCss } from '../infrastructure/parse-css.js';
-import { assetOccurrences } from '../domain/css-syntax.js';
+import { compareCodeUnits } from '../domain/compare-code-units.js';
+import { assetOccurrences, serializeIdentifier } from '../domain/css-syntax.js';
 import { readDeclaration } from '../infrastructure/postcss-declaration.js';
+import type { GssDiagnostic } from '../public-types.js';
+import type { ModuleContribution } from './module-contribution.js';
 import type { CompatibilityTransformer } from './compatibility-transformer.js';
 import type {
   ParsedDeclaration,
@@ -282,7 +285,46 @@ function resourceAssetsPreserved(authored: string, physical: string): boolean {
 }
 
 export function findConflictingResource(
-  modules: ReadonlyMap<string, { readonly resources: readonly PlannedResource[] }>,
+  modules: ReadonlyMap<string, ModuleContribution>,
+  incoming: ModuleContribution
+): Pick<GssDiagnostic, 'message' | 'range' | 'suggestion'> | undefined {
+  const { id, scopeSchema } = incoming.artifact;
+  for (const [name, { conditional, source }] of incoming.propertyRegistrations) {
+    let other: string | undefined;
+    for (const [ownerId, owner] of modules) {
+      if (ownerId === id) {
+        continue;
+      }
+      const previous = owner.propertyRegistrations.get(name);
+      if (!previous || (!conditional && !previous.conditional)) {
+        continue;
+      }
+      const moduleId = owner.artifact.scopeSchema.moduleId;
+      if (other === undefined || compareCodeUnits(moduleId, other) < 0) {
+        other = moduleId;
+      }
+    }
+    if (other !== undefined) {
+      const property = serializeIdentifier(name);
+      return {
+        range: { start: source.start, end: source.end },
+        message: `@property ${property} is registered in both ${scopeSchema.moduleId} and ${other}. Keep its conditional and base registrations in one module.`,
+        suggestion: `For component-specific values, assign ${property} on a selector instead of registering it again.`
+      };
+    }
+  }
+  const name = incompatibleRegistration(modules, id, incoming.resources);
+  if (name) {
+    return {
+      message: `Global resource ${name} has incompatible registrations.`,
+      suggestion: 'Keep one project-wide registration with identical descriptors.'
+    };
+  }
+  return undefined;
+}
+
+function incompatibleRegistration(
+  modules: ReadonlyMap<string, ModuleContribution>,
   replacingId: string,
   incoming: readonly PlannedResource[]
 ): string | undefined {

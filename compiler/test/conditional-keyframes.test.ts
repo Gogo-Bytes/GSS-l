@@ -312,7 +312,8 @@ describe('conditional resources follow module order', () => {
     ['@layer {' + panel + narrow + base + '}', [8, 4, 2]],
     ['@layer theme{' + wide + narrow + base + '}', [8, 4, 2]],
     ['@layer {' + wide + narrow + base + '}', [8, 4, 2]],
-    [wide.replace('pulse', '"pulse"') + base, [8, 2]]
+    [wide.replace('pulse', '"pulse"') + base, [8, 2]],
+    [wide.replace('--tone', String.raw`--\74 one`) + base, [8, 2]]
   ] as const)('orders preserved and planned resource definitions in %s', (source, expected) => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
@@ -355,18 +356,79 @@ describe('conditional resources follow module order', () => {
     expect(manifest.resources.filter((r) => r.origins.length === 2)).toHaveLength(2);
   });
 
+  const a = '/project/a.gss';
+  const b = '/project/b.gss';
+  const registration = (name: string) =>
+    `@property ${name} {syntax:"<number>";inherits:false;initial-value:.2}`;
+  const tone = registration('--tone');
+  const escaped = String.raw`@media (min-width:640px){@property --\74 one{syntax:"<number>";inherits:false;initial-value:.4}}`;
+
   it.each([
-    [narrow, wide],
-    [grid, panel]
-  ])('keeps a shared property between both owners’ conditional definitions', (first, last) => {
-    const property = (text: string) => text.replace(/@keyframes pulse\{to\{[^}]+\}\}/g, '');
-    const inputs = [property(first + base), property(base + last)];
-    const session = createGssCompilerSession({ projectRoot: '/project' });
-    for (const i of [1, 0]) {
-      expect(
-        session.replaceStylesheet({ id: '/project/' + i + '.gss', source: inputs[i]! }).committed
-      ).toBe(true);
+    [narrow, tone],
+    [narrow + base, base + wide],
+    [grid + base, base + panel],
+    [grid, panel],
+    [wide, wide],
+    [`@media(max-width:639px){${tone}}`, narrow],
+    [`@layer theme{${grid}}`, tone],
+    [`@layer {${tone}}`, panel],
+    [`@scope (.root){${tone}}`, tone],
+    [`@starting-style{${tone}}`, tone],
+    [escaped, registration(String.raw`\--tone`)],
+    [registration('--tone\\ '), `@media all{${registration('--tone\\20')}}`]
+  ])('rejects split @property registrations in either order: %s vs %s', (left, right) => {
+    for (const [first, second] of [
+      [left, right],
+      [right, left]
+    ] as const) {
+      const session = createGssCompilerSession({ projectRoot: '/project' });
+      expect(session.replaceStylesheet({ id: a, source: first }).committed).toBe(true);
+      const source = `/*😀*/\r\n${second}`;
+      const rejected = session.replaceStylesheet({ id: b, source });
+      expect(rejected).toMatchObject({
+        committed: false,
+        generation: 1,
+        diagnostics: [
+          { code: 'GSS1301', id: b, phase: 'registry', reason: 'conflicting-global-resource' }
+        ]
+      });
+      const { message, range } = rejected.diagnostics[0]!;
+      expect(message).toContain('a.gss');
+      expect(message).toContain('b.gss');
+      expect(message).toContain('--tone');
+      expect(message).not.toContain('/project');
+      expect(source.slice(range!.start, range!.end)).toMatch(/^@property [^{}]+\{[^}]+\}$/);
     }
-    expect(values(session.finalize().css, 'initial-value')).toEqual([4, 2, 8]);
+  });
+
+  it('rolls back a split registration and permits consolidation after invalidation', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const put = (id: string, source: string) => session.replaceStylesheet({ id, source });
+    expect(put(a, tone).committed).toBe(true);
+    expect(put(b, tone + '.b{--tone:.5}').committed).toBe(true);
+    const shared = session.finalize();
+    expect(shared.manifest.resources).toHaveLength(1);
+    expect(put(b, tone + escaped + '.b{--tone:.9}')).toMatchObject({
+      committed: false,
+      generation: shared.generation,
+      diagnostics: [{ code: 'GSS1301' }]
+    });
+    expect(session.finalize()).toEqual(shared);
+    session.invalidate(a);
+    expect(put(b, tone + escaped).committed).toBe(true);
+    expect(put(b, escaped + tone).committed).toBe(true);
+    expect(values(session.finalize().css, 'initial-value')).toEqual([4, 2]);
+    const unrelated = ['--Tone', '"--tone"', '--t/*c*/one', '--tone extra']
+      .map(registration)
+      .join('');
+    expect(put(a, unrelated + '.a{--tone:.6;opacity:var(--tone)}').committed).toBe(true);
+  });
+
+  it('does not treat a layer alone as a condition', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    expect(session.replaceStylesheet({ id: a, source: tone }).committed).toBe(true);
+    expect(session.replaceStylesheet({ id: b, source: `@layer theme{${tone}}` }).committed).toBe(
+      true
+    );
   });
 });

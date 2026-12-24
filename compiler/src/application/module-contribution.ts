@@ -59,12 +59,15 @@ export type PlannedGlobalBlock = {
   renderCss?: (resolve: AssetUrlResolver) => string;
 };
 
+type PropertyRegistration = { conditional: boolean; source: SourceSpan };
+
 export type ModuleContribution = {
   artifact: StyleModuleArtifact;
   rules: readonly PlannedDeclaration[];
   preservedBlocks: readonly PlannedGlobalBlock[];
   declaredLayers: readonly string[];
   resources: readonly PlannedResource[];
+  propertyRegistrations: ReadonlyMap<string, PropertyRegistration>;
   diagnostics: readonly GssDiagnostic[];
   sourceText: string;
 };
@@ -210,9 +213,31 @@ function buildContributionResult(params: {
     preservedBlocks,
     declaredLayers: parsed.declaredLayers ?? [],
     resources,
+    propertyRegistrations: collectPropertyRegistrations(parsed),
     diagnostics: [],
     sourceText: input.source
   };
+}
+
+function collectPropertyRegistrations(parsed: ParsedStylesheet) {
+  const registrations = new Map<string, PropertyRegistration>();
+  for (const resource of parsed.resources) {
+    if (resource.kind === 'property') {
+      registrations.set(resource.name, { conditional: false, source: resource.source });
+    }
+  }
+  // Prefer the conditional definition over a base that could otherwise be shared.
+  for (const { definition, conditions, source } of parsed.rawAtRules ?? []) {
+    if (definition?.kind !== 'property') {
+      continue;
+    }
+    const conditional = conditions.length > 0;
+    const previous = registrations.get(definition.name);
+    if (!previous || (conditional && !previous.conditional)) {
+      registrations.set(definition.name, { conditional, source });
+    }
+  }
+  return registrations;
 }
 
 function bindAssetReferences(

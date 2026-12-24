@@ -4,6 +4,7 @@ import postcssNesting from 'postcss-nesting';
 import selectorParser from 'postcss-selector-parser';
 import type { ParsedStylesheet } from '../application/css-parser-port.js';
 import {
+  customPropertyIdentifier,
   importReference,
   mapScopeSelectors,
   resourceIdentifier,
@@ -298,6 +299,20 @@ function parseAndNormalizeStylesheet(
   };
 }
 
+function rawAtRuleDefinition(node: postcss.AtRule): ParsedRawAtRuleBlock['definition'] {
+  if (node.name === 'property') {
+    // PostCSS can move a trailing escaped space out of the name into `between`.
+    const { afterName = '', params, between = '' } = node.raws;
+    const name = customPropertyIdentifier(afterName + (params?.raw ?? node.params) + between);
+    return name ? { kind: 'property', name } : undefined;
+  }
+  if (isKeyframesRule(node.name)) {
+    const name = resourceIdentifier(node.params);
+    return name ? { kind: 'keyframes', name } : undefined;
+  }
+  return undefined;
+}
+
 function pushRawAtRule(
   state: StylesheetWalkState,
   node: postcss.AtRule,
@@ -310,11 +325,9 @@ function pushRawAtRule(
     node.name === 'import' && node.parent?.type === 'root' && !node.nodes
       ? importReference(css)
       : undefined;
-  const kind =
-    node.name === 'property' ? 'property' : isKeyframesRule(node.name) ? 'keyframes' : undefined;
-  const name = kind && resourceIdentifier(node.params);
+  const definition = rawAtRuleDefinition(node);
   state.rawAtRules.push({
-    ...(kind && name ? { definition: { kind, name } } : {}),
+    ...(definition ? { definition } : {}),
     source: state.spanOf(node),
     css,
     ...(reference

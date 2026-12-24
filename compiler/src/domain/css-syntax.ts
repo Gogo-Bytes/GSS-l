@@ -260,6 +260,15 @@ export function resourceIdentifier(text: string): string | undefined {
   return undefined;
 }
 
+export function customPropertyIdentifier(text: string): string | undefined {
+  const [name, extra] = cssTokens(text).filter((token) => !isTrivia(token));
+  if (name?.type !== TokenType.Ident || extra) {
+    return undefined;
+  }
+  const { value } = decodeIdentToken(text, name);
+  return value.startsWith('--') && value.length > 2 ? value : undefined;
+}
+
 /** Index declaration token boundaries once per stylesheet input. */
 export function indexDeclarationSource(text: string) {
   const tokens = cssTokens(text);

@@ -34,7 +34,7 @@ export async function prepareCandidateSnapshot(
     }
     const result = session.replaceStylesheet(prepared.input);
     if (!result.committed) {
-      throw new StylesheetPreparationError(result.diagnostics);
+      throw new StylesheetPreparationError(result.diagnostics, prepared.input);
     }
     // The JS modules already built by loaders and this CSS candidate must describe the same inputs/config.
     if (JSON.stringify(result.module) !== JSON.stringify(prepared.module)) {

@@ -52,18 +52,22 @@ it('produces an empty candidate when all imports disappear', async () => {
   expect(result.snapshot.manifest.modules).toEqual([]);
 });
 
-it('rejects conflicting global resources that were valid in isolation', async () => {
+it.each([
+  '@property --brand { syntax: "<length>"; inherits: false; initial-value: 0px; }',
+  '@media all { @property --brand { syntax: "<color>"; inherits: true; initial-value: blue; } }'
+])('rejects a conflicting registration that was valid in isolation: %s', async (source) => {
   const prepare = createStylesheetPreparation(config, async (id) => ({
     source:
       id === a
         ? '@property --brand { syntax: "<color>"; inherits: true; initial-value: red; }'
-        : '@property --brand { syntax: "<length>"; inherits: false; initial-value: 0px; }'
+        : source
   }));
   await Promise.all([prepare(a), prepare(b)]);
   const previous = await prepareCandidateSnapshot(config, [a], prepare);
   const before = JSON.stringify(previous);
   await expect(prepareCandidateSnapshot(config, [a, b], prepare)).rejects.toMatchObject({
-    diagnostics: [expect.objectContaining({ code: 'GSS1301', id: b })]
+    diagnostics: [expect.objectContaining({ code: 'GSS1301', id: b })],
+    input: { id: b, source }
   });
   expect(JSON.stringify(previous)).toBe(before);
 });
