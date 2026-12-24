@@ -3,6 +3,7 @@ import {
   asciiLowercase,
   cssToken,
   cssTokens,
+  fontFamilyName,
   keyframesName,
   serializeIdentifier,
   trimCssWhitespace,
@@ -16,7 +17,7 @@ import type {
   ParsedPropertyRegistration,
   SourceSpan
 } from '../domain/parsed-stylesheet.js';
-import { readDeclaration } from './postcss-declaration.js';
+import { declarationSource, readDeclaration } from './postcss-declaration.js';
 
 export type SourceSpanReader = (node: postcss.Node) => SourceSpan;
 
@@ -44,22 +45,47 @@ function resourceDeclarations(
 
 export function parseFontFaceResource(
   node: postcss.AtRule,
-  conditions: readonly ParsedCondition[],
-  layer: string | null,
+  isTopLevel: boolean,
   spanOf: SourceSpanReader
-): ParsedFontFaceResource | undefined {
-  if (conditions.length > 0 || layer !== null || node.params || !node.nodes) {
+): ParsedFontFaceResource | Pick<ParsedFontFaceResource, 'kind' | 'name'> | undefined {
+  if (!node.nodes || node.params) {
     return undefined;
   }
-  const declarations = resourceDeclarations(node.nodes, spanOf, 'descriptor');
-  if (!declarations) {
+  const declarations: ParsedDeclaration[] = [];
+  let canPlan = isTopLevel;
+  let name: string | undefined;
+  let hasSrc = false;
+  for (const child of node.nodes) {
+    if (child.type === 'comment') {
+      continue;
+    }
+    if (child.type !== 'decl') {
+      canPlan = false;
+      continue;
+    }
+    const descriptor = declarationSource(child).name;
+    const declaration = readDeclaration(child, 'descriptor');
+    if (!descriptor || declaration.important) {
+      canPlan = false;
+      continue;
+    }
+    const key = asciiLowercase(descriptor.value);
+    if (key === 'font-family') {
+      name = fontFamilyName(declaration.value) ?? name;
+    } else if (key === 'src') {
+      hasSrc ||= Boolean(declaration.value);
+    }
+    declarations.push({ source: spanOf(child), ...declaration });
+  }
+  if (name === undefined || !hasSrc) {
     return undefined;
   }
-  const descriptors = new Set(declarations.map(({ property }) => property));
-  if (!descriptors.has('font-family') || !descriptors.has('src')) {
-    return undefined;
+  // Ownership recognizes escapes, but planning requires both literal descriptor names.
+  const properties = new Set(declarations.map(({ property }) => property));
+  if (!canPlan || !properties.has('font-family') || !properties.has('src')) {
+    return { kind: 'font-face', name };
   }
-  return { kind: 'font-face', declarations, source: spanOf(node) };
+  return { kind: 'font-face', name, declarations, source: spanOf(node) };
 }
 
 export function parseKeyframesRegistration(

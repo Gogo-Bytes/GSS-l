@@ -197,6 +197,28 @@ it('keeps native host/CORS checks and rechecks file permissions on snapshot requ
   expect((await fetch(url)).status).toBe(403);
 });
 
+it('keeps the published font when a second importer adds a weight and retries after repair', async () => {
+  const bold = '@font-face { font-family: Demo; font-weight: 700; src: url(./bold.woff2) }';
+  const { root, server, origin } = await fixture({
+    'Card.gss':
+      '@font-face { font-family: "Demo"; src: url(./regular.woff2) } .card { font-family: Demo }',
+    'Toast.ts': `import './Toast.gss';`,
+    'Toast.gss': bold,
+    'regular.woff2': 'regular',
+    'bold.woff2': 'bold'
+  });
+  await server.transformRequest('/Card.tsx');
+  const before = await css(server);
+  await expect(server.transformRequest('/Toast.ts')).rejects.toThrow(/GSS1301[^\n]*Demo/);
+  expect(await css(server)).toBe(before);
+  expect(await (await fetch(new URL(imageUrl(before), origin))).text()).toBe('regular');
+
+  await writeFile(join(root, 'Toast.gss'), bold.replace('Demo', 'Promo'));
+  server.watcher.emit('change', `${root}/Toast.gss`);
+  await vi.waitFor(async () => expect(await css(server)).toContain('bold.woff2'));
+  expect(await css(server)).toContain('regular.woff2');
+});
+
 it('refreshes public resources and font bytes without changing the source schema', async () => {
   const { root, server, origin } = await fixture({
     'Card.gss':

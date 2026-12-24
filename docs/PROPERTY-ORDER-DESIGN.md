@@ -112,7 +112,7 @@ GSS 将样式编译为可复用的 atom class，并允许同一模块的多个 s
 
 ## 条件中的静态层序
 
-GSS 在编译时确定层序。显式 `config.layers` 优先，其余层按首次声明登记。即使首次声明位于媒体条件内，也会占据层序中的位置。这样跨模块聚合时各层的相对优先级保持稳定，视口变化只影响条件内的样式是否生效。
+GSS 在编译时确定层序。显式 `config.layers` 优先，其余层按首次声明登记。例如只配置 `base`，源码依次声明 `x`、`y`，层序仍为 `base, x, y`，即使 `y` 中的字体先于 `x` 中的普通规则输出。媒体条件中的首次声明也会占据层序中的位置。这样跨模块聚合时各层的相对优先级保持稳定，视口变化只影响条件内的样式是否生效。
 
 ```css
 @media (max-width: 600px) { @layer b { .card { padding: 2px } } }
@@ -557,7 +557,7 @@ level(v) = max({1} ∪ {level(u) + d(u,v) | u → v})
 1. **首级身份**。独立红、红蓝、红红蓝三个模块合计两个颜色原子，分别保留四个和两个来源。开发和生产命名、增删后续竞争者、反向注册、删除恢复与失败回滚见[复用测试](../compiler/test/fixed-module-rank-reuse.test.ts)。首级采用原独立版本的短名输入，升级前显式编码首级的类名会变化。各宿主应从同一版编译器重建。
 2. **安全合并**。同一原始位置的选择器列表及所有绑定整体检查。祖先上的 `:has()` 只作为祖先限定，候选和发射都只展开目标节点上的观察分支。查不到绑定属于内部错误，不能悄悄降到首级。相同纯写入可越过证明不相交的声明，不能越过有竞争关系的中间写入。
 3. **媒体交错**。[编译器测试](../compiler/test/v2-zero-blocking-contract.test.ts)和[浏览器对照](../tests/browser/current-condition-check.mjs)覆盖正反顺序、同槽共享、拆分同一查询、视口往返与混合属性。三引擎复核上述交错例及透明度对照，144 组均符合独立预期。用真实编译器正反注册上述 105 对模块，规则数均与同槽模型一致，各模块可见的颜色顺序均与源码一致。
-4. **条件资源**。[资源排序](../compiler/src/application/conditional-resources.ts)只重排同模块、同层、同名、同种资源在同一固定条件组内已有的输出位置。普通资源和保留块一起比较，复用声明的互斥判断与级差函数，不生成 class。同模块内等价的重复定义按最后一次出现排位，仍保留全部来源。跨模块共享的无条件 `@property` 只输出一次；同名注册中只要有条件分支，[项目级注册检查](ARCHITECTURE.md#property-registration)就要求全部定义来自同一模块，不再跨模块排列条件块。[同名动画](ARCHITECTURE.md#keyframes-ownership)无论是否有条件都只能在一个模块里定义。动画作者名和字体顺序不受影响。
+4. **条件资源**。对 `@keyframes` 和 `@property`，[资源排序](../compiler/src/application/conditional-resources.ts)只重排同模块、同层、同名、同种资源在同一固定条件组内已有的输出位置。普通资源和保留块一起比较，复用声明的互斥判断与级差函数，不生成 class。同模块内等价的重复定义按最后一次出现排位，仍保留全部来源。跨模块共享的无条件 `@property` 只输出一次；同名注册中只要有条件分支，[项目级注册检查](ARCHITECTURE.md#property-registration)就要求全部定义来自同一模块，不再跨模块排列条件块。[同名动画](ARCHITECTURE.md#keyframes-ownership)无论是否有条件都只能在一个模块里定义。动画保留作者名。[字体](ARCHITECTURE-DIRECTION.md#font-face-order)不参与条件分级，顶层与条件字体共用源码顺序。
 5. **交付链路**。用[资源回归](../compiler/test/conditional-keyframes.test.ts)、[来源映射](../compiler/test/css-source-map.test.ts)、[开发热更新](../integrations/vite/test/dev-css.test.ts)和[异步分块构建](../integrations/vite/test/production-assets.test.ts)检查重排后的资源、引用与 CSS。三引擎对照先写条件再写基础定义、两条同时命中的正反断点。Vite 生产预览中宽度从 1280px 经 800px、500px 回到 1280px 后，前后两种类组合仍分别显示蓝、红。
 
 **显式配置仍待决定**。先写 1024px 红、再写 640px 蓝，配置却将 640px 排在 1024px 前面。1280px 下，无配置按源码为蓝色。显式冲突的两个选项如下。

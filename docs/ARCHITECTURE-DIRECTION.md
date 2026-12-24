@@ -301,9 +301,15 @@ CSSTree 定位外层 token、读取标识符和字符串，并为新生成的 CS
 
 [resource-planning.ts](../compiler/src/application/resource-planning.ts) 负责 `@property`、`@font-face`、`@keyframes` 的资源身份、CSS、兼容性转换、asset 绑定和来源位置规划。贡献准备仍决定处理顺序、诊断与 preserved 路径；[compiler-session.ts](../compiler/src/application/compiler-session.ts) 仍在提交前调用资源冲突检查，失败保留已有贡献。快照汇总只消费已提交的规划结果，不重新解释资源语义。
 
-字体选择签名使用 `font-family`、`font-style`、`font-weight`、`font-stretch` 和 `unicode-range`。同一规则中重复书写有效描述符时，最后一次取值决定签名。例如先写字重 700、再写 400，该字体可以与独立的 700 字体共存。输出 CSS 和资源定义身份保留完整的描述符序列，同签名不同定义仍触发冲突诊断。此处理沿用现有值准入范围。
+<a id="font-face-order"></a>
 
-多个 `@font-face` 可以同时覆盖一个字符，即使它们的 `unicode-range` 不同。生成 CSS 时，字体按规范化模块 ID 的代码单元顺序排列，同模块内按源码位置排列；相同资源只在最后一次出现的位置输出一次。例如 a.gss 写「宽范围、窄范围」，b.gss 写「窄范围、宽范围」，最终输出「窄范围、宽范围」。移除 b.gss 后，顺序恢复为 a.gss 的「宽范围、窄范围」。首次注册和增量更新遵循同一规则。manifest 继续按资源身份列出全部来源，共享资源的 source map 沿用既有主来源。
+**字体家族归属与字体选择签名是两件事。** [跨文件归属](ARCHITECTURE.md#font-family-ownership)只比较家族名，包括条件、层内和其他原生保留的 `@font-face`。规则前导须为空，须有非空的 `src` 和可识别的 `font-family`，带 `!important` 的描述符不计。取最后一个有效家族名，不检查实际字体文件或完整的 `src` 值语法。按 [CSS Fonts](https://www.w3.org/TR/css-fonts-4/#font-family-name-syntax) 解码字符串或以单个空格连接标识符，按[不区分大小写的家族名](https://www.w3.org/TR/css-fonts-4/#localized-name-matching)比较，不做 Unicode 归一化。因此 `Gill Sans` 与 `"GILL SANS"` 同名，`"Gill  Sans"` 中的两个空格则保留。比较键不用于 CSS 输出。
+
+家族名首尾的空格也有意义。编译器兼容转换会保留 `"Brand "` 或 `Brand\20` 中的尾空格，包括 `@font-face`、普通声明和关键帧中的引用。宿主后续处理仍可能丢失空格，见[已知限制](STATUS.md#font-family-whitespace)。
+
+家族归属识别转义描述符。资源规划仍要求顶层规则包含普通拼写的 `font-family` 和 `src`；同时存在转义拼写不会取消规划。同文件内，进入资源规划的字体沿用 `font-family`、`font-style`、`font-weight`、`font-stretch` 和 `unicode-range` 组成的选择签名。同一规则中先写字重 700、再写 400，可以与独立的 700 字体共存。输出与资源身份保留完整描述符序列；同签名不同定义仍触发冲突诊断。原生保留块不参与此项去重。
+
+[字符范围相交时](https://www.w3.org/TR/css-fonts-4/#unicode-range-desc)，浏览器优先检查后定义的匹配字体。顶层资源和保留块共用字体输出位置，按模块 ID 代码单元顺序、模块内源码位置排列，不根据 `unicode-range` 或条件复杂度排序。[匿名层](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)仍以整层为单位输出，不将层内字体拆出与层外字体交错。先写媒体条件内的全字符字体，后写顶层的拉丁字母字体，条件成立时拉丁字母仍优先使用后者。相同的规划资源只在最后一次出现的位置输出一次；manifest 保留全部来源，source map 沿用主来源。
 
 <a id="keyframe-custom-property-writes"></a>
 

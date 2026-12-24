@@ -276,39 +276,27 @@ describe('GssCompilerSession', () => {
     expect(compiler.finalize().css).toBe(`.${className}${normalizedCondition} {\n  color: red;\n}`);
   });
 
-  it('rejects conflicting @font-face definitions for one selection signature', () => {
-    const compiler = createGssCompilerSession({ projectRoot: '/project' });
+  const face = (family: string, extra = '') =>
+    `@font-face { font-family: ${family}; src: local(Arial); ${extra} }`;
 
-    compiler.replaceStylesheet({
-      id: '/project/src/a.gss',
-      source: `@font-face {
-        font-family: "Inter";
-        src: url("./a.woff2");
-        font-weight: 400;
-      }`
-    });
-    const replacement = compiler.replaceStylesheet({
-      id: '/project/src/b.gss',
-      source: `@font-face {
-        font-family: "Inter";
-        src: url("./b.woff2");
-        font-weight: 400;
-      }`
-    });
-
-    expect(replacement).toMatchObject({
-      committed: false,
-      generation: 1,
-      diagnostics: [
-        {
-          code: 'GSS1301',
-          reason: 'conflicting-global-resource'
-        }
-      ]
-    });
-    expect(compiler.finalize().css).toContain('./a.woff2');
-    expect(compiler.finalize().css).not.toContain('./b.woff2');
-  });
+  it.each([String.raw`\73rc: local(Backup);`, 'font-family: 123;'])(
+    'keeps same-file font deduplication and conflicts with an earlier %s',
+    (descriptor) => {
+      const session = createGssCompilerSession({ projectRoot: '/project' });
+      const id = '/project/fonts.gss';
+      const first = `@font-face { ${descriptor} font-family: Demo; src: local(Arial); }`;
+      expect(session.replaceStylesheet({ id, source: first + first }).committed).toBe(true);
+      const before = session.finalize();
+      expect(before.manifest.resources).toMatchObject([{ name: 'Demo|normal|normal|normal|all' }]);
+      expect(before.manifest.resources[0]?.origins).toHaveLength(2);
+      expect(before.css.match(/@font-face/g)).toHaveLength(1);
+      expect(session.replaceStylesheet({ id, source: first + face('Demo') })).toMatchObject({
+        committed: false,
+        diagnostics: [{ code: 'GSS1301' }]
+      });
+      expect(session.finalize()).toEqual(before);
+    }
+  );
 
   it('uses the final repeated font descriptor for conflicts and retains all declarations in CSS', () => {
     const compiler = createGssCompilerSession({ projectRoot: '/project' });
@@ -337,11 +325,12 @@ describe('GssCompilerSession', () => {
   it.each([
     ['a', 'b'],
     ['b', 'a']
-  ])('orders shared fonts by their latest source when registering %s then %s', (first, second) => {
+  ])('keeps font order through conditions and deduplication (%s then %s)', (first, second) => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    const broad =
-      '@font-face { font-family: Probe; src: local("Courier New"); unicode-range: U+0000-007F; }';
+    const broad = '@font-face { font-family: Probe; src: local("Courier New"); }';
     const narrow = '@font-face { font-family: Probe; src: local("Arial"); unicode-range: U+0069; }';
+    const media = `@media (min-width: 600px) { ${broad} }`;
+    const other = '@font-face { font-family: Other; src: local("Verdana"); }';
     const replace = (name: string, source: string) =>
       expect(session.replaceStylesheet({ id: `/project/${name}.gss`, source }).committed).toBe(
         true
@@ -350,15 +339,99 @@ describe('GssCompilerSession', () => {
       [...session.finalize().css.matchAll(/src: local\("([^"]+)"\)/g)].map((match) => match[1]);
 
     for (const name of [first, second]) {
-      replace(name, name === 'a' ? broad + narrow : narrow + broad);
+      replace(name, name === 'a' ? media + narrow : other);
     }
-    expect(fonts()).toEqual(['Arial', 'Courier New']);
-    replace('b', broad + narrow);
-    expect(fonts()).toEqual(['Courier New', 'Arial']);
-    replace('b', broad + narrow + broad);
-    expect(fonts()).toEqual(['Arial', 'Courier New']);
+    expect(fonts()).toEqual(['Courier New', 'Arial', 'Verdana']);
+    replace('a', narrow + media);
+    expect(fonts()).toEqual(['Arial', 'Courier New', 'Verdana']);
+    replace('a', narrow + media + narrow);
+    expect(fonts()).toEqual(['Courier New', 'Arial', 'Verdana']);
     session.invalidate('/project/b.gss');
-    expect(fonts()).toEqual(['Courier New', 'Arial']);
+    replace('a', broad + narrow + broad);
+    expect(fonts()).toEqual(['Arial', 'Courier New']);
+  });
+
+  it('registers unconfigured layers before moving a layered font ahead of global rules', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project', layers: ['base'] });
+    const source = `@layer x { body { color: red } }
+      @layer y { ${face('Demo')} body { color: blue } }
+      ${face('Other')}`;
+    expect(session.replaceStylesheet({ id: '/project/a.gss', source }).committed).toBe(true);
+    expect(session.finalize().css).toMatch(/^@layer base, x, y;/);
+  });
+
+  it.each([
+    [face('Brand'), face('Brand')],
+    [face('Brand'), face('"BRAND"', 'font-weight: 700;')],
+    [face('Brand', 'unicode-range: U+0030-0039;'), face('Brand', 'unicode-range: U+0041-005A;')],
+    [
+      `@layer theme { ${face('Brand')} }`,
+      `@media print { ${face('brand', 'font-style: italic;')} }`
+    ],
+    [face(String.raw`\47 ill/**/Sans`), face('"gill sans"')],
+    [face('Brand\\ '), face('"Brand "')],
+    [face('""'), face("''")],
+    [face('Straße'), face('STRASSE')],
+    [face('initial Brand'), face('"INITIAL Brand"')],
+    [face('"serif"'), face('"SERIF"')],
+    [face('Brand'), String.raw`@\66 ont-face { \66 ont-family: Br\61 nd; src: local(Arial) }`],
+    [
+      face('Brand'),
+      face('First', 'font-family: brand; font-family: 123; font-family: B !important;')
+    ]
+  ])('rejects the same family in two modules: %s and %s', (first, second) => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    expect(session.replaceStylesheet({ id: '/project/a.gss', source: first }).committed).toBe(true);
+    const source = `/* 😀 */\r\n${second}`;
+    const result = session.replaceStylesheet({ id: '/project/b.gss', source });
+    expect(result).toMatchObject({
+      committed: false,
+      generation: 1,
+      diagnostics: [
+        { code: 'GSS1301', id: '/project/b.gss', reason: 'conflicting-global-resource' }
+      ]
+    });
+    const { message, range } = result.diagnostics[0]!;
+    expect(message).toMatch(/@font-face.*b\.gss.*a\.gss/);
+    expect(message).not.toContain('/project');
+    expect(source.slice(range!.start, range!.end)).toBe(
+      second.slice(second.lastIndexOf('@'), second.indexOf('}') + 1)
+    );
+  });
+
+  it('uses only valid family descriptors and keeps cross-module consumers intact on rejection', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const put = (id: string, source: string) => session.replaceStylesheet({ id, source });
+    const a = '/project/a.gss';
+    const b = '/project/b.gss';
+    const owner =
+      face('Previous', 'font-family: Brand;') + face('"Café"') + face('"serif"') + face('I');
+    expect(put(a, owner + '.a { font-family: Brand; }').committed).toBe(true);
+    const unrelated = [
+      face('Previous'),
+      face('Brand', String.raw`\66 ont-family: Different;`),
+      face('"Cafe\u0301"'),
+      face('ı'),
+      face('serif'),
+      face('Brand, Other'),
+      face('Brand !important'),
+      '@font-face { _font-family: Brand; src: local(Arial) }',
+      '@font-face { font-family: Brand }',
+      '@font-face { font-family: Brand; src: local(Arial) !important }'
+    ].join('');
+    expect(put(b, unrelated + '.b { font-family: Brand; }').committed).toBe(true);
+    const schema = session.getScopeSchema(b);
+    expect(schema?.exports.b?.selfClassName).toBe(
+      session.getScopeSchema(a)?.exports.a?.selfClassName
+    );
+    const before = session.finalize();
+    expect(put(b, face('Brand') + '.changed { color: red; }').diagnostics[0]?.message).toContain(
+      '"Brand"'
+    );
+    expect(session.finalize()).toEqual(before);
+    expect(session.getScopeSchema(b)).toEqual(schema);
+    session.invalidate(a);
+    expect(put(b, face('Brand')).committed).toBe(true);
   });
 
   it('emits @font-face intact and reports its URL dependencies', () => {

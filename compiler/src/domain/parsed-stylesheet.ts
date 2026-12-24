@@ -112,7 +112,7 @@ export type ParsedGlobalStyleRule = {
 export type ParsedRawAtRuleBlock = {
   source: SourceSpan;
   css: string;
-  definition?: { kind: 'keyframes' | 'property'; name: string };
+  definition?: { kind: 'keyframes' | 'property' | 'font-face'; name: string };
   importReference?: { url: string; start: number; end: number; precedingLayers: readonly string[] };
   conditions: readonly ParsedCondition[];
   layer: string | null;
@@ -142,6 +142,7 @@ export type ParsedKeyframesRegistration = {
 export type ParsedFontFaceResource = {
   source: SourceSpan;
   kind: 'font-face';
+  name: string;
   declarations: readonly ParsedDeclaration[];
 };
 

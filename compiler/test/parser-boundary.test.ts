@@ -151,35 +151,42 @@ describe('parser seam output compatibility', () => {
     expect(JSON.stringify(baseline)).not.toContain('/one');
   });
 
-  it('shares identical global resources across Modules despite source offsets and keeps conflicts transactional', () => {
-    const source =
-      '@property --size { syntax: "<length>"; inherits: false; initial-value: 1px; } ' +
-      '@font-face { font-family: Demo; src: url(demo.woff2); }';
+  it('shares identical global properties across Modules despite source offsets and keeps conflicts transactional', () => {
+    const property =
+      '@property --size { syntax: "<length>"; inherits: false; initial-value: 1px; }';
+    const font = '@font-face { font-family: Demo; src: url(demo.woff2); }';
     const compiler = createGssCompilerSession({ projectRoot: '/private/project' });
     const first = '/private/project/a.gss';
     const second = '/private/project/b.gss';
-    expect(compiler.replaceStylesheet({ id: first, source }).committed).toBe(true);
+    expect(
+      compiler.replaceStylesheet({
+        id: first,
+        source: `${property} ${font}\r\n${font.replace('Demo;', '/*😀*/ Demo;')}`
+      }).committed
+    ).toBe(true);
     expect(
       compiler.replaceStylesheet({
         id: second,
-        source: `\r\n${source.replace('1px;', '/*😀*/ 1px;')}`
+        source: `\r\n${property.replace('1px;', '/*😀*/ 1px;')}`
       }).committed
     ).toBe(true);
     const shared = compiler.finalize();
     expect(shared.report.resources).toBe(2);
-    expect(shared.manifest.resources.map(({ sources }) => sources)).toEqual([
-      ['a.gss', 'b.gss'],
-      ['a.gss', 'b.gss']
+    expect(shared.manifest.resources.map(({ kind, sources }) => [kind, sources])).toEqual([
+      ['font-face', ['a.gss']],
+      ['property', ['a.gss', 'b.gss']]
     ]);
     expect(JSON.stringify(shared)).not.toContain('/private');
-    expect(
-      compiler.replaceStylesheet({ id: second, source: source.replace('1px;', '2px;') })
-    ).toMatchObject({
-      committed: false,
-      generation: 2,
-      diagnostics: [{ code: 'GSS1301', phase: 'registry', id: second }]
-    });
-    expect(compiler.finalize()).toEqual(shared);
+    for (const conflict of [property.replace('1px;', '2px;'), `${property} ${font}`]) {
+      const rejected = compiler.replaceStylesheet({ id: second, source: conflict });
+      expect(rejected).toMatchObject({
+        committed: false,
+        generation: 2,
+        diagnostics: [{ code: 'GSS1301', phase: 'registry', id: second }]
+      });
+      expect(rejected.diagnostics[0]?.message).not.toContain('/private');
+      expect(compiler.finalize()).toEqual(shared);
+    }
   });
 });
 

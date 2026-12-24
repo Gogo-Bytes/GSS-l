@@ -308,6 +308,14 @@ export function findConflictingResource(
       continue;
     }
     const range = { start: source.start, end: source.end };
+    if (kind === 'font-face') {
+      const family = serializeString(name);
+      return {
+        range,
+        message: `@font-face family ${family} is defined in both ${scopeSchema.moduleId} and ${other}. Keep all faces in one module or rename one family.`,
+        suggestion: 'Reference the shared family with font-family or font instead of redefining it.'
+      };
+    }
     if (kind === 'keyframes') {
       return {
         range,
@@ -348,6 +356,10 @@ function incompatibleRegistration(
       return resource.name;
     }
     incomingByName.set(resource.conflictKey, resource.identity);
+    // A font's descriptor signature is local. Only the effective family crosses modules.
+    if (resource.kind === 'font-face') {
+      continue;
+    }
     for (const [moduleId, contribution] of modules) {
       if (moduleId === replacingId) {
         continue;

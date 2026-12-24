@@ -95,6 +95,32 @@
 
 文件名和目录不限。`animation`、`animation-name` 和变量引用不要求在当前文件或会话中找到定义，也不会自动加载定义文件。普通 CSS 和 JavaScript 仍可按原名引用已加载的动画；会话外的定义不在检查范围内。名称比较、同文件注册和原子复用见[动画名规则](ARCHITECTURE-DIRECTION.md#authored-animation-names)。
 
+<a id="font-family-ownership"></a>
+
+### 字体：一个家族，一个定义文件，任意文件引用
+
+同一编译会话中，**同一字体家族的全部 `@font-face` 必须写在一个 `.gss` 文件里**。字重、字体样式、字符范围、条件或层不同也不能拆开，内容和资产完全相同也不能跨文件重复。不同家族可以各自选文件，不要求固定目录。
+
+这是对旧行为的破坏性变更。过去，懒加载组件重复声明一条字体规则，就可能改变另一条字符范围与它重叠的规则的优先级，导致首屏文字换字体甚至被截断。现在跨文件冲突会报 `GSS1301`，指出家族名、两个文件和本次定义的位置。失败的替换保留上次成功的样式与资产。删除旧定义后，其他文件可以接手。
+
+迁移时，把同一家族的定义移到一起，按新位置调整相对 URL。首屏用到的字体，在入口用 `import './Typography.gss'` 引入：
+
+```css
+/* Typography.gss */
+@font-face { font-family: Brand; font-weight: 400; src: url(./regular.woff2); }
+@font-face { font-family: Brand; font-weight: 700; src: url(./bold.woff2); }
+
+/* Card.gss */
+.card { font-family: Brand, sans-serif; }
+
+/* Toast.gss */
+.toast { font: 700 1rem Brand, sans-serif; }
+```
+
+集中声明不等于立即下载所有字重。浏览器按实际用到的字重、字符等选择字体文件。`font-family` 和 `font` 引用不会自动引入定义文件，也不要求会话内有对应定义。系统字体、普通 CSS 和 JavaScript 注册的字体仍可使用。
+
+`Brand`、`"BRAND"` 和 `Br\61 nd` 是同一家族。不要依靠首尾空格区分家族，部分[宿主后处理会丢失空格](STATUS.md#font-family-whitespace)。字符范围重叠时，保留同文件内顶层与条件定义的书写顺序。见[家族名与字体顺序](ARCHITECTURE-DIRECTION.md#font-face-order)。
+
 ---
 
 ## 二、 单向五阶段编译器流水线

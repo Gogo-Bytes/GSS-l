@@ -23,6 +23,6 @@
 
 - **纯零运行时字符串契约**：不生成逐文件 `.gss.d.ts` 类型补全，不提供运行时 `styles` 对象导航，也不支持 `styles[variant]` 动态计算属性访问（报错 `GSS2002`）。未知静态路径替换为空串 `""` 并输出非阻断终端警告 `GSS2001`。子组件直接接收普通 `string` 类名。
 - 不保证跨模块类名在同一元素上的覆盖顺序（保留非阻断警告 `GSS2107`）。
-- 不自动改写动画名或按模块顺序选赢家。[同名 `@keyframes` 只能在一个文件中定义](ARCHITECTURE.md#keyframes-ownership)，跨文件引用不受限。
+- 不自动改写动画名或字体家族名，也不靠文件顺序解决跨文件重名。[同名 `@keyframes`](ARCHITECTURE.md#keyframes-ownership) 和[同一家族的 `@font-face`](ARCHITECTURE.md#font-family-ownership) 分别只允许一个定义文件，跨文件引用不受限。
 
 性能评估（[#35](https://github.com/Gogo-Bytes/GSS-l/issues/35)）及 Vue 接入（[#37](https://github.com/Gogo-Bytes/GSS-l/issues/37)）仍按负责人指令恢复；包发布、创建 Release 或打标签须负责人明确请求。

@@ -6,7 +6,7 @@
 
 结构声明与兼容深路径共用已有关系原子。引用本地类的保留选择器参与[模块内排序](../../../docs/PROPERTY-ORDER-DESIGN.md#global-before-local)，纯全局规则仍单独输出。
 
-下表描述现行实现。开发排序逻辑前先读[模块内分级设计](../../../docs/PROPERTY-ORDER-DESIGN.md#rank-plan)。每个声明原子默认 rank 1，安全合并后分级。未配置时，同模块内 `@media`、`@supports`、`@container` 和 `@scope` 的声明竞争按书写顺序处理，同槽可以保序就不升级。[同名资源](../application/conditional-resources.ts) 复用三种查询的分级逻辑，保留完整作用域和独立资源身份。相邻查询块的合并由输出阶段完成，不能反馈到原子身份或竞争关系。
+下表描述现行实现。开发排序逻辑前先读[模块内分级设计](../../../docs/PROPERTY-ORDER-DESIGN.md#rank-plan)。每个声明原子默认 rank 1，安全合并后分级。未配置时，同模块内 `@media`、`@supports`、`@container` 和 `@scope` 的声明竞争按书写顺序处理，同槽可以保序就不升级。[同名动画和注册属性](../application/conditional-resources.ts)复用三种查询的分级逻辑，保留完整作用域和独立资源身份。[字体](../../../docs/ARCHITECTURE-DIRECTION.md#font-face-order)按家族名检查跨模块冲突，同文件内按源码顺序输出，不参与条件分级。相邻查询块的合并由输出阶段完成，不能反馈到原子身份或竞争关系。
 
 | 工作 | 现有入口 | 必须区分的语义 |
 | --- | --- | --- |

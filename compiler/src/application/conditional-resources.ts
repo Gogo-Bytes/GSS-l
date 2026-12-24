@@ -1,4 +1,5 @@
-import type { ParsedCondition } from '../domain/parsed-stylesheet.js';
+import { compareCodeUnits } from '../domain/compare-code-units.js';
+import type { ParsedCondition, ParsedRawAtRuleBlock } from '../domain/parsed-stylesheet.js';
 import {
   fixedConditions,
   compareConditions,
@@ -8,9 +9,7 @@ import {
   type RuleOrderConfig
 } from '../domain/rule-order-planner.js';
 
-type Definition = {
-  kind: 'keyframes' | 'property';
-  name: string;
+type Definition = NonNullable<ParsedRawAtRuleBlock['definition']> & {
   conditions: readonly ParsedCondition[];
   origins: readonly { moduleId: string; offset: number }[];
 };
@@ -52,11 +51,18 @@ export function orderConditionalResources<
   }
 >(blocks: T[], config: RuleOrderConfig): T[] {
   const families = new Map<string, Position[]>();
+  const fonts: { index: number; moduleId: string; offset: number }[] = [];
   for (const [index, { definition, layer }] of blocks.entries()) {
     if (!definition) {
       continue;
     }
     const { kind, name, conditions, origins } = definition;
+    if (kind === 'font-face') {
+      // Different selection signatures can cover the same glyph. Each face has one owner.
+      const last = origins.reduce((a, b) => (a.offset > b.offset ? a : b));
+      fonts.push({ index, moduleId: last.moduleId, offset: last.offset });
+      continue;
+    }
     const band = fixedConditions(conditions, config, 'resource').map((c) => [c.kind, c.query]);
     // Identical definitions collapse at the last authored occurrence per owner.
     const last = new Map<string, number>();
@@ -72,6 +78,12 @@ export function orderConditionalResources<
   }
 
   const output = [...blocks];
+  const sortedFonts = [...fonts].sort(
+    (a, b) => compareCodeUnits(a.moduleId, b.moduleId) || a.offset - b.offset
+  );
+  fonts.forEach(({ index }, i) => {
+    output[index] = blocks[sortedFonts[i]!.index]!;
+  });
   for (const positions of families.values()) {
     if (
       positions.length < 2 ||

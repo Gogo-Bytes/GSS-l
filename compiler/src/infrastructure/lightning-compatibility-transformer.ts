@@ -1,5 +1,7 @@
+import type { AtRule } from 'postcss';
 import { parseCss } from './parse-css.js';
 import { transform, type Targets } from 'lightningcss';
+import { asciiLowercase, cssToken, cssTokens, wholeIdentifier } from '../domain/css-syntax.js';
 import { conditionQuery } from './postcss-at-rules.js';
 import { readDeclaration } from './postcss-declaration.js';
 import type {
@@ -68,10 +70,28 @@ function encodeTargetStages(
   return targetStages;
 }
 
+// Lightning CSS can unquote "Brand " as Brand, merging distinct families and their assets.
+function hasPaddedFontName({ property, value }: PhysicalDeclaration): boolean {
+  const key = property.includes('\\')
+    ? asciiLowercase(wholeIdentifier(property)?.value ?? '')
+    : property;
+  if (key !== 'font-family' && key !== 'font') {
+    return false;
+  }
+  return cssTokens(value).some(
+    ({ raw }) =>
+      (raw[0] === cssToken.String || raw[0] === cssToken.Ident) &&
+      (raw[4].value.startsWith(' ') || raw[4].value.endsWith(' '))
+  );
+}
+
 function expandDeclarationWithTargets(
   targetStages: readonly Targets[],
   declaration: Parameters<CompatibilityTransformer['expand']>[0]
 ): readonly PhysicalDeclaration[] | undefined {
+  if (hasPaddedFontName(declaration)) {
+    return undefined;
+  }
   let physical: readonly PhysicalDeclaration[] | undefined = [declaration];
   try {
     const probe = '.gss-compat-probe';
@@ -108,6 +128,31 @@ function expandDeclarationWithTargets(
   return physical;
 }
 
+// Keep the rest of a keyframe eligible for prefixing. No placeholder may alias an authored var().
+function protectFontValues(rule: AtRule, css: string) {
+  const originals = new Map<string, string>();
+  if (rule.name === 'property') {
+    return originals;
+  }
+  let names: Set<string> | undefined;
+  let index = 0;
+  rule.walkDecls((node) => {
+    const declaration = readDeclaration(node, rule.name === 'keyframes' ? 'style' : 'descriptor');
+    if (!hasPaddedFontName(declaration)) {
+      return;
+    }
+    names ??= new Set(
+      cssTokens(css).flatMap(({ raw }) => (raw[0] === cssToken.Ident ? [raw[4].value] : []))
+    );
+    while (names.has(`--gss-font-${index}`)) {
+      index++;
+    }
+    node.value = `var(--gss-font-${index++})`;
+    originals.set(node.value, declaration.value);
+  });
+  return originals;
+}
+
 function expandResourceWithTargets(
   targetStages: readonly Targets[],
   css: string,
@@ -133,6 +178,7 @@ function expandResourceWithTargets(
     if (current?.type !== 'atrule' || current.name !== kind) {
       return undefined;
     }
+    const originals = protectFontValues(current, css);
     let transformed = current.toString();
     for (const targets of targetStages) {
       const result = transform({
@@ -171,7 +217,15 @@ function expandResourceWithTargets(
         .map((line) => `  ${line}`)
         .join('\n')}\n}`;
     }
-    return transformed;
+    if (!originals.size) {
+      return transformed;
+    }
+    // Indenting a continued string would insert spaces into the family name.
+    const restored = parseCss(transformed);
+    restored.walkDecls((node) => {
+      node.value = originals.get(node.value) ?? node.value;
+    });
+    return restored.toString();
   } catch {
     return undefined;
   }

@@ -318,7 +318,8 @@ function pushRawAtRule(
   state: StylesheetWalkState,
   node: postcss.AtRule,
   conditions: readonly ParsedCondition[],
-  layer: string | null
+  layer: string | null,
+  definition = rawAtRuleDefinition(node)
 ): void {
   // PostCSS writes a statement's semicolon via its parent, not node.toString().
   const css = node.toString() + (node.nodes ? '' : ';');
@@ -326,7 +327,6 @@ function pushRawAtRule(
     node.name === 'import' && node.parent?.type === 'root' && !node.nodes
       ? importReference(css)
       : undefined;
-  const definition = rawAtRuleDefinition(node);
   state.rawAtRules.push({
     ...(definition ? { definition } : {}),
     source: state.spanOf(node),
@@ -345,9 +345,9 @@ function parseGlobalResourceAtRule(
   conditions: readonly ParsedCondition[],
   layer: string | null,
   spanOf: SourceSpanReader
-): ParsedGlobalResource | undefined {
+): ParsedGlobalResource | ParsedRawAtRuleBlock['definition'] {
   if (node.name === 'font-face') {
-    return parseFontFaceResource(node, conditions, layer, spanOf);
+    return parseFontFaceResource(node, conditions.length === 0 && layer === null, spanOf);
   }
   if (node.name === 'keyframes') {
     return parseKeyframesRegistration(node, conditions, layer, spanOf);
@@ -369,10 +369,10 @@ function visitAtRuleNode(
   }
   if (node.name === 'font-face' || node.name === 'property' || isKeyframesRule(node.name)) {
     const resource = parseGlobalResourceAtRule(node, conditions, layer, state.spanOf);
-    if (resource) {
+    if (resource && 'source' in resource) {
       state.resources.push(resource);
     } else {
-      pushRawAtRule(state, node, conditions, layer);
+      pushRawAtRule(state, node, conditions, layer, resource);
     }
     return undefined;
   }

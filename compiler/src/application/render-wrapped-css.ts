@@ -61,8 +61,11 @@ export function assembleLayerBlocks<T extends { css: string; layer: string | nul
   registered: ReadonlySet<string>
 ): (T | { css: string })[] {
   if (!layers.some((name) => name.includes('#'))) {
-    const prelude = (configured?.length ? configured : layers.length > 1 ? layers : []).filter(
-      (name) => !registered.has(name)
+    // A configured sublayer already registers its ancestors, but not its siblings.
+    const prelude = (configured?.length || layers.length > 1 ? layers : []).filter(
+      (name, index) =>
+        !registered.has(name) &&
+        !configured?.some((path, i) => i < index && path.startsWith(`${name}.`))
     );
     return prelude.length ? [{ css: `@layer ${prelude.join(', ')};` }, ...blocks] : [...blocks];
   }

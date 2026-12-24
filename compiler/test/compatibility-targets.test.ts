@@ -537,6 +537,58 @@ describe('host-resolved compatibility targets', () => {
     }
   );
 
+  it.each(['" Brand"', String.raw`Brand\20`])(
+    'keeps %s distinct from Brand in font definitions, shared assets and references',
+    (family) => {
+      const session = createGssCompilerSession({
+        projectRoot: '/project',
+        compatibilityTargetStages: oldSafari
+      });
+      for (const [file, name] of [
+        ['a', family],
+        ['b', 'Brand']
+      ]) {
+        const source = `@font-face { font-family: ${name}; src: url(./brand.woff2) }
+          .label { font-family: ${name}, serif } body { font: 14px ${name} }`;
+        expect(
+          session.replaceStylesheet({
+            id: `/project/${file}.gss`,
+            source,
+            assetReferences: [{ url: './brand.woff2', identity: 'brand' }]
+          }).committed
+        ).toBe(true);
+      }
+      const { css, manifest } = session.finalize({ resolveAssetUrl: () => '/brand.woff2' });
+      expect(manifest.resources).toHaveLength(2);
+      expect(css).toContain(`font-family: ${family};`);
+      expect(css).toContain(`font-family: ${family}, serif;`);
+      expect(css).toContain(`font: 14px ${family};`);
+    }
+  );
+
+  it('preserves spaces in frame font names without losing target prefixes or other variables', () => {
+    const session = createGssCompilerSession({
+      projectRoot: '/project',
+      compatibilityTargetStages: oldSafari
+    });
+    const family = '" Bra\\\nnd"';
+    const source = `@media all { @keyframes pick {
+      from { font-family: var(--gss-font-0); }
+      to { font: 14px ${family}; font-family: "Demo ", serif; display: flex; }
+    } }`;
+    expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
+    const names: string[] = [];
+    postcss.parse(session.finalize().css).walkAtRules(/keyframes$/, (node) => {
+      names.push(node.name);
+      const css = node.toString();
+      expect(css).toContain('font-family: var(--gss-font-0);');
+      expect(css).toContain(`font: 14px ${family};`);
+      expect(css).toContain('font-family: "Demo ", serif;');
+      expect(css).toContain('display: -webkit-flex;');
+    });
+    expect(names).toEqual(['-webkit-keyframes', 'keyframes']);
+  });
+
   it('retains target-expanded font and custom-property resources', () => {
     const session = createGssCompilerSession({
       projectRoot: '/project',

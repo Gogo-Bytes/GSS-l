@@ -56,7 +56,11 @@ const brand = '@property --brand { syntax: "<color>"; inherits: true; initial-va
 it.each([
   [brand, '@property --brand { syntax: "<length>"; inherits: false; initial-value: 0px; }'],
   [brand, `@media all { ${brand} }`],
-  ['@keyframes fade { to { opacity: 1 } }', '@layer theme { @keyframes "fade" {} }']
+  ['@keyframes fade { to { opacity: 1 } }', '@layer theme { @keyframes "fade" {} }'],
+  [
+    '@font-face { font-family: Demo; src: local(Arial) }',
+    '@layer theme { @font-face { font-family: "DEMO"; font-weight: 700; src: local(Arial) } }'
+  ]
 ])('rejects registrations valid in isolation: %s and %s', async (first, source) => {
   const prepare = createStylesheetPreparation(config, async (id) => ({
     source: id === a ? first : source

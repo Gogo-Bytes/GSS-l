@@ -90,7 +90,7 @@ describe('stylesheet Asset references', () => {
     expect(snapshot.css).not.toContain('url("/out/icons/one.svg")');
   });
 
-  it('detects global font conflicts by resolved identity rather than equal authored src', () => {
+  it('rejects a second family owner even when identical src resolves to different files', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const source = '@font-face { font-family: "Demo"; src: url(./font.woff2); }';
     expect(
@@ -209,52 +209,47 @@ describe('stylesheet Asset references', () => {
     expect(snapshot.css).toContain('url("/out/icons.svg?v=1#b")');
   });
 
-  it('deduplicates font aliases by identity with deterministic source mappings', () => {
+  it('deduplicates font aliases within the defining module only when asset identities match', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    for (const [id, url] of [
-      ['b.gss', '../fonts/demo.woff2'],
-      ['a.gss', './demo.woff2']
-    ] as const) {
-      expect(
-        session.replaceStylesheet({
-          id: `/project/${id}`,
-          source: `@font-face { font-family: "Demo"; src: url('${url}') format('woff2'); }`,
-          assetReferences: [{ url, identity: 'fonts/demo.woff2' }]
-        }).committed
-      ).toBe(true);
-    }
+    const urls = ['../fonts/demo.woff2', './demo.woff2'];
+    const replace = (identity: string) =>
+      session.replaceStylesheet({
+        id: '/project/a.gss',
+        source: urls
+          .map((url) => `@font-face { font-family: "Demo"; src: url('${url}') format('woff2'); }`)
+          .join('\n'),
+        assetReferences: urls.map((url, i) => ({
+          url,
+          identity: i ? identity : 'fonts/demo.woff2'
+        }))
+      });
+    expect(replace('fonts/demo.woff2').committed).toBe(true);
+    expect(replace('fonts/other.woff2')).toMatchObject({
+      committed: false,
+      diagnostics: [{ code: 'GSS1301' }]
+    });
     const snapshot = session.finalize({ resolveAssetUrl: () => '/out/demo.woff2' });
     expect(snapshot.report.resources).toBe(1);
-    expect(snapshot.manifest.resources[0]?.sources).toEqual(['a.gss', 'b.gss']);
+    expect(snapshot.manifest.resources[0]?.sources).toEqual(['a.gss']);
+    expect(snapshot.manifest.resources[0]?.origins).toHaveLength(2);
     expect(snapshot.css).toContain(`src: url("/out/demo.woff2") format('woff2');`);
   });
 
-  it('moves one shared font owner to a new identity without stale resource ownership', () => {
+  it('transfers a font family and its asset only after the previous owner releases it', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    const source = (family: string, url: string) =>
-      `@font-face { font-family: "${family}"; src: url('${url}') format('woff2'); }`;
-    expect(
+    const replace = (id: string, family: string, file: string) =>
       session.replaceStylesheet({
-        id: '/project/a.gss',
-        source: source('DemoA', './a.woff2'),
-        assetReferences: [{ url: './a.woff2', identity: 'fonts/a.woff2' }]
-      }).committed
-    ).toBe(true);
-    expect(
-      session.replaceStylesheet({
-        id: '/project/b.gss',
-        source: source('DemoA', './a.woff2'),
-        assetReferences: [{ url: './a.woff2', identity: 'fonts/a.woff2' }]
-      }).committed
-    ).toBe(true);
-
-    expect(
-      session.replaceStylesheet({
-        id: '/project/a.gss',
-        source: source('DemoB', './b.woff2'),
-        assetReferences: [{ url: './b.woff2', identity: 'fonts/b.woff2' }]
-      }).committed
-    ).toBe(true);
+        id: `/project/${id}.gss`,
+        source: `@font-face { font-family: "${family}"; src: url('./${file}') format('woff2'); }`,
+        assetReferences: [{ url: `./${file}`, identity: `fonts/${file}` }]
+      });
+    expect(replace('a', 'DemoA', 'a.woff2').committed).toBe(true);
+    expect(replace('b', 'DemoA', 'a.woff2')).toMatchObject({
+      committed: false,
+      diagnostics: [{ code: 'GSS1301' }]
+    });
+    expect(replace('a', 'DemoB', 'b.woff2').committed).toBe(true);
+    expect(replace('b', 'DemoA', 'a.woff2').committed).toBe(true);
     let snapshot = session.finalize({ resolveAssetUrl: (identity) => `/out/${identity}` });
     expect(snapshot.manifest.resources).toMatchObject([
       { kind: 'font-face', name: '"DemoA"|normal|normal|normal|all', sources: ['b.gss'] },
@@ -324,8 +319,9 @@ describe('stylesheet Asset references', () => {
 
   it('retains shared resource ownership after a failed replacement', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    const source = '@font-face { font-family: "Demo"; src: url("./demo.woff2"); }';
-    const assetReferences = [{ url: './demo.woff2', identity: 'fonts/demo.woff2' }] as const;
+    const source =
+      '@property --image { syntax: "<image>"; inherits: false; initial-value: url("./demo.svg"); }';
+    const assetReferences = [{ url: './demo.svg', identity: 'icons/demo.svg' }] as const;
     expect(
       session.replaceStylesheet({ id: '/project/a.gss', source, assetReferences }).committed
     ).toBe(true);

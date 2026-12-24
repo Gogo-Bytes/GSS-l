@@ -250,19 +250,6 @@ function buildOutputBlocks(input: {
     compareOrigins
   } = input;
   const primary = (origins: readonly Origin[]) => [...origins].sort(compareOrigins)[0]!;
-  const fontsInCssOrder = orderedResources
-    .filter(({ resource }) => resource.kind === 'font-face')
-    .map((entry) => ({
-      entry,
-      last: entry.origins.reduce((a, b) => (compareOrigins(a, b) > 0 ? a : b))
-    }))
-    .sort((a, b) => compareOrigins(a.last, b.last));
-
-  let nextFont = 0;
-  const cssResources = orderedResources.map((entry) =>
-    entry.resource.kind === 'font-face' ? fontsInCssOrder[nextFont++]!.entry : entry
-  );
-
   const globals = orderedGlobalBlocks.map((global) => ({
     global,
     ...(global.definition
@@ -285,18 +272,14 @@ function buildOutputBlocks(input: {
   const { header, registered } = collectHeaderLayerBlocks(globals, config.layers);
   const definitions = orderConditionalResources(
     [
-      ...cssResources.map(({ resource, origins }) => ({
+      ...orderedResources.map(({ resource, origins }) => ({
         layer: resource.layer,
-        ...(resource.kind === 'font-face'
-          ? {}
-          : {
-              definition: {
-                kind: resource.kind,
-                name: resource.name,
-                conditions: resource.conditions ?? [],
-                origins
-              }
-            }),
+        definition: {
+          kind: resource.kind,
+          name: resource.name,
+          conditions: resource.conditions ?? [],
+          origins
+        },
         css: resource.renderCss?.(resolve) ?? resource.css,
         origin: primary(origins)
       })),

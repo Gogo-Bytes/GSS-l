@@ -10,25 +10,12 @@ export const cssToken = {
   Comment: TokenType.Comment,
   Ident: TokenType.Ident,
   Function: TokenType.Function,
-  AtKeyword: TokenType.AtKeyword,
-  Hash: TokenType.Hash,
   String: TokenType.String,
-  BadString: TokenType.BadString,
-  Url: TokenType.URL,
-  BadUrl: TokenType.BadURL,
   Delim: TokenType.Delim,
   Number: TokenType.Number,
   Percentage: TokenType.Percentage,
   Dimension: TokenType.Dimension,
-  Colon: TokenType.Colon,
-  Semicolon: TokenType.Semicolon,
-  Comma: TokenType.Comma,
-  LeftSquareBracket: TokenType.OpenSquare,
-  RightSquareBracket: TokenType.CloseSquare,
-  LeftParenthesis: TokenType.OpenParen,
-  RightParenthesis: TokenType.CloseParen,
-  LeftCurlyBracket: TokenType.OpenCurly,
-  RightCurlyBracket: TokenType.CloseCurly
+  Comma: TokenType.Comma
 } as const;
 
 export type CssToken = {
@@ -232,8 +219,7 @@ export function isViewTransitionPseudo(value: string): boolean {
   return asciiLowercase(decoded ?? '').startsWith('view-transition-');
 }
 
-const RESERVED_KEYFRAME_IDENTS = new Set([
-  'none',
+const RESERVED_IDENTS = new Set([
   'default',
   'initial',
   'inherit',
@@ -241,22 +227,46 @@ const RESERVED_KEYFRAME_IDENTS = new Set([
   'revert',
   'revert-layer'
 ]);
+const GENERIC_FAMILIES = new Set([
+  'serif',
+  'sans-serif',
+  'cursive',
+  'fantasy',
+  'monospace',
+  'system-ui',
+  'math'
+]);
 
 function singleSignificantToken(text: string): CssToken | undefined {
   const [token, extra] = cssTokens(text).filter((entry) => !isTrivia(entry));
   return extra ? undefined : token;
 }
 
+function decodeStringValue(text: string, token: CssToken): string {
+  return decodeCssEscapes(normalizeScalars(text.slice(token.start + 1, token.end - 1)), true);
+}
+
 export function keyframesName(text: string): string | undefined {
   const token = singleSignificantToken(text);
   if (token?.type === TokenType.Ident) {
     const { value } = decodeIdentToken(text, token);
-    return RESERVED_KEYFRAME_IDENTS.has(asciiLowercase(value)) ? undefined : value;
+    const keyword = asciiLowercase(value);
+    return keyword === 'none' || RESERVED_IDENTS.has(keyword) ? undefined : value;
   }
-  if (token?.type === TokenType.String) {
-    return decodeCssEscapes(normalizeScalars(text.slice(token.start + 1, token.end - 1)), true);
+  return token?.type === TokenType.String ? decodeStringValue(text, token) : undefined;
+}
+
+export function fontFamilyName(text: string): string | undefined {
+  const tokens = cssTokens(text).filter((entry) => !isTrivia(entry));
+  if (tokens.length === 1 && tokens[0]!.type === TokenType.String) {
+    return decodeStringValue(text, tokens[0]!);
   }
-  return undefined;
+  if (!tokens.length || tokens.some((token) => token.type !== TokenType.Ident)) {
+    return undefined;
+  }
+  const name = tokens.map((token) => decodeIdentToken(text, token).value).join(' ');
+  const keyword = asciiLowercase(name);
+  return RESERVED_IDENTS.has(keyword) || GENERIC_FAMILIES.has(keyword) ? undefined : name;
 }
 
 export function customPropertyIdentifier(text: string): string | undefined {
@@ -542,9 +552,7 @@ export function importReference(text: string) {
   const end = tokens[(after.get(index) ?? index + 1) - 1]!.end;
   const value = text.slice(start, end);
   const url =
-    token.type === TokenType.String
-      ? decodeCssEscapes(normalizeScalars(value.slice(1, -1)), true)
-      : parseStaticUrlSlice(value);
+    token.type === TokenType.String ? decodeStringValue(text, token) : parseStaticUrlSlice(value);
   return url ? { url, start, end } : undefined;
 }
 

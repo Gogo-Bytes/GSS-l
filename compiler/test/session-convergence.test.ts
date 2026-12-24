@@ -86,7 +86,7 @@ const assetCensus: readonly (readonly Omit<ReplaceStylesheetInput, 'id'>[])[] = 
   [
     {
       source:
-        '@font-face { font-family: Bound; src: url("../alias.woff2"); } .badge { color: red; }',
+        '@font-face { font-family: Alias; src: url("../alias.woff2"); } .badge { color: red; font-family: Bound; }',
       assetReferences: [{ url: '../alias.woff2', identity: 'fonts/shared.woff2' }]
     },
     {
@@ -271,11 +271,14 @@ describe('full-census snapshot convergence through the public session', () => {
           const source =
             action === 1 ? invalid : sources[name][(next() >>> 16) % sources[name].length]!;
           const result = session.replaceStylesheet({ id, source });
-          if (source === invalid) {
+          const conflict =
+            source.includes('@font-face') &&
+            [...live].some(([other, text]) => other !== name && text.includes('@font-face'));
+          if (source === invalid || conflict) {
             expect(result).toMatchObject({
               committed: false,
               generation,
-              diagnostics: [{ code: 'GSS1001' }]
+              diagnostics: [{ code: conflict ? 'GSS1301' : 'GSS1001' }]
             });
           } else {
             expect(result).toMatchObject({

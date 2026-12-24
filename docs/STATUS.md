@@ -53,6 +53,8 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 - [模块内分级](PROPERTY-ORDER-DESIGN.md#rank-plan)已按 [#73](https://github.com/Gogo-Bytes/GSS-l/issues/73) 实施。默认 rank 1，合并安全的同值写入后分级。同级条件顺序已能保证作者顺序时不升级。正反断点的两模块共享三个版本。显式配置与源码冲突的最终优先级仍待决定。
 - **[项目级 `@property` 注册](ARCHITECTURE.md#property-registration)**。同名条件注册及其基础定义必须集中在一个 `.gss` 文件。分散到多个模块会报 `GSS1301`，包括两个模块共享相同基础定义再分别添加条件的情况。已纳入资源规划的相同顶层无条件注册仍可去重。组件可以在任意文件中赋值、使用 `var()`，不必重复注册。
 - **[动画名的单文件定义](ARCHITECTURE.md#keyframes-ownership)**。同一会话内，跨文件定义同名 `@keyframes` 会报 `GSS1301`，包括相同源码、带引号或转义的同名定义和已支持的厂商前缀。动画名保留原名，其他文件可直接引用。Vite 生产构建只在入口可达的模块中检查冲突，包括懒加载依赖；开发期最后一个引用方可以切换定义文件，切换失败时保留旧样式。
+- **[字体家族的单文件定义](ARCHITECTURE.md#font-family-ownership)**。同一会话内将一个家族的 `@font-face` 分散到多个文件会报 `GSS1301`，包括不同字重、互不相交的字符范围及重复定义。引用不受限。顶层和条件内的字体共同按源码位置输出。[编译器回归](../compiler/test/compiler-session.test.ts)覆盖定义顺序及去重；[Vite 开发](../integrations/vite/test/dev-assets.test.ts)和[生产构建](../integrations/vite/test/production-assets.test.ts)覆盖失败保留、修复、懒加载和定义文件切换。
+- <a id="font-family-whitespace"></a>**字体名首尾空格的宿主限制**。`"Brand "` 和 `Brand` 是两个不同的家族。编译器与 Vite 7、8 的生产输出保留了这一区别，但 webpack、Rspack、Rsbuild 的 Lightning CSS 后处理会将 `"Brand "` 输出为无引号的 `Brand `，浏览器会忽略该尾空格。这三种宿主上请勿依靠首尾空格区分家族。
 - [同文件同层的同名资源 #86](https://github.com/Gogo-Bytes/GSS-l/issues/86) 中，`@keyframes` 与 `@property` 分别保留未配置的媒体、功能和容器查询与无条件定义的竞争顺序。先写 640px 的 0.4，再写 1200px 横屏的 0.8，1280px 横屏下两者均为 0.8。顺序互换均为 0.4。同模块、同上下文的冲突诊断保持不变。
 - GSS 采用[静态层序](PROPERTY-ORDER-DESIGN.md#static-layer-order)。条件内首次出现的层也参与登记，视口变化不改变层序。可通过 `config.layers` 显式指定顺序。
 - [跨规则的 `all`](PROPERTY-ORDER-DESIGN.md#cross-rule-all) 默认先于具体属性输出。上一层为红色时，本层的 `.card { color: blue } .card { all: revert-layer }` 在 GSS 中显示蓝色。需要回退到红色时，将两条声明按原顺序写入同一规则。

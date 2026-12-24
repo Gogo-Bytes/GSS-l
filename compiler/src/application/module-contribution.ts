@@ -1,4 +1,5 @@
 import { serializeString } from '../domain/css-syntax.js';
+import { fontFamilyKey } from '../domain/declaration-name.js';
 import { discardInvalidBoxWrites, expandSafeBoxRules } from '../domain/expand-safe-box.js';
 import type {
   ParsedCondition,
@@ -220,8 +221,8 @@ function buildContributionResult(params: {
 function collectRegistrations(parsed: ParsedStylesheet) {
   const registrations = new Map<string, ResourceRegistration>();
   const record = ({ kind, name }: ResourceDefinition, source: SourceSpan, conditional = false) => {
-    const key = `${kind}:${name}`;
-    const exclusive = kind === 'keyframes' || conditional;
+    const key = `${kind}:${kind === 'font-face' ? fontFamilyKey(name) : name}`;
+    const exclusive = kind !== 'property' || conditional;
     const previous = registrations.get(key);
     // Point at a conditional registration rather than a shareable base in the same file.
     if (!previous || (exclusive && !previous.exclusive)) {
@@ -229,9 +230,7 @@ function collectRegistrations(parsed: ParsedStylesheet) {
     }
   };
   for (const resource of parsed.resources) {
-    if (resource.kind !== 'font-face') {
-      record(resource, resource.source);
-    }
+    record(resource, resource.source);
   }
   for (const { definition, conditions, source } of parsed.rawAtRules ?? []) {
     if (definition) {

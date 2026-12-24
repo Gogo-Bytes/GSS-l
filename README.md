@@ -69,6 +69,7 @@ export function Card() {
 | 样式如何变成 CSS？ | [Compiler 设计入口](compiler/src/domain/README.md)：框架无关的核心绑定路径、处理声明；[排序与复用](docs/PROPERTY-ORDER-DESIGN.md)解释哪些声明可以共享 atom，哪些通过 `orderSlot` 保留顺序。 |
 | 多个组件怎样共用 CSS 变量？ | 组件可以分别赋值和读取 `var(--tone)`。若用 `@property` 注册 `--tone`，只要有条件分支，就把该名字的全部注册放在一个 `.gss` 文件里，否则会报 `GSS1301`。[注册与赋值示例](docs/ARCHITECTURE.md#property-registration)。 |
 | 多个组件怎样共用动画？ | [一个动画名只在一个 `.gss` 文件里定义，任意文件都可以引用](docs/ARCHITECTURE.md#keyframes-ownership)。跨文件重复定义会报 `GSS1301`，即使内容相同。`@keyframes fade` 仍叫 `fade`，帧内声明不拆成类；相同的 `animation` 或 `animation-name` 声明可以共享原子类。 |
+| 多个组件怎样共用字体？ | [一个字体家族的所有 `@font-face` 写在同一个 `.gss` 文件里](docs/ARCHITECTURE.md#font-family-ownership)。即使字重、字符范围不同或内容完全相同，跨文件定义也会报 `GSS1301`。各组件照常用 `font-family` 或 `font` 引用。 |
 | 哪些 CSS 能写？ | [CSS 支持范围](docs/STATUS.md#css-coverage)中，`.class` 默认本地作用域路径，`.card p` 等裸标签／属性无需 `:global()`，`:global(.ext)` 仅用于转义外部类名，纯全局规则（如 `body {}`、`:root {}`）原样透传；未登记属性可直接原子化和复用。未支持的 @ 规则报 `GSS1002`。 |
 | JSX 为什么能直接传字符串？ | [V2 零运行时转换契约](docs/ARCHITECTURE.md)：`@gss-l/react` 在编译期将静态路径折叠为字符串字面量，跨组件直接作为普通 `string` 传递，不支持 `styles[variant]` 动态选路径（`GSS2002`）。 |
 | 生成的 CSS 如何加载？ | [Vite 宿主集成](integrations/vite/src/index.ts)：开发态 HMR 与生产态单 CSS 资源提取、资源 URL 绑定由宿主处理。开发与生产类名不同，SSR 与客户端应使用一致的命名模式。 |
