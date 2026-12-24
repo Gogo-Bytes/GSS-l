@@ -4,6 +4,7 @@ import type {
   ParsedCondition,
   ParsedDeclaration,
   ParsedGlobalStyleRule,
+  ParsedRawAtRuleBlock,
   ParsedStyleRule,
   ParsedKeyframesRegistration,
   SourceSpan
@@ -39,15 +40,12 @@ import { bindScopeConditions, renderNativeSelector } from './selector-rendering.
 import { collectAssetDependencies } from './stylesheet-assets.js';
 
 type PreservedRule = ParsedGlobalStyleRule & ParsedStyleRule;
+type ResourceDefinition = NonNullable<ParsedRawAtRuleBlock['definition']>;
 
 export type PlannedGlobalBlock = {
   wrappers?: readonly CssWrapper[];
   order?: OrderableRule;
-  definition?: {
-    kind: 'keyframes' | 'property';
-    name: string;
-    conditions: readonly ParsedCondition[];
-  };
+  definition?: ResourceDefinition & { conditions: readonly ParsedCondition[] };
   moduleId: string;
   /** Only present for an import, even if no layer statement precedes it. */
   layersBeforeImport?: readonly string[];
@@ -59,7 +57,7 @@ export type PlannedGlobalBlock = {
   renderCss?: (resolve: AssetUrlResolver) => string;
 };
 
-type PropertyRegistration = { conditional: boolean; source: SourceSpan };
+type ResourceRegistration = ResourceDefinition & { exclusive: boolean; source: SourceSpan };
 
 export type ModuleContribution = {
   artifact: StyleModuleArtifact;
@@ -67,7 +65,7 @@ export type ModuleContribution = {
   preservedBlocks: readonly PlannedGlobalBlock[];
   declaredLayers: readonly string[];
   resources: readonly PlannedResource[];
-  propertyRegistrations: ReadonlyMap<string, PropertyRegistration>;
+  registrations: ReadonlyMap<string, ResourceRegistration>;
   diagnostics: readonly GssDiagnostic[];
   sourceText: string;
 };
@@ -213,28 +211,31 @@ function buildContributionResult(params: {
     preservedBlocks,
     declaredLayers: parsed.declaredLayers ?? [],
     resources,
-    propertyRegistrations: collectPropertyRegistrations(parsed),
+    registrations: collectRegistrations(parsed),
     diagnostics: [],
     sourceText: input.source
   };
 }
 
-function collectPropertyRegistrations(parsed: ParsedStylesheet) {
-  const registrations = new Map<string, PropertyRegistration>();
+function collectRegistrations(parsed: ParsedStylesheet) {
+  const registrations = new Map<string, ResourceRegistration>();
+  const record = ({ kind, name }: ResourceDefinition, source: SourceSpan, conditional = false) => {
+    const key = `${kind}:${name}`;
+    const exclusive = kind === 'keyframes' || conditional;
+    const previous = registrations.get(key);
+    // Point at a conditional registration rather than a shareable base in the same file.
+    if (!previous || (exclusive && !previous.exclusive)) {
+      registrations.set(key, { kind, name, exclusive, source });
+    }
+  };
   for (const resource of parsed.resources) {
-    if (resource.kind === 'property') {
-      registrations.set(resource.name, { conditional: false, source: resource.source });
+    if (resource.kind !== 'font-face') {
+      record(resource, resource.source);
     }
   }
-  // Prefer the conditional definition over a base that could otherwise be shared.
   for (const { definition, conditions, source } of parsed.rawAtRules ?? []) {
-    if (definition?.kind !== 'property') {
-      continue;
-    }
-    const conditional = conditions.length > 0;
-    const previous = registrations.get(definition.name);
-    if (!previous || (conditional && !previous.conditional)) {
-      registrations.set(definition.name, { conditional, source });
+    if (definition) {
+      record(definition, source, conditions.length > 0);
     }
   }
   return registrations;

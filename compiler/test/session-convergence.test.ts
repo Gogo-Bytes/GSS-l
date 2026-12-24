@@ -48,11 +48,11 @@ it('keeps Unicode-distinct resource and global pass-through Module order indepen
   const compile = (order: readonly string[]) => {
     const session = createGssCompilerSession({ projectRoot: root });
     for (const id of order) {
+      const name = id.slice(0, -'.gss'.length);
       expect(
         session.replaceStylesheet({
           id: `${root}/${id}`,
-          source:
-            '@keyframes pulse { to { opacity: 1; } } body { margin: 0; } .card { future-paint: red; animation-name: pulse; }'
+          source: `@keyframes ${name} { to { opacity: 1; } } body { margin: 0; } .card { future-paint: red; animation-name: ${name}; }`
         })
       ).toMatchObject({ committed: true, module: { compilationMode: 'atomic' } });
     }

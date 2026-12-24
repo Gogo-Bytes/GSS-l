@@ -576,7 +576,10 @@ it('excludes precompiled type-only imports that are absent from the Rollup censu
 });
 
 it('excludes speculative Rollup loads that have no path from an entry', async () => {
-  const root = await fixture({ 'Ghost.gss': '.ghost { color: blue; }' });
+  const root = await fixture({
+    'Card.gss': '@keyframes fade { to { opacity: 1 } } .card { animation: fade 1s; }',
+    'Ghost.gss': '@keyframes fade { to { opacity: 0 } } .ghost { color: blue; }'
+  });
   const output = await bundle(root, {
     plugins: [
       gss({ adapter: react() }),

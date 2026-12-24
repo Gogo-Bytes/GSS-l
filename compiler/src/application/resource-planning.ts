@@ -1,7 +1,7 @@
 import { renderWrappedCss } from './render-wrapped-css.js';
 import { parseCss } from '../infrastructure/parse-css.js';
 import { compareCodeUnits } from '../domain/compare-code-units.js';
-import { assetOccurrences, serializeIdentifier } from '../domain/css-syntax.js';
+import { assetOccurrences, serializeIdentifier, serializeString } from '../domain/css-syntax.js';
 import { readDeclaration } from '../infrastructure/postcss-declaration.js';
 import type { GssDiagnostic } from '../public-types.js';
 import type { ModuleContribution } from './module-contribution.js';
@@ -289,14 +289,14 @@ export function findConflictingResource(
   incoming: ModuleContribution
 ): Pick<GssDiagnostic, 'message' | 'range' | 'suggestion'> | undefined {
   const { id, scopeSchema } = incoming.artifact;
-  for (const [name, { conditional, source }] of incoming.propertyRegistrations) {
+  for (const [key, { kind, name, exclusive, source }] of incoming.registrations) {
     let other: string | undefined;
     for (const [ownerId, owner] of modules) {
       if (ownerId === id) {
         continue;
       }
-      const previous = owner.propertyRegistrations.get(name);
-      if (!previous || (!conditional && !previous.conditional)) {
+      const previous = owner.registrations.get(key);
+      if (!previous || (!exclusive && !previous.exclusive)) {
         continue;
       }
       const moduleId = owner.artifact.scopeSchema.moduleId;
@@ -304,14 +304,24 @@ export function findConflictingResource(
         other = moduleId;
       }
     }
-    if (other !== undefined) {
-      const property = serializeIdentifier(name);
+    if (other === undefined) {
+      continue;
+    }
+    const range = { start: source.start, end: source.end };
+    if (kind === 'keyframes') {
       return {
-        range: { start: source.start, end: source.end },
-        message: `@property ${property} is registered in both ${scopeSchema.moduleId} and ${other}. Keep its conditional and base registrations in one module.`,
-        suggestion: `For component-specific values, assign ${property} on a selector instead of registering it again.`
+        range,
+        message: `@keyframes ${serializeString(name)} is defined in both ${scopeSchema.moduleId} and ${other}. Keep its definitions in one module or rename one animation.`,
+        suggestion:
+          'Reference the shared animation with animation or animation-name instead of redefining it.'
       };
     }
+    const property = serializeIdentifier(name);
+    return {
+      range,
+      message: `@property ${property} is registered in both ${scopeSchema.moduleId} and ${other}. Keep its conditional and base registrations in one module.`,
+      suggestion: `For component-specific values, assign ${property} on a selector instead of registering it again.`
+    };
   }
   const name = incompatibleRegistration(modules, id, incoming.resources);
   if (name) {

@@ -14,11 +14,11 @@ GSS 以 CSS 为输入，生成可组合的 scope 引用、原子 CSS 与必要�
 
 `@keyframes fade { to { opacity: .4 } }` 是一份 CSS 资源，`to` 里的声明不拆成 class。若 `.card` 和 `.badge` 都写 `animation: fade 1s`，在满足既有复用条件时可以共享一个原子类。定义仍叫 `fade`，`animation` 和 `animation-name` 仍引用 `fade`；复用声明不需要给动画名加模块前缀或哈希。
 
-不同 `.gss` 文件定义的 `@keyframes fade` 保留同一个名字。GSS 不保证哪份同名定义生效；不能依赖模块路径或 `import` 顺序决定赢家，也不为此引入专门排序。两个组件需要不同的动画时，作者应使用不同的名字，例如 `card-fade` 和 `badge-fade`。这条边界只涉及动画名，不改变 class 的生成与复用规则。
+[一个动画名只能在一个 `.gss` 文件中定义](ARCHITECTURE.md#keyframes-ownership)。编译器在提交模块前检查规划资源和原样保留的定义，标准写法与支持的 `-webkit-`、`-moz-`、`-o-`、`-ms-` 前缀共用名字。跨文件重名一律报 `GSS1301`，不比较帧内容、条件、层或资产是否相同。动画名和 `@property` 注册名分开检查。
 
 开发和生产模式均不再按[旧设计](https://github.com/Gogo-Bytes/GSS-l/blob/27105a7b7050d4480096473d2cb1f725b8bac6db/docs/adr/0024-support-module-local-keyframes.md)改写动画引用。样式表加载后，普通 CSS、其他 `.gss` 文件或 `element.style.animationName = 'fade'` 都可以引用 `fade`。同一文件内仍按[原有注册规则](#keyframe-custom-property-writes)检查同名定义。
 
-注册名支持直接书写的非 ASCII 标识符，例如 `@keyframes 淡入`。U+00A0（不换行空格）是标识符字符：`fade` 和末尾多一个 U+00A0 的名字可以分别定义，引用须与定义一致。不裁剪这类字符，也不做 Unicode 归一化；带引号或转义的注册名不在此范围。
+归属检查按 CSS 解码后的完整标识符或字符串比较，区分大小写，不做 Unicode 归一化。`fade`、`"fade"` 和 `\66 ade` 同名；`Fade`、`淡入` 以及末尾多一个 U+00A0（不换行空格）的 `fade` 是不同名字。`""` 是字符串名称，`"none"` 也可以作名称，裸写的 `none` 不是合法动画名。原样保留的定义参与归属检查，不因此转为规划资源。
 
 ## 核心工作流：当前实现
 
@@ -309,7 +309,7 @@ CSSTree 定位外层 token、读取标识符和字符串，并为新生成的 CS
 
 **同一模块内的同名关键帧按内容判冲突，不按后定义覆盖。** `@keyframes fade{to{\--Tone:.4}}` 写入 `--Tone`，不是 `--tone`。步内声明与普通样式共用标识符和值的读取；写入名用于 CSS 和宿主转换。两份完全相同的 `fade` 可只输出一份并保留两个来源。若同模块、同一上下文的两份 `fade` 分别写 `\--Tone` 和 `\--tone`，交换定义顺序也都报 `GSS1301`，失败更新保留上一版。这是 GSS 的注册规则，不是原生 CSS 语法错误。原生在这个无条件例子中选最后一个整份定义，不合并帧内声明。
 
-识别大小写只细分原有的去重组，不用解码名把原先拒绝的不同资源并为一个。`\2D -Tone` 与 `\2d -Tone` 在原有组内仍是同一写入；绑定 URL 时仍比较资产身份，不比较最终 URL。即使两个模块的关键帧绑定同一图片、输出同一名字，也各自保留资源身份与来源。已有的互斥媒体宽度证明不变。
+识别大小写只细分原有的去重组，不用解码名把原先拒绝的不同资源并为一个。`\2D -Tone` 与 `\2d -Tone` 在原有组内仍是同一写入；绑定 URL 时仍比较资产身份，不比较最终 URL。跨模块即使绑定同一图片，也不能重复定义同名动画。已有的模块内互斥媒体宽度证明不变。
 
 Compiler 不从 `animation` 或 `animation-name` 的值中查找本地符号。即使定义了 `@keyframes linear`，`animation: 1s linear` 里的 `linear` 仍是缓动函数，不启动动画；`animation-name: linear` 则是名称引用。转义拼写的 `animat\69on` 即使走整模块 preserved，也能按作者名引用同一资源。这不放宽属性准入、strict 模式或 `@keyframes` 注册名的语法。
 

@@ -450,65 +450,43 @@ describe('host-resolved compatibility targets', () => {
     expect(css).toContain('@keyframes');
   });
 
-  it('retains the separate origins and Assets of same-named keyframes and cleans them up', () => {
-    const session = createGssCompilerSession({
-      projectRoot: '/project',
-      compatibilityTargetStages: oldSafari
-    });
-    const source = (url: string) =>
-      `@keyframes move { to { background-image: url("${url}"); } } .card { animation-name: move; }`;
-    expect(
-      session.replaceStylesheet({
-        id: '/project/a.gss',
-        source: source('./a.svg'),
-        assetReferences: [{ url: './a.svg', identity: 'asset-a' }]
-      }).committed
-    ).toBe(true);
-    expect(
-      session.replaceStylesheet({
-        id: '/project/b.gss',
-        source: source('./b.svg'),
-        assetReferences: [{ url: './b.svg', identity: 'asset-b' }]
-      }).committed
-    ).toBe(true);
-
-    let snapshot = session.finalize({ resolveAssetUrl: (identity) => `/assets/${identity}.svg` });
-    expect(snapshot.manifest.resources).toHaveLength(2);
-    expect(snapshot.css).toContain('url("/assets/asset-a.svg")');
-    expect(snapshot.css).toContain('url("/assets/asset-b.svg")');
-    expect(snapshot.css).toContain('-webkit-animation-name:');
-    expect(snapshot.manifest.resources.map((resource) => resource.name)).toEqual(['move', 'move']);
-    expect(snapshot.manifest.resources.map(({ sources }) => sources).sort()).toEqual([
-      ['a.gss'],
-      ['b.gss']
-    ]);
-
-    expect(session.invalidate('/project/a.gss')).toMatchObject({ changed: true });
-    snapshot = session.finalize({ resolveAssetUrl: (identity) => `/assets/${identity}.svg` });
-    expect(snapshot.manifest.resources).toHaveLength(1);
-    expect(snapshot.manifest.resources[0]?.sources).toEqual(['b.gss']);
-    expect(snapshot.css).not.toContain('asset-a.svg');
-    expect(snapshot.css).toContain('asset-b.svg');
-  });
-
-  it('keeps each Module’s keyframe registration when both bind the same Asset', () => {
-    const session = createGssCompilerSession({
-      projectRoot: '/project',
-      compatibilityTargetStages: oldSafari
-    });
-    const source = '@keyframes move { to { background-image: url(dot.svg); } }';
-    for (const id of ['/project/a.gss', '/project/b.gss']) {
-      expect(
+  it.each(['asset-a', 'asset-b'])(
+    'checks keyframe names independently of bound Asset %s',
+    (asset) => {
+      const session = createGssCompilerSession({
+        projectRoot: '/project',
+        compatibilityTargetStages: oldSafari
+      });
+      const put = (file: string, name: string, identity: string) =>
         session.replaceStylesheet({
-          id,
-          source,
-          assetReferences: [{ url: 'dot.svg', identity: 'shared' }]
-        }).committed
-      ).toBe(true);
+          id: `/project/${file}.gss`,
+          source: `@keyframes ${name} { to { background-image: url(dot.svg); } } .card { animation-name: ${name}; }`,
+          assetReferences: [{ url: 'dot.svg', identity }]
+        });
+      const finish = () => session.finalize({ resolveAssetUrl: (id) => `/assets/${id}.svg` });
+      expect(put('a', 'move', 'asset-a').committed).toBe(true);
+      const before = finish();
+      expect(put('b', 'move', asset)).toMatchObject({
+        committed: false,
+        diagnostics: [{ code: 'GSS1301' }]
+      });
+      expect(finish()).toEqual(before);
+      expect(put('b', 'spin', asset).committed).toBe(true);
+      const { css, manifest } = finish();
+      expect(css).toContain('url("/assets/asset-a.svg")');
+      expect(css).toContain(`url("/assets/${asset}.svg")`);
+      expect(css).toContain('-webkit-animation-name:');
+      expect(manifest.resources).toMatchObject([
+        { name: 'move', sources: ['a.gss'] },
+        { name: 'spin', sources: ['b.gss'] }
+      ]);
+      session.invalidate('/project/a.gss');
+      const remaining = finish();
+      expect(remaining.manifest.resources).toMatchObject([{ name: 'spin', sources: ['b.gss'] }]);
+      expect(remaining.css).toContain(`/assets/${asset}.svg`);
+      expect(remaining.css.includes('asset-a.svg')).toBe(asset === 'asset-a');
     }
-    const { manifest } = session.finalize({ resolveAssetUrl: () => '/dot.svg' });
-    expect(manifest.resources.map(({ sources }) => sources).sort()).toEqual([['a.gss'], ['b.gss']]);
-  });
+  );
 
   it('preserves registered condition wrappers around target-expanded keyframe Assets', () => {
     const session = createGssCompilerSession({

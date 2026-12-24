@@ -52,15 +52,14 @@ it('produces an empty candidate when all imports disappear', async () => {
   expect(result.snapshot.manifest.modules).toEqual([]);
 });
 
+const brand = '@property --brand { syntax: "<color>"; inherits: true; initial-value: red; }';
 it.each([
-  '@property --brand { syntax: "<length>"; inherits: false; initial-value: 0px; }',
-  '@media all { @property --brand { syntax: "<color>"; inherits: true; initial-value: blue; } }'
-])('rejects a conflicting registration that was valid in isolation: %s', async (source) => {
+  [brand, '@property --brand { syntax: "<length>"; inherits: false; initial-value: 0px; }'],
+  [brand, `@media all { ${brand} }`],
+  ['@keyframes fade { to { opacity: 1 } }', '@layer theme { @keyframes "fade" {} }']
+])('rejects registrations valid in isolation: %s and %s', async (first, source) => {
   const prepare = createStylesheetPreparation(config, async (id) => ({
-    source:
-      id === a
-        ? '@property --brand { syntax: "<color>"; inherits: true; initial-value: red; }'
-        : source
+    source: id === a ? first : source
   }));
   await Promise.all([prepare(a), prepare(b)]);
   const previous = await prepareCandidateSnapshot(config, [a], prepare);

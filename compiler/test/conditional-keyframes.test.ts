@@ -288,16 +288,23 @@ describe('conditional keyframe definitions within one Module', () => {
   });
 });
 
+const variants = (define: (n: number) => string) => ({
+  base: define(2),
+  narrow: `@media (min-width:640px){${define(4)}}`,
+  wide: `@media (min-width:1024px){${define(8)}}`,
+  grid: `@supports (display:grid){${define(4)}}`,
+  panel: `@container panel (min-width:1px){${define(8)}}`
+});
+const values = (css: string, prop: string) =>
+  [...css.matchAll(new RegExp(prop + ':\\s*\\.(\\d)', 'g'))].map((match) => Number(match[1]));
+const registration = (name: string, n = 2) =>
+  `@property ${name} {syntax:"<number>";inherits:false;initial-value:.${n}}`;
+const frame = (name: string, n = 2) => `@keyframes ${name}{to{opacity:.${n}}}`;
+
 describe('conditional resources follow module order', () => {
-  const definition = (n: number) =>
-    `@keyframes pulse{to{opacity:.${n}}}@property --tone{syntax:"<number>";inherits:false;initial-value:.${n}}`;
-  const base = definition(2);
-  const narrow = '@media (min-width:640px){' + definition(4) + '}';
-  const wide = '@media (min-width:1024px){' + definition(8) + '}';
-  const grid = '@supports (display:grid){' + definition(4) + '}';
-  const panel = '@container panel (min-width:1px){' + definition(8) + '}';
-  const values = (css: string, prop: string) =>
-    [...css.matchAll(new RegExp(prop + ':\\s*\\.(\\d)', 'g'))].map((match) => Number(match[1]));
+  const { base, narrow, wide, grid, panel } = variants(
+    (n) => frame('pulse', n) + registration('--tone', n)
+  );
 
   it.each([
     [wide + narrow + base, [8, 4, 2]],
@@ -355,18 +362,18 @@ describe('conditional resources follow module order', () => {
     expect(values(css, 'initial-value')).toEqual([4, 2]);
     expect(manifest.resources.filter((r) => r.origins.length === 2)).toHaveLength(2);
   });
+});
 
+describe('resource ownership across modules', () => {
   const a = '/project/a.gss';
   const b = '/project/b.gss';
-  const registration = (name: string) =>
-    `@property ${name} {syntax:"<number>";inherits:false;initial-value:.2}`;
-  const tone = registration('--tone');
+  const { base: tone, narrow, wide, grid, panel } = variants((n) => registration('--tone', n));
   const escaped = String.raw`@media (min-width:640px){@property --\74 one{syntax:"<number>";inherits:false;initial-value:.4}}`;
 
   it.each([
     [narrow, tone],
-    [narrow + base, base + wide],
-    [grid + base, base + panel],
+    [narrow + tone, tone + wide],
+    [grid + tone, tone + panel],
     [grid, panel],
     [wide, wide],
     [`@media(max-width:639px){${tone}}`, narrow],
@@ -377,6 +384,23 @@ describe('conditional resources follow module order', () => {
     [escaped, registration(String.raw`\--tone`)],
     [registration('--tone\\ '), `@media all{${registration('--tone\\20')}}`]
   ])('rejects split @property registrations in either order: %s vs %s', (left, right) => {
+    expectConflict(left, right, '--tone');
+  });
+
+  const pulse = frame('pulse');
+  it.each([
+    [pulse, pulse, 'pulse'],
+    [pulse, frame('pulse', 8), 'pulse'],
+    [`@layer theme{${pulse}}`, `@layer {${pulse}}`, 'pulse'],
+    [`@media(max-width:639px){${pulse}}`, `@media(min-width:640px){${pulse}}`, 'pulse'],
+    [`@supports(display:grid){${pulse}}`, '@-webkit-keyframes pulse{}', 'pulse'],
+    [frame('"pulse"'), frame(String.raw`\70 ulse`), 'pulse'],
+    [frame('pulse\\ '), frame('"pulse "'), 'pulse '],
+    [frame('""'), frame("''"), '""'],
+    [frame('"none"'), frame(String.raw`'\6e one'`), 'none']
+  ])('rejects a second @keyframes owner in either order: %s vs %s', expectConflict);
+
+  function expectConflict(left: string, right: string, name: string) {
     for (const [first, second] of [
       [left, right],
       [right, left]
@@ -395,10 +419,43 @@ describe('conditional resources follow module order', () => {
       const { message, range } = rejected.diagnostics[0]!;
       expect(message).toContain('a.gss');
       expect(message).toContain('b.gss');
-      expect(message).toContain('--tone');
+      expect(message).toContain(name);
       expect(message).not.toContain('/project');
-      expect(source.slice(range!.start, range!.end)).toMatch(/^@property [^{}]+\{[^}]+\}$/);
+      const definition = source.slice(range!.start, range!.end);
+      expect(definition).toMatch(/^@(?:property|(?:-webkit-)?keyframes) [^{}]+\{.*\}$/);
     }
+  }
+
+  it('leaves invalid names unclaimed and distinguishes case and resource kinds', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const names = ['pulse', '"none"', '"initial"', '"-1"', '--tone'];
+    const others = ['Pulse', String.raw`\6e one`, 'INITIAL', '-1', 'pul/**/se', 'pulse extra'];
+    const frames = (list: string[]) => list.map((name) => frame(name)).join('');
+    expect(session.replaceStylesheet({ id: a, source: frames(names) }).committed).toBe(true);
+    expect(session.replaceStylesheet({ id: b, source: frames(others) + tone }).committed).toBe(
+      true
+    );
+  });
+
+  it('keeps the old animation consumer on conflict and releases the name on invalidation', () => {
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const put = (id: string, source: string) => session.replaceStylesheet({ id, source });
+    const owner = `@media (min-width:640px){${frame('pulse', 8)}}${pulse}`;
+    expect(put(a, pulse).committed).toBe(true);
+    expect(put(a, owner).committed).toBe(true);
+    expect(put(b, '.b{animation:pulse 1s}').committed).toBe(true);
+    const before = session.finalize();
+    const schema = session.getScopeSchema(b);
+    expect(put(b, `${pulse}.new{color:red}`)).toMatchObject({
+      committed: false,
+      generation: before.generation,
+      diagnostics: [{ code: 'GSS1301' }]
+    });
+    expect(session.finalize()).toEqual(before);
+    expect(session.getScopeSchema(b)).toEqual(schema);
+    session.invalidate(a);
+    expect(put(b, owner).committed).toBe(true);
+    expect(values(session.finalize().css, 'opacity')).toEqual([8, 2]);
   });
 
   it('rolls back a split registration and permits consolidation after invalidation', () => {
@@ -419,7 +476,7 @@ describe('conditional resources follow module order', () => {
     expect(put(b, escaped + tone).committed).toBe(true);
     expect(values(session.finalize().css, 'initial-value')).toEqual([4, 2]);
     const unrelated = ['--Tone', '"--tone"', '--t/*c*/one', '--tone extra']
-      .map(registration)
+      .map((name) => registration(name))
       .join('');
     expect(put(a, unrelated + '.a{--tone:.6;opacity:var(--tone)}').committed).toBe(true);
   });

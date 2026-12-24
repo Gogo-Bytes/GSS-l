@@ -306,6 +306,175 @@ it('drops the renamed stylesheet after its last consumer switches even if its vi
   });
 });
 
+async function motionFixture(plugins: Plugin[] = []) {
+  const { root, server } = await fixture('/', plugins);
+  for (const [name, value] of [
+    ['Card', '0.2'],
+    ['New', '0.8']
+  ] as const) {
+    await writeFile(join(root, `${name}.gss`), `@keyframes fade { to { opacity: ${value} } }`);
+  }
+  const edit = async (file: string, source: string) => {
+    await writeFile(join(root, file), source);
+    server.moduleGraph.onFileChange(join(root, file));
+    return server.transformRequest('/' + file);
+  };
+  const css = async () => (await server.transformRequest('/@gss-l/central.css?direct'))!.code;
+  const card = `import './Card.gss';`;
+  const next = `import './New.gss';`;
+  await edit('A.ts', card);
+  const before = await css();
+  expect(before).toContain('opacity: 0.2');
+  return { root, server, edit, css, card, next, before };
+}
+
+it.each(['resolve', 'transform'])('ignores an importer superseded during %s', async (stage) => {
+  let resume!: () => void;
+  let entered!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const { edit, css, card, next, before } = await motionFixture([
+    {
+      name: 'slow-import',
+      enforce: 'pre',
+      async resolveId(source) {
+        if (stage === 'resolve' && source === './New.gss') {
+          entered();
+          await gate;
+        }
+      }
+    },
+    {
+      name: 'slow-consumer',
+      async transform(source, id) {
+        if (stage === 'transform' && id.endsWith('/B.ts') && source.includes('Card.gss')) {
+          entered();
+          await gate;
+        }
+      }
+    }
+  ]);
+  const slow = stage === 'resolve' ? edit('A.ts', next) : edit('B.ts', card);
+  await waiting;
+  if (stage === 'resolve') {
+    await edit('A.ts', card);
+  } else {
+    await edit('B.ts', 'export {};');
+  }
+  resume();
+  await expect(slow).rejects.toThrow(/superseded/);
+  expect(await css()).toBe(before);
+  await edit('A.ts', next);
+  expect(await css()).toContain('opacity: 0.8');
+});
+
+it.each([false, true])(
+  'retains only live ownership after a failed pair of imports (retry: %s)',
+  async (retry) => {
+    const { server, root, edit, css, card, next } = await motionFixture();
+    await expect(edit('B.ts', card + next)).rejects.toThrow(/GSS1301/);
+    if (!retry) {
+      await edit('B.ts', 'export {};');
+    }
+    await edit('A.ts', next);
+    expect(await css()).toContain('opacity: 0.8');
+    if (retry) {
+      const file = join(root, 'Card.gss');
+      await writeFile(file, '@keyframes slide { to { opacity: 0.6 } }');
+      server.watcher.emit('change', file);
+      await vi.waitFor(async () => expect(await css()).toContain('@keyframes slide'));
+    }
+  }
+);
+
+it('rechecks ownership when another importer joins during a switch', async () => {
+  let switching = false;
+  const { edit, css, card, next, before } = await motionFixture([
+    {
+      name: 'concurrent-consumer',
+      transform(_source, id) {
+        if (switching && id.endsWith('/A.ts')) {
+          return edit('B.ts', card).then(() => null);
+        }
+      }
+    }
+  ]);
+  switching = true;
+  await expect(edit('A.ts', next)).rejects.toThrow(/GSS1301/);
+  expect(await css()).toBe(before);
+});
+
+it('does not publish partial imports or count a failed consumer as an owner', async () => {
+  const { root, edit, css, card, next, before } = await motionFixture();
+  await writeFile(join(root, 'Extra.gss'), '.extra { color: green }');
+  await writeFile(join(root, 'Broken.gss'), '.broken {');
+  await expect(
+    edit('B.ts', `import './Extra.gss'; import './Broken.gss'; ${card}`)
+  ).rejects.toThrow(/GSS1001/);
+  expect(await css()).toBe(before);
+  await edit('A.ts', next);
+  expect(await css()).toContain('opacity: 0.8');
+});
+
+it('keeps a dynamic import edge when replacing a static reference', async () => {
+  const { edit, css, next, before } = await motionFixture();
+  await edit('A.ts', `export const lazy = () => import('./Card.gss');`);
+  expect(await css()).toBe(before);
+  await expect(edit('B.ts', next)).rejects.toThrow(/GSS1301/);
+  await edit('A.ts', 'export {};');
+  await edit('B.ts', next);
+  expect(await css()).toContain('opacity: 0.8');
+});
+
+it('retries a failed switch when only the incoming stylesheet is repaired', async () => {
+  const { server, root, edit, css, next, before } = await motionFixture();
+  const file = join(root, 'New.gss');
+  await writeFile(file, '.broken {');
+  await expect(edit('B.ts', next)).rejects.toThrow(/GSS1001/);
+  await expect(edit('A.ts', next)).rejects.toThrow(/GSS1001/);
+  expect(await css()).toBe(before);
+  await writeFile(file, '@keyframes fade { to { opacity: 0.8 } }');
+  server.watcher.emit('change', file);
+  await vi.waitFor(async () => expect(await css()).toContain('opacity: 0.8'));
+});
+
+it.each([false, true])(
+  'moves a keyframe name only on a successful last-importer switch (preload: %s)',
+  async (preTransformRequests) => {
+    const { root, server, edit, css, card, next, before } = await motionFixture([
+      {
+        name: 'preload-config',
+        config: () => ({ server: { preTransformRequests } })
+      }
+    ]);
+    await edit('B.ts', card);
+    await expect(edit('A.ts', next)).rejects.toThrow(/GSS1301/);
+    expect(await css()).toBe(before);
+    await edit('B.ts', 'export {};');
+    await writeFile(join(root, 'More.gss'), '.more { color: green }');
+    await expect(
+      edit('A.ts', `${next} import './More.gss'; import './missing.js';`)
+    ).rejects.toThrow(/missing/);
+    await server.transformRequest('\0gss-l:' + join(root, 'More.gss'));
+    expect(await css()).toBe(before);
+    await writeFile(join(root, 'More.gss'), '@keyframes fade {}');
+    await expect(edit('A.ts', `${next} import './More.gss';`)).rejects.toThrow(
+      /GSS1301[^\n]*(More.gss.*New.gss|New.gss.*More.gss)/
+    );
+    expect(await css()).toBe(before);
+    await edit('A.ts', next);
+    await vi.waitFor(async () => {
+      const updated = await css();
+      expect(updated).toContain('opacity: 0.8');
+      expect(updated).not.toContain('opacity: 0.2');
+    });
+  }
+);
+
 it('invalidates deleted stylesheets, reclaims resources and recovers on recreation', async () => {
   const { root, server, container } = await fixture();
   await writeFile(

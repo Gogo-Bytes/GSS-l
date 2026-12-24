@@ -194,29 +194,16 @@ export function cssTokens(text: string): CssToken[] {
   return result;
 }
 
-function decodeIdentToken(
-  text: string,
-  token: CssToken
-): {
-  raw: string;
-  value: string;
-  start: number;
-  end: number;
-} {
-  const rawSlice = text.slice(token.start, token.end);
-  const safeSlice = normalizeScalars(rawSlice);
-  const decoded =
+function decodeIdentToken(text: string, token: CssToken) {
+  const raw = text.slice(token.start, token.end);
+  const safeSlice = normalizeScalars(raw);
+  const value =
     token.type === TokenType.Ident
       ? decodeCssEscapes(safeSlice, false)
       : token.type === TokenType.Function
         ? decodeCssEscapes(safeSlice.slice(0, -1), false)
         : safeSlice;
-  return {
-    raw: rawSlice,
-    value: decoded,
-    start: token.start,
-    end: token.end
-  };
+  return { raw, value, start: token.start, end: token.end };
 }
 
 // Selector parsers can report the fractional part of a number as a class
@@ -245,24 +232,36 @@ export function isViewTransitionPseudo(value: string): boolean {
   return asciiLowercase(decoded ?? '').startsWith('view-transition-');
 }
 
-export function resourceIdentifier(text: string): string | undefined {
-  const tokens = cssTokens(text);
-  if (tokens.length !== 1) {
-    return undefined;
+const RESERVED_KEYFRAME_IDENTS = new Set([
+  'none',
+  'default',
+  'initial',
+  'inherit',
+  'unset',
+  'revert',
+  'revert-layer'
+]);
+
+function singleSignificantToken(text: string): CssToken | undefined {
+  const [token, extra] = cssTokens(text).filter((entry) => !isTrivia(entry));
+  return extra ? undefined : token;
+}
+
+export function keyframesName(text: string): string | undefined {
+  const token = singleSignificantToken(text);
+  if (token?.type === TokenType.Ident) {
+    const { value } = decodeIdentToken(text, token);
+    return RESERVED_KEYFRAME_IDENTS.has(asciiLowercase(value)) ? undefined : value;
   }
-  const token = tokens[0]!;
-  if (token.type === TokenType.Ident) {
-    return decodeIdentToken(text, token).value;
-  }
-  if (token.type === TokenType.String) {
-    return decodeCssEscapes(normalizeScalars(text.slice(1, -1)), true);
+  if (token?.type === TokenType.String) {
+    return decodeCssEscapes(normalizeScalars(text.slice(token.start + 1, token.end - 1)), true);
   }
   return undefined;
 }
 
 export function customPropertyIdentifier(text: string): string | undefined {
-  const [name, extra] = cssTokens(text).filter((token) => !isTrivia(token));
-  if (name?.type !== TokenType.Ident || extra) {
+  const name = singleSignificantToken(text);
+  if (name?.type !== TokenType.Ident) {
     return undefined;
   }
   const { value } = decodeIdentToken(text, name);

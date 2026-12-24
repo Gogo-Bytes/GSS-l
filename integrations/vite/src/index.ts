@@ -1,6 +1,6 @@
 import { readFile, realpath } from 'node:fs/promises';
 import { posix } from 'node:path';
-import type { GssSourceAdapter } from '@gss-l/compiler';
+import type { GssSourceAdapter, ScopeSchema } from '@gss-l/compiler';
 import {
   normalizePath,
   type EnvironmentModuleNode,
@@ -13,6 +13,7 @@ import { hasCentralStylesheet } from './central-html.js';
 import { resolveViteCssTargets } from './css-targets.js';
 import { createDevAssetOwner } from './dev-assets.js';
 import { createDevCssOwner } from './dev-css.js';
+import { assertCurrentSource, beginSourceImports, createDevImportPlugin } from './dev-imports.js';
 import { reportDiagnostics } from './diagnostics.js';
 import {
   createStylesheetUrlOutputPlugin,
@@ -34,17 +35,18 @@ import {
   createVitePluginState,
   discardStylesheet,
   emitViteProductionSnapshot,
-  finishSourceImports,
   hasSourceImporter,
+  replaceDevStylesheet,
   resetViteSession,
-  startReplacement,
   type VitePluginState
 } from './vite-session-state.js';
 
 export type GssOptions = { adapter: GssSourceAdapter };
 
 function readDevSnapshot(state: VitePluginState) {
-  const resolveAssetUrl = state.assetOwner?.resolve(state.devAssets.values());
+  const resolveAssetUrl = state.assetOwner?.resolve(
+    [...state.devStylesheets.values()].map(({ assets }) => assets)
+  );
   return state.session.finalize(resolveAssetUrl ? { resolveAssetUrl } : undefined);
 }
 
@@ -147,6 +149,7 @@ export function gss({ adapter }: GssOptions): Plugin[] {
   };
   return [
     plugin,
+    createDevImportPlugin(state),
     createStylesheetUrlOutputPlugin(
       () => state.explicitSnapshot,
       () => state.stylesheetReference
@@ -197,7 +200,7 @@ function collectAffectedImporters(
   if (virtual) {
     target.add(virtual);
   }
-  for (const [sourceId, dependencies] of state.sourceDependencies) {
+  for (const [sourceId, dependencies] of [...state.sourceDependencies, ...state.pendingSources]) {
     if (!dependencies.has(stylesheetId)) {
       continue;
     }
@@ -206,6 +209,31 @@ function collectAffectedImporters(
       target.add(source);
     }
   }
+}
+
+async function invalidateImporters(
+  state: VitePluginState,
+  graph: ViteHotUpdateThis['environment']['moduleGraph'],
+  modules: Set<EnvironmentModuleNode>,
+  timestamp: number
+) {
+  for (const module of modules) {
+    graph.invalidateModule(module, new Set(), timestamp, true);
+  }
+  // A failed initial transform has no client-side module to request the retry.
+  // One successful switch can release the name blocking another importer.
+  let pending = [...modules].filter((module) => module.id && state.pendingSources.has(module.id));
+  while (pending.length) {
+    const results = await Promise.allSettled(
+      pending.map((module) => state.devServer?.environments.client?.transformRequest(module.url))
+    );
+    const failed = pending.filter((_, index) => results[index]?.status === 'rejected');
+    if (failed.length === pending.length) {
+      throw results.find((result) => result.status === 'rejected')!.reason;
+    }
+    pending = failed;
+  }
+  return [...modules];
 }
 
 async function handleAssetHotUpdate(
@@ -224,22 +252,19 @@ async function handleAssetHotUpdate(
   const changed = new Set<EnvironmentModuleNode>();
   for (const owner of owners) {
     const before = JSON.stringify(state.session.getScopeSchema(owner));
-    const task = startReplacement(state, owner, () => readFile(owner, 'utf8'));
-    const result = await task.result;
-    if (state.latest.get(owner) !== task) {
+    const result = await replaceDevStylesheet(state, owner, () => readFile(owner, 'utf8'));
+    if (!result) {
       continue;
     }
-    if (result) {
-      reportDiagnostics(pluginContext, result.diagnostics, { id: owner, source: result.source });
-    }
-    if (before !== JSON.stringify(state.session.getScopeSchema(owner))) {
+    reportDiagnostics(pluginContext, result.diagnostics, { id: owner, source: result.source });
+    if (
+      hasSourceImporter(state.pendingSources, owner) ||
+      before !== JSON.stringify(state.session.getScopeSchema(owner))
+    ) {
       collectAffectedImporters(state, graph, owner, changed);
     }
   }
-  for (const module of changed) {
-    graph.invalidateModule(module, new Set(), context.timestamp, true);
-  }
-  return [...changed];
+  return invalidateImporters(state, graph, changed, context.timestamp);
 }
 
 async function handleViteHotUpdate(
@@ -259,7 +284,7 @@ async function handleViteHotUpdate(
   collectAffectedImporters(state, graph, physicalId, modules);
   if (
     context.type === 'delete' &&
-    hasSourceImporter(state, physicalId) &&
+    hasSourceImporter(state.sourceDependencies, physicalId) &&
     state.session.getScopeSchema(physicalId)
   ) {
     state.latest.set(physicalId, { result: Promise.resolve(undefined) });
@@ -275,25 +300,20 @@ async function handleViteHotUpdate(
     state.cssOwner?.publish();
   } else {
     const before = JSON.stringify(state.session.getScopeSchema(physicalId));
-    const task = startReplacement(state, physicalId, context.read);
-    const result = await task.result;
-    if (state.latest.get(physicalId) !== task) {
+    const result = await replaceDevStylesheet(state, physicalId, context.read);
+    if (!result) {
       return [];
     }
-    if (result) {
-      reportDiagnostics(pluginContext, result.diagnostics, {
-        id: physicalId,
-        source: result.source
-      });
-    }
-    if (result?.committed && before === JSON.stringify(state.session.getScopeSchema(physicalId))) {
+    reportDiagnostics(pluginContext, result.diagnostics, { id: physicalId, source: result.source });
+    if (
+      result.committed &&
+      !hasSourceImporter(state.pendingSources, physicalId) &&
+      before === JSON.stringify(state.session.getScopeSchema(physicalId))
+    ) {
       return [];
     }
   }
-  for (const module of modules) {
-    graph.invalidateModule(module, new Set(), context.timestamp, true);
-  }
-  return [...modules];
+  return invalidateImporters(state, graph, modules, context.timestamp);
 }
 
 async function transformViteModule(
@@ -321,41 +341,46 @@ async function transformViteModule(
   }
   const imports = adapter.discoverImports({ id, source });
   const clientSource = state.development && pluginContext.environment.name === 'client';
-  if (imports.length === 0) {
-    if (clientSource) {
-      finishSourceImports(state, id, new Set());
-    }
+  const pending = clientSource
+    ? beginSourceImports(state, pluginContext, id, imports.length > 0)
+    : undefined;
+  if (!imports.length) {
     return null;
   }
+  const next = pending ?? new Set<string>();
   const dependencies = new Map<string, string>();
   for (const importId of new Set(imports)) {
     const resolved = await pluginContext.resolve(importId, id, { skipSelf: false });
+    assertCurrentSource(state, pluginContext, id);
     const physicalDepId =
       resolved && !resolved.external ? fromVirtualGssId(resolved.id) : undefined;
     if (!physicalDepId) {
       pluginContext.error(`Cannot resolve GSS dependency ${importId} from ${id}.`);
     }
     pluginContext.addWatchFile(physicalDepId);
-    if (clientSource) {
-      const watched = state.sourceDependencies.get(id) ?? new Set<string>();
-      watched.add(physicalDepId);
-      state.sourceDependencies.set(id, watched);
-    }
-    await compileStylesheet(state, pluginContext, physicalDepId);
     dependencies.set(importId, physicalDepId);
+    next.add(physicalDepId);
+  }
+  const schemas = new Map<string, ScopeSchema>();
+  for (const dependency of next) {
+    const { artifact } = await compileStylesheet(state, pluginContext, dependency);
+    assertCurrentSource(state, pluginContext, id);
+    schemas.set(dependency, artifact.scopeSchema);
   }
   const result = adapter.transform({
     id,
     source,
     resolveScopeSchema(importId) {
-      const physicalDepId = dependencies.get(importId);
-      return physicalDepId ? state.session.getScopeSchema(physicalDepId) : undefined;
+      const file = dependencies.get(importId);
+      if (!file) {
+        return undefined;
+      }
+      return state.development && state.pendingSources.get(id) !== next
+        ? state.session.getScopeSchema(file)
+        : schemas.get(file);
     }
   });
   reportDiagnostics(pluginContext, result.diagnostics, { id, source });
-  if (clientSource) {
-    finishSourceImports(state, id, new Set(dependencies.values()));
-  }
   return { code: result.code, ...(result.map ? { map: JSON.stringify(result.map) } : {}) };
 }
 

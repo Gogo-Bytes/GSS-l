@@ -72,6 +72,29 @@
 
 如果确实要让全项目的初始值随视口变化，把基础和条件注册都写进 `Theme.gss`。其他文件仍可自由赋值和读取 `var(--opacity)`。
 
+<a id="keyframes-ownership"></a>
+
+### 动画：一个名字，一个定义文件，任意文件引用
+
+同一编译会话中，**同名 `@keyframes` 的全部定义必须在一个 `.gss` 文件里**。跨文件重复定义会报 `GSS1301`，即使内容完全相同、条件互斥或位于不同的 `@layer`。诊断指出动画名和两个模块，定位到本次提交的定义。失败的替换保留上次成功的快照；移除旧定义后，其他文件可以接手这个名字。
+
+这是对旧行为的破坏性变更。过去加载一个懒加载组件就可能改变首屏组件的同名动画。即使两份源码逐字相同，`url(./icon.svg)` 在两个目录也可能指向不同的图片。GSS 不按路径或加载顺序选赢家，也不改写动画名。
+
+迁移时，效果不同可分别命名为 `card-fade` 和 `toast-fade`。如果只差终值，在入口用 `import './Motion.gss'` 加载一份定义，由各组件传入变量：
+
+```css
+/* Motion.gss */
+@keyframes fade { from { opacity: 0; } to { opacity: var(--end); } }
+
+/* Card.gss */
+.card { --end: 0.2; animation: fade 1s both; }
+
+/* Toast.gss */
+.toast { --end: 0.8; animation: fade 1s both; }
+```
+
+文件名和目录不限。`animation`、`animation-name` 和变量引用不要求在当前文件或会话中找到定义，也不会自动加载定义文件。普通 CSS 和 JavaScript 仍可按原名引用已加载的动画；会话外的定义不在检查范围内。名称比较、同文件注册和原子复用见[动画名规则](ARCHITECTURE-DIRECTION.md#authored-animation-names)。
+
 ---
 
 ## 二、 单向五阶段编译器流水线

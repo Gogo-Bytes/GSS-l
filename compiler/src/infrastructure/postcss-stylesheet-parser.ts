@@ -6,8 +6,8 @@ import type { ParsedStylesheet } from '../application/css-parser-port.js';
 import {
   customPropertyIdentifier,
   importReference,
+  keyframesName,
   mapScopeSelectors,
-  resourceIdentifier,
   trimCssWhitespace
 } from '../domain/css-syntax.js';
 import { encodeReadableNamePart } from '../domain/readable-name.js';
@@ -300,15 +300,16 @@ function parseAndNormalizeStylesheet(
 }
 
 function rawAtRuleDefinition(node: postcss.AtRule): ParsedRawAtRuleBlock['definition'] {
+  // PostCSS can move a trailing escaped space out of the name into `between`.
+  const { afterName = '', params, between = '' } = node.raws;
+  const prelude = afterName + (params?.raw ?? node.params) + between;
   if (node.name === 'property') {
-    // PostCSS can move a trailing escaped space out of the name into `between`.
-    const { afterName = '', params, between = '' } = node.raws;
-    const name = customPropertyIdentifier(afterName + (params?.raw ?? node.params) + between);
+    const name = customPropertyIdentifier(prelude);
     return name ? { kind: 'property', name } : undefined;
   }
   if (isKeyframesRule(node.name)) {
-    const name = resourceIdentifier(node.params);
-    return name ? { kind: 'keyframes', name } : undefined;
+    const name = keyframesName(prelude);
+    return name !== undefined ? { kind: 'keyframes', name } : undefined;
   }
   return undefined;
 }

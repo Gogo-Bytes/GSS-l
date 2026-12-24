@@ -2,8 +2,7 @@ import { readFile } from 'node:fs/promises';
 import {
   createGssCompilerSession,
   type GssCompilerConfig,
-  type GssCompilerSession,
-  type ReplaceStylesheetResult
+  type GssCompilerSession
 } from '@gss-l/compiler';
 import {
   isFileLoadingAllowed,
@@ -13,6 +12,7 @@ import {
 } from 'vite';
 import type { createDevAssetOwner } from './dev-assets.js';
 import type { createDevCssOwner } from './dev-css.js';
+import type { SourceChange } from './dev-imports.js';
 import { reportDiagnostics } from './diagnostics.js';
 import {
   emitProductionAssets,
@@ -22,12 +22,14 @@ import {
 import { reachableModuleIds } from './production-census.js';
 import { emitProductionSnapshot } from './production-output.js';
 import { readStylesheetAssets, type StylesheetAsset } from './stylesheet-assets.js';
-import { fromVirtualGssId, toVirtualGssId } from './virtual-id.js';
+import { fromVirtualGssId } from './virtual-id.js';
 
 export const STYLESHEET_META = 'gss-l:stylesheet';
 
-export type Replacement = {
-  result: Promise<(ReplaceStylesheetResult & ProductionStylesheet) | undefined>;
+export type StylesheetInput = ProductionStylesheet & { paths: Set<string> };
+type Replacement = {
+  result: Promise<StylesheetInput | undefined>;
+  input?: StylesheetInput;
 };
 
 export type VitePluginState = {
@@ -45,11 +47,12 @@ export type VitePluginState = {
   cssOwner: ReturnType<typeof createDevCssOwner> | undefined;
   assetOwner: ReturnType<typeof createDevAssetOwner> | undefined;
   readonly trackedStylesheets: Set<string>;
-  readonly compiledInSession: Set<string>;
   readonly sourceDependencies: Map<string, Set<string>>;
+  readonly pendingSources: Map<string, Set<string>>;
+  readonly transforms: WeakMap<Rollup.PluginContext, SourceChange>;
   readonly retiredImportLists: WeakSet<EnvironmentModuleNode['importedModules']>;
   readonly cachedStylesheets: Set<string>;
-  readonly devAssets: Map<string, StylesheetAsset[]>;
+  readonly devStylesheets: Map<string, StylesheetInput>;
   readonly assetDependencies: Map<string, Set<string>>;
   readonly failedReplacements: Set<string>;
   readonly latest: Map<string, Replacement>;
@@ -71,31 +74,36 @@ export function createVitePluginState(): VitePluginState {
     cssOwner: undefined,
     assetOwner: undefined,
     trackedStylesheets: new Set<string>(),
-    compiledInSession: new Set<string>(),
     sourceDependencies: new Map<string, Set<string>>(),
+    pendingSources: new Map(),
+    transforms: new WeakMap(),
     retiredImportLists: new WeakSet<EnvironmentModuleNode['importedModules']>(),
     cachedStylesheets: new Set<string>(),
-    devAssets: new Map<string, StylesheetAsset[]>(),
+    devStylesheets: new Map<string, StylesheetInput>(),
     assetDependencies: new Map<string, Set<string>>(),
     failedReplacements: new Set<string>(),
     latest: new Map<string, Replacement>()
   };
 }
 
-export function resetViteSession(state: VitePluginState, disposeOwners: boolean): void {
-  state.session = createGssCompilerSession({
+export function createSession(state: VitePluginState) {
+  return createGssCompilerSession({
     projectRoot: state.projectRoot,
     namingMode: state.development ? 'development' : 'production',
     ...(state.compatibilityStages ? { compatibilityTargetStages: state.compatibilityStages } : {})
   });
+}
+
+export function resetViteSession(state: VitePluginState, disposeOwners: boolean): void {
+  state.session = createSession(state);
   state.stylesheetReference = undefined;
   state.explicitSnapshot = undefined;
   state.trackedStylesheets.clear();
-  state.compiledInSession.clear();
   state.sourceDependencies.clear();
+  state.pendingSources.clear();
   state.latest.clear();
   state.cachedStylesheets.clear();
-  state.devAssets.clear();
+  state.devStylesheets.clear();
   state.assetDependencies.clear();
   state.failedReplacements.clear();
   if (disposeOwners) {
@@ -110,84 +118,36 @@ export function resetViteSession(state: VitePluginState, disposeOwners: boolean)
 export function discardStylesheet(state: VitePluginState, id: string): void {
   state.latest.set(id, { result: Promise.resolve(undefined) });
   state.session.invalidate(id);
-  state.compiledInSession.delete(id);
-  state.devAssets.delete(id);
+  state.devStylesheets.delete(id);
   state.assetDependencies.delete(id);
   state.failedReplacements.delete(id);
 }
 
-export function hasSourceImporter(state: VitePluginState, id: string): boolean {
-  for (const dependencies of state.sourceDependencies.values()) {
-    if (dependencies.has(id)) {
+export function hasSourceImporter(
+  imports: Map<string, Set<string>>,
+  id: string,
+  except?: string
+): boolean {
+  for (const [source, dependencies] of imports) {
+    if (source !== except && dependencies.has(id)) {
       return true;
     }
   }
   return false;
 }
 
-export function finishSourceImports(state: VitePluginState, id: string, next: Set<string>): void {
-  // The adapter runs before Vite resolves all of the importer's other imports.
-  // Keep its previous dependencies until the host accepts this version of the source.
-  const previous = state.sourceDependencies.get(id);
-  if (!previous) {
-    return;
-  }
-  const removed = [...previous].filter((dependency) => !next.has(dependency));
-  if (!removed.length) {
-    return;
-  }
-  const client = state.devServer?.environments.client;
-  const module = client?.moduleGraph.getModuleById(id);
-  if (!client || !module) {
-    return;
-  }
-  const priorEdges = module.importedModules;
-  // Join the current request without awaiting it inside its own transform hook.
-  void client.transformRequest(module.url).then(
-    (result) => {
-      if (
-        !result ||
-        module.transformResult !== result ||
-        state.sourceDependencies.get(id) !== previous
-      ) {
-        return;
-      }
-      // Vite 7 skips updating its graph when the new JS has no imports at all.
-      if (!next.size && module.importedModules === priorEdges) {
-        state.retiredImportLists.add(priorEdges);
-      }
-      if (next.size) {
-        state.sourceDependencies.set(id, next);
-      } else {
-        state.sourceDependencies.delete(id);
-      }
-      for (const dependency of removed) {
-        if (hasSourceImporter(state, dependency)) {
-          continue;
-        }
-        const virtual = client.moduleGraph.getModuleById(toVirtualGssId(dependency));
-        // Vite 8 can list the virtual module as its own importer after a hot update.
-        if (
-          virtual &&
-          [...virtual.importers].some(
-            (importer) =>
-              importer !== virtual && !state.retiredImportLists.has(importer.importedModules)
-          )
-        ) {
-          continue;
-        }
-        discardStylesheet(state, dependency);
-        state.trackedStylesheets.delete(dependency);
-      }
-      state.cssOwner?.publish();
-    },
-    () => {
-      /* A failed importer keeps the previous successful contribution. */
-    }
-  );
+export function replace(session: GssCompilerSession, id: string, input: ProductionStylesheet) {
+  return session.replaceStylesheet({ id, source: input.source, assetReferences: input.assets });
 }
 
-export function startReplacement(
+export function commitDevStylesheet(state: VitePluginState, id: string, input: StylesheetInput) {
+  state.assetDependencies.set(id, input.paths);
+  state.devStylesheets.delete(id);
+  state.devStylesheets.set(id, input);
+  return state.failedReplacements.delete(id);
+}
+
+function startRead(
   state: VitePluginState,
   physicalId: string,
   read: () => string | Promise<string>,
@@ -219,11 +179,11 @@ export function startReplacement(
           }
           paths.add(path);
           if (state.development) {
+            state.devServer?.watcher.add(path);
             state.assetDependencies.set(
               physicalId,
               new Set([...(state.assetDependencies.get(physicalId) ?? []), path])
             );
-            state.devServer?.watcher.add(path);
           } else {
             watch?.(path);
           }
@@ -246,26 +206,37 @@ export function startReplacement(
     if (state.latest.get(physicalId) !== task) {
       return undefined;
     }
-    const result = state.session.replaceStylesheet({
-      id: physicalId,
-      source,
-      assetReferences: assets.map(({ url, identity }) => ({ url, identity }))
-    });
-    if (result.committed) {
-      state.compiledInSession.add(physicalId);
-    }
-    if (!result.committed && state.development) {
-      state.failedReplacements.add(physicalId);
-    }
-    if (result.committed && state.development) {
-      state.devAssets.delete(physicalId);
-      state.devAssets.set(physicalId, assets);
-      state.assetDependencies.set(physicalId, paths);
-      state.cssOwner?.publish(state.failedReplacements.delete(physicalId));
-    }
-    return { ...result, source, assets };
+    task.input = { source, assets, paths };
+    return task.input;
   })();
   return task;
+}
+
+function replaceLive(state: VitePluginState, id: string, input: StylesheetInput) {
+  const result = replace(state.session, id, input);
+  if (result.committed) {
+    const recovered = commitDevStylesheet(state, id, input);
+    state.cssOwner?.publish(recovered);
+  } else {
+    state.failedReplacements.add(id);
+  }
+  return result;
+}
+
+export async function replaceDevStylesheet(
+  state: VitePluginState,
+  id: string,
+  read: () => string | Promise<string>
+) {
+  const task = startRead(state, id, read);
+  const input = await task.result;
+  if (input && state.latest.get(id) === task) {
+    if (!state.devStylesheets.has(id) && hasSourceImporter(state.pendingSources, id)) {
+      return { committed: false, diagnostics: [], source: input.source };
+    }
+    return { ...replaceLive(state, id, input), source: input.source };
+  }
+  return undefined;
 }
 
 export async function compileStylesheet(
@@ -273,13 +244,21 @@ export async function compileStylesheet(
   context: Rollup.PluginContext,
   physicalId: string
 ) {
-  let task = startReplacement(
-    state,
-    physicalId,
-    () => readFile(physicalId, 'utf8'),
-    (path) => context.addWatchFile(path)
-  );
-  let result = await task.result;
+  const change = state.transforms.get(context);
+  // Vite can preload a virtual dependency even when its importer ultimately fails.
+  const preload =
+    !change &&
+    (!state.devStylesheets.has(physicalId) || !state.failedReplacements.has(physicalId)) &&
+    hasSourceImporter(state.pendingSources, physicalId);
+  let task =
+    (preload && state.latest.get(physicalId)) ||
+    startRead(
+      state,
+      physicalId,
+      () => readFile(physicalId, 'utf8'),
+      (path) => context.addWatchFile(path)
+    );
+  let input = await task.result;
   // Concurrent consumers follow the newest result, never the last-known-good on failure.
   while (state.latest.get(physicalId) !== task) {
     const next = state.latest.get(physicalId);
@@ -287,20 +266,29 @@ export async function compileStylesheet(
       context.error('GSS session was reset during compilation.');
     }
     task = next;
-    result = await task.result;
+    input = await task.result;
   }
-  if (!result) {
+  if (!input) {
     context.error(`GSS stylesheet was invalidated: ${physicalId}`);
+  }
+  // A production load can be speculative. Only the final reachable graph owns names.
+  const result =
+    !state.development || change || preload
+      ? replace(createSession(state), physicalId, input)
+      : replaceLive(state, physicalId, input);
+  if (change && !result.committed) {
+    state.failedReplacements.add(physicalId);
   }
   reportDiagnostics(
     context,
     result.diagnostics.filter(({ severity }) => state.development || severity === 'error'),
-    { id: physicalId, source: result.source }
+    { id: physicalId, source: input.source }
   );
   if (!result.committed || !result.module) {
     context.error('GSS compilation failed.');
   }
-  return { artifact: result.module, source: result.source, assets: result.assets };
+  change?.compiled.set(physicalId, { input, schema: result.module.scopeSchema });
+  return { artifact: result.module, source: input.source, assets: input.assets };
 }
 
 export function emitViteProductionSnapshot(
@@ -313,7 +301,8 @@ export function emitViteProductionSnapshot(
   if (state.compatibilityError && reachableIds.some((id) => fromVirtualGssId(id))) {
     context.error(`GSS cannot follow Vite CSS targets: ${state.compatibilityError}`);
   }
-  const reachablePhysical = new Set<string>();
+  const session = createSession(state);
+  let hasStylesheets = false;
   const assets: StylesheetAsset[] = [];
   for (const id of reachableIds) {
     const physicalId = fromVirtualGssId(id);
@@ -325,35 +314,22 @@ export function emitViteProductionSnapshot(
     if (!isProductionStylesheet(metadata)) {
       context.error(`Missing GSS source snapshot for ${physicalId}.`);
     }
-    reachablePhysical.add(physicalId);
+    hasStylesheets = true;
     assets.push(...metadata.assets);
-    if (!state.compiledInSession.has(physicalId)) {
-      const result = state.session.replaceStylesheet({
-        id: physicalId,
-        source: metadata.source,
-        assetReferences: metadata.assets
-      });
-      reportDiagnostics(context, result.diagnostics, { id: physicalId, source: metadata.source });
-      if (!result.committed) {
-        context.error('GSS census compilation failed.');
-      }
-      state.compiledInSession.add(physicalId);
+    const result = replace(session, physicalId, metadata);
+    reportDiagnostics(context, result.diagnostics, { id: physicalId, source: metadata.source });
+    if (!result.committed) {
+      context.error('GSS census compilation failed.');
     }
   }
-  for (const compiledId of [...state.compiledInSession]) {
-    if (!reachablePhysical.has(compiledId)) {
-      state.session.invalidate(compiledId);
-      state.compiledInSession.delete(compiledId);
-    }
-  }
-  if (reachablePhysical.size === 0 && !state.stylesheetReference) {
+  if (!hasStylesheets && !state.stylesheetReference) {
     return;
   }
   const resolveAssetUrl = emitProductionAssets(context, assets, state.base);
   return emitProductionSnapshot(
     context,
     bundle,
-    (cssFileName) => state.session.finalize({ resolveAssetUrl: resolveAssetUrl(cssFileName) }),
+    (cssFileName) => session.finalize({ resolveAssetUrl: resolveAssetUrl(cssFileName) }),
     state.base,
     deferMetadata
   );

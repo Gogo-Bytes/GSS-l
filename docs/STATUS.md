@@ -52,7 +52,8 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 
 - [模块内分级](PROPERTY-ORDER-DESIGN.md#rank-plan)已按 [#73](https://github.com/Gogo-Bytes/GSS-l/issues/73) 实施。默认 rank 1，合并安全的同值写入后分级。同级条件顺序已能保证作者顺序时不升级。正反断点的两模块共享三个版本。显式配置与源码冲突的最终优先级仍待决定。
 - **[项目级 `@property` 注册](ARCHITECTURE.md#property-registration)**。同名条件注册及其基础定义必须集中在一个 `.gss` 文件。分散到多个模块会报 `GSS1301`，包括两个模块共享相同基础定义再分别添加条件的情况。已纳入资源规划的相同顶层无条件注册仍可去重。组件可以在任意文件中赋值、使用 `var()`，不必重复注册。
-- [同文件同层的同名资源 #86](https://github.com/Gogo-Bytes/GSS-l/issues/86) 中，`@keyframes` 与 `@property` 分别保留未配置的媒体、功能和容器查询与无条件定义的竞争顺序。先写 640px 的 0.4，再写 1200px 横屏的 0.8，1280px 横屏下两者均为 0.8。顺序互换均为 0.4。同上下文的冲突诊断及跨文件动画名约定保持不变。
+- **[动画名的单文件定义](ARCHITECTURE.md#keyframes-ownership)**。同一会话内，跨文件定义同名 `@keyframes` 会报 `GSS1301`，包括相同源码、带引号或转义的同名定义和已支持的厂商前缀。动画名保留原名，其他文件可直接引用。Vite 生产构建只在入口可达的模块中检查冲突，包括懒加载依赖；开发期最后一个引用方可以切换定义文件，切换失败时保留旧样式。
+- [同文件同层的同名资源 #86](https://github.com/Gogo-Bytes/GSS-l/issues/86) 中，`@keyframes` 与 `@property` 分别保留未配置的媒体、功能和容器查询与无条件定义的竞争顺序。先写 640px 的 0.4，再写 1200px 横屏的 0.8，1280px 横屏下两者均为 0.8。顺序互换均为 0.4。同模块、同上下文的冲突诊断保持不变。
 - GSS 采用[静态层序](PROPERTY-ORDER-DESIGN.md#static-layer-order)。条件内首次出现的层也参与登记，视口变化不改变层序。可通过 `config.layers` 显式指定顺序。
 - [跨规则的 `all`](PROPERTY-ORDER-DESIGN.md#cross-rule-all) 默认先于具体属性输出。上一层为红色时，本层的 `.card { color: blue } .card { all: revert-layer }` 在 GSS 中显示蓝色。需要回退到红色时，将两条声明按原顺序写入同一规则。
 - [可能竞争的兼容属性](PROPERTY-ORDER-DESIGN.md#possible-writes)保留各自的拼写和必要顺序。`background-blend-mode:multiply; background:red` 保留两条声明，浏览器决定重置行为。旧式逻辑属性仍遵守 GSS 逻辑在前、物理在后的顺序。

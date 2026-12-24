@@ -220,6 +220,22 @@ it('rejects root URLs when publicDir is disabled', async () => {
   await expect(bundle(root, { publicDir: false })).rejects.toThrow(/publicDir is disabled/);
 });
 
+it('rejects a lazy module that repeats a keyframe name even with identical source', async () => {
+  const source = '@keyframes reveal { to { background-image: url(./icon.svg) } }';
+  const root = await fixture({
+    'main.ts': `import './card/Motion.gss'; document.onclick = () => import('./toast');`,
+    'toast.ts': `import './toast/Motion.gss';`,
+    'card/Motion.gss': source,
+    'toast/Motion.gss': source,
+    'card/icon.svg': '<svg fill="blue"/>',
+    'toast/icon.svg': '<svg fill="red"/>'
+  });
+  await expect(bundle(root)).rejects.toMatchObject({
+    message: expect.stringMatching(/GSS1301[^\n]*reveal/),
+    frame: expect.stringContaining(source)
+  });
+});
+
 it('emits lazy font resources but excludes assets belonging only to speculative Modules', async () => {
   const root = await fixture({
     'main.ts': `import a from './Card.gss'; document.body.className = a.card; document.body.onclick = () => import('./lazy');`,
@@ -472,8 +488,9 @@ it('converges shared registration owners across watched replacement and clean bu
 
 it('converges shared font and authored keyframe references through watch resource removal and restoration', async () => {
   const font = '@font-face { font-family: "Demo"; src: url(./demo.woff2) format("woff2"); }';
-  const motion = (scope: string, frames: string, ownsFont: boolean) => `${ownsFont ? font : ''}
-    @keyframes pulse { from { opacity: ${frames[0]}; } to { opacity: ${frames[1]}; } }
+  const pulse = '@keyframes pulse { from { opacity: 0; } to { opacity: 1; } }';
+  const motion = (scope: string, ownsFont: boolean) => `${ownsFont ? font : ''}
+    ${scope === 'a' ? pulse : ''}
     .${scope} { font-family: "Demo"; animation-name: pulse; animation-duration: 1s; }`;
   const bothEntries = `import card from './Card.gss'; import a from './A.gss'; import b from './B.gss';
     document.body.className = card.card + a.a + b.b;`;
@@ -483,8 +500,8 @@ it('converges shared font and authored keyframe references through watch resourc
   const root = await fixture({
     'main.ts': bothEntries,
     'Card.gss': '.card { color: black; }',
-    'A.gss': motion('a', '01', true),
-    'B.gss': motion('b', '10', true),
+    'A.gss': motion('a', true),
+    'B.gss': motion('b', true),
     'demo.woff2': 'fixture-font-bytes'
   });
   const watcher = await build({
@@ -499,7 +516,7 @@ it('converges shared font and authored keyframe references through watch resourc
   }
   watchers.push(watcher);
 
-  async function check(fontOwners: string[], keyframeOwners: string[]) {
+  async function check(fontOwners: string[], consumers: string[]) {
     const clean = await bundle(root, { build: { assetsInlineLimit: 0 } });
     const manifest = JSON.parse(asset(clean, 'gss-manifest.json'));
     const css = asset(clean, manifest.cssAsset);
@@ -530,26 +547,25 @@ it('converges shared font and authored keyframe references through watch resourc
       expect(css).not.toContain('demo.woff2');
     }
     expect(css.match(/@font-face\s*\{/g)?.length ?? 0).toBe(fontOwners.length ? 1 : 0);
-    expect(css.match(/@keyframes\s+/g)?.length ?? 0).toBe(keyframeOwners.length);
+    const hasDefinition = consumers.includes('A.gss');
+    expect(css.match(/@keyframes\s+/g) ?? []).toHaveLength(hasDefinition ? 1 : 0);
     expect(
       manifest.compiler.resources.filter(
         (resource: { kind: string }) => resource.kind === 'font-face'
       )
     ).toEqual(fontOwners.length ? [expect.objectContaining({ sources: fontOwners })] : []);
-    const keyframes = manifest.compiler.resources.filter(
-      (resource: { kind: string }) => resource.kind === 'keyframes'
-    ) as { name: string; sources: string[] }[];
-    expect(keyframes.map((resource) => resource.sources).sort()).toEqual(
-      keyframeOwners.map((owner) => [owner]).sort()
-    );
-    expect(keyframes.map((resource) => resource.name)).toEqual(keyframeOwners.map(() => 'pulse'));
+    expect(
+      manifest.compiler.resources.filter(
+        (resource: { kind: string }) => resource.kind === 'keyframes'
+      )
+    ).toMatchObject(hasDefinition ? [{ name: 'pulse', sources: ['A.gss'] }] : []);
     const animations = manifest.compiler.rules.filter(
       (rule: { property: string }) => rule.property === 'animation-name'
     ) as { value: string; sources: string[] }[];
     expect(animations).toMatchObject(
-      keyframeOwners.length ? [{ value: 'pulse', sources: keyframeOwners }] : []
+      consumers.length ? [{ value: 'pulse', sources: consumers }] : []
     );
-    if (keyframeOwners.length) {
+    if (consumers.length) {
       expect(css).toContain('animation-name: pulse;');
     }
     return { css, manifest };
@@ -557,23 +573,31 @@ it('converges shared font and authored keyframe references through watch resourc
 
   await nextBuild(watcher);
   const initial = await check(['A.gss', 'B.gss'], ['A.gss', 'B.gss']);
+  const conflict = expect(nextBuild(watcher)).rejects.toThrow(/GSS1301[^\n]*pulse/);
+  await writeFile(join(root, 'B.gss'), pulse + motion('b', true));
+  await conflict;
+  const repair = nextBuild(watcher);
+  await writeFile(join(root, 'B.gss'), motion('b', true));
+  await repair;
+  expect(await check(['A.gss', 'B.gss'], ['A.gss', 'B.gss'])).toEqual(initial);
+
   const firstFontRemoved = nextBuild(watcher);
-  await writeFile(join(root, 'A.gss'), motion('a', '01', false));
+  await writeFile(join(root, 'A.gss'), motion('a', false));
   await firstFontRemoved;
   await check(['B.gss'], ['A.gss', 'B.gss']);
   const lastFontRemoved = nextBuild(watcher);
-  await writeFile(join(root, 'B.gss'), motion('b', '10', false));
+  await writeFile(join(root, 'B.gss'), motion('b', false));
   await lastFontRemoved;
   const withoutFont = await check([], ['A.gss', 'B.gss']);
   expect(withoutFont.css).not.toContain('demo.woff2');
 
-  const firstKeyframesRemoved = nextBuild(watcher);
+  const ownerRemoved = nextBuild(watcher);
   await writeFile(join(root, 'main.ts'), onlyB);
-  await firstKeyframesRemoved;
+  await ownerRemoved;
   await check([], ['B.gss']);
-  const lastKeyframesRemoved = nextBuild(watcher);
+  const consumerRemoved = nextBuild(watcher);
   await writeFile(join(root, 'main.ts'), onlyCard);
-  await lastKeyframesRemoved;
+  await consumerRemoved;
   const onlyPure = await check([], []);
   expect(onlyPure.css).toContain('color: black;');
   expect(onlyPure.manifest.compiler.modules).toEqual(['Card.gss']);
@@ -583,11 +607,11 @@ it('converges shared font and authored keyframe references through watch resourc
   await keyframesRestored;
   expect((await check([], ['A.gss', 'B.gss'])).css).toBe(withoutFont.css);
   const firstFontRestored = nextBuild(watcher);
-  await writeFile(join(root, 'A.gss'), motion('a', '01', true));
+  await writeFile(join(root, 'A.gss'), motion('a', true));
   await firstFontRestored;
   await check(['A.gss'], ['A.gss', 'B.gss']);
   const lastFontRestored = nextBuild(watcher);
-  await writeFile(join(root, 'B.gss'), motion('b', '10', true));
+  await writeFile(join(root, 'B.gss'), motion('b', true));
   await lastFontRestored;
   expect(await check(['A.gss', 'B.gss'], ['A.gss', 'B.gss'])).toEqual(initial);
 }, 30000);

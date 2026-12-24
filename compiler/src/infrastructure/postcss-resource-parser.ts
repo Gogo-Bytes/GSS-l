@@ -3,6 +3,7 @@ import {
   asciiLowercase,
   cssToken,
   cssTokens,
+  keyframesName,
   serializeIdentifier,
   trimCssWhitespace,
   wholeIdentifier
@@ -68,15 +69,7 @@ export function parseKeyframesRegistration(
   spanOf: SourceSpanReader
 ): ParsedKeyframesRegistration | undefined {
   const name = node.params;
-  const literalName =
-    /^[-_A-Za-z][-_A-Za-z0-9]*$/.test(name) || wholeIdentifier(name)?.value === name;
-  if (
-    !literalName ||
-    !node.nodes ||
-    ['none', 'default', 'initial', 'inherit', 'unset', 'revert', 'revert-layer'].includes(
-      asciiLowercase(name)
-    )
-  ) {
+  if (!node.nodes || keyframesName(name) !== name) {
     return undefined;
   }
 
