@@ -2,7 +2,7 @@
 
 本目录实现框架无关的 V2 CSS 语义、本地路径绑定与 `Bucket + OrderSlot` 原子排序。整体架构与契约先读 [V2 架构说明](../../../docs/ARCHITECTURE.md)，属性展开、方向优先级与复用细节另读 [属性展开、原子排序与复用](../../../docs/PROPERTY-ORDER-DESIGN.md)。
 
-基础设施层在展开嵌套前按 [CSS 编译边界](../../../docs/ARCHITECTURE.md#css-admission) 拒绝未支持的 @ 规则（`GSS1002`）。本层接收已识别的结构，未登记属性仍可原子化。无法证明互斥或胜者时通过 `orderSlot` 保留各自的 atom 和来源顺序，不因排序歧义拒绝编译（旧版 `GSS1101`/`GSS1204`/`GSS1205`/`GSS1206` 及整模块 `preserved` 回退 `GSS1104` 已废除）。
+基础设施层在展开嵌套前按 [CSS 编译边界](../../../docs/ARCHITECTURE.md#css-admission) 拒绝未支持的 @ 规则（`GSS1002`）和首尾含普通空格的字体名（`GSS1003`）。本层接收已识别的结构，未登记属性仍可原子化。无法证明互斥或胜者时通过 `orderSlot` 保留各自的 atom 和来源顺序，不因排序歧义拒绝编译（旧版 `GSS1101`/`GSS1204`/`GSS1205`/`GSS1206` 及整模块 `preserved` 回退 `GSS1104` 已废除）。
 
 结构声明与兼容深路径共用已有关系原子。引用本地类的保留选择器参与[模块内排序](../../../docs/PROPERTY-ORDER-DESIGN.md#global-before-local)，纯全局规则仍单独输出。
 

@@ -1,9 +1,11 @@
 import type postcss from 'postcss';
 import type { ParsedStylesheet } from '../application/css-parser-port.js';
 import { asciiLowercase, containerConditionQuery, wholeIdentifier } from '../domain/css-syntax.js';
+import { paddedFontName } from '../domain/font-names.js';
 import type { ParsedCondition } from '../domain/parsed-stylesheet.js';
+import { declarationSource } from './postcss-declaration.js';
 import type { SourceSpanReader } from './postcss-resource-parser.js';
-import { unsupportedAtRule } from './postcss-syntax-diagnostics.js';
+import { paddedFontNameFailure, unsupportedAtRule } from './postcss-syntax-diagnostics.js';
 
 const wrapperConditionKinds = new Set<ParsedCondition['kind']>([
   'media',
@@ -122,18 +124,89 @@ function supportsAtRule(node: postcss.AtRule, name: string): boolean {
   return (isKeyframesRule(name) || resources.has(name)) && !inStyleRule(node);
 }
 
-export function normalizeAuthoredAtRules(
+// PostCSS can move a trailing escaped space out of the name into `between`.
+export function authoredPrelude(node: postcss.AtRule): string {
+  const { afterName = '', params, between = '' } = node.raws;
+  return afterName + (params?.raw ?? node.params) + between;
+}
+
+function isFontProperty(
+  node: postcss.Declaration,
+  property: string
+): property is 'font' | 'font-family' | 'src' {
+  const parent = node.parent;
+  if (parent?.type === 'atrule') {
+    const { name } = parent;
+    if (name === 'font-face') {
+      return property === 'font-family' || property === 'src';
+    }
+    if (name === 'font-palette-values') {
+      return property === 'font-family';
+    }
+    if (
+      name !== 'page' &&
+      !pageMargins.has(name) &&
+      name !== 'layer' &&
+      !isSupportedConditionKind(name)
+    ) {
+      return false;
+    }
+  }
+  return property === 'font' || property === 'font-family';
+}
+
+function checkFontDeclaration(node: postcss.Declaration, spanOf: SourceSpanReader) {
+  const { name, value, valueStart } = declarationSource(node);
+  if (!name || value === undefined || valueStart === undefined || node.parent?.type === 'root') {
+    return undefined;
+  }
+  const property = asciiLowercase(name.value);
+  if (!isFontProperty(node, property)) {
+    return undefined;
+  }
+  const match = paddedFontName(value, property);
+  if (match) {
+    const span = spanOf(node);
+    const base = span.start + valueStart - name.start;
+    return paddedFontNameFailure(span.sourceId, {
+      start: base + match.start,
+      end: base + match.end
+    });
+  }
+  return undefined;
+}
+
+export function validateAuthoredSyntax(
   root: postcss.Root,
   spanOf: SourceSpanReader
 ): ParsedStylesheet | undefined {
   let failure: ParsedStylesheet | undefined;
-  root.walkAtRules((node) => {
+  root.walk((node) => {
+    if (node.type === 'decl') {
+      failure = checkFontDeclaration(node, spanOf);
+      return failure ? false : undefined;
+    }
+    if (node.type !== 'atrule') {
+      return;
+    }
     const name = asciiLowercase(
       node.name.includes('\\') ? (wholeIdentifier(node.name)?.value ?? node.name) : node.name
     );
     if (!supportsAtRule(node, name)) {
       failure = unsupportedAtRule(spanOf(node), name, node.name.length);
       return false;
+    }
+    if (name === 'font-feature-values') {
+      const match = paddedFontName(authoredPrelude(node), 'font-family');
+      if (match) {
+        const span = spanOf(node);
+        const base = span.start + 1 + node.name.length;
+        failure = paddedFontNameFailure(span.sourceId, {
+          start: base + match.start,
+          end: base + match.end
+        });
+        return false;
+      }
     }
     node.name = name;
   });

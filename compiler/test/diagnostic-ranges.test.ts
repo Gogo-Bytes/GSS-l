@@ -65,23 +65,67 @@ it.each([
   ['@page { @future {} }', '@future', 'future'],
   ['@namespace s "urn:svg";', '@namespace', 'namespace']
 ])('rejects unsupported structure at the original at-keyword in %s', (css, keyword, name) => {
+  expectParseFailure(css, keyword, 'GSS1002', `@${name}`);
+});
+
+it.each([
+  ['@font-face { font-family: " Brand"; src: local(Arial) }', '" Brand"'],
+  [
+    String.raw`@layer base { @\66 ont-face { \66 ont-family: \20 Brand; src: local(Arial) } }`,
+    String.raw`\20 Brand`
+  ],
+  [
+    String.raw`@font-face { font-family: X; src: url(x), lo\63 al(Gill Sans\20) }`,
+    String.raw`Gill Sans\20`
+  ],
+  [String.raw`@\66 ont-feature-values Clean, \ Brand { @swash { fancy: 1 } }`, String.raw`\ Brand`],
+  ['@font-palette-values --tones { font-family: "Brand "; base-palette: 0 }', '"Brand "'],
+  ['.card { font-family /*:*/ : Inter, " ", serif }', '" "'],
+  ['.card { font-family: Brand\\ }', 'Brand\\ '],
+  ['.card { & .title { font-family: " Bra\\\r\nnd" } }', '" Bra\\\r\nnd"'],
+  [String.raw`.card { @media all { \66 ont-family: Gill Sans\  !important } }`, 'Gill Sans\\ '],
+  ['.card { font: oblique 0 " Brand" }', '" Brand"'],
+  [String.raw`.card { font: abs(-12px) \ Brand }`, String.raw`\ Brand`],
+  [String.raw`.card { font: calc(400 + sign(1px)) medium \ Brand }`, String.raw`\ Brand`],
+  [String.raw`.card { font: calc((10vw + 1px) / 1px) medium \ Brand }`, String.raw`\ Brand`],
+  [String.raw`.card { font: calc(var(--w, 400) + 1) medium \ Brand }`, String.raw`\ Brand`],
+  [String.raw`.card { font: calc(pi + var(--w)) medium \ Brand }`, String.raw`\ Brand`],
+  [String.raw`.card { font: min(var(--w), e) medium \ Brand }`, String.raw`\ Brand`],
+  ['@page { @top-center { font-family: "Brand " } }', '"Brand "'],
+  [String.raw`.card { font: var(--weight) calc(1rem) \ Brand }`, String.raw`\ Brand`],
+  ['@font-face { font-family: X; src: var(--file, local(" Brand")) }', '" Brand"'],
+  [String.raw`.card { font-family: Gill var(--suffix, Sans\20) }`, String.raw`Sans\20`],
+  ['.card { --rest: , serif; font-family: " Brand" var(--rest) }', '" Brand"'],
+  [String.raw`.card { font: small/normal \ Brand }`, String.raw`\ Brand`],
+  ['.card { font: var(--all, italic 14px/1.5 Clean, " Brand ") }', '" Brand "'],
+  ['.card { font-family: env(custom, attr(data-font, "Brand ")) }', '"Brand "'],
+  [
+    String.raw`@-webkit-keyframes " pulse " { to { font-family: v\61 r(--font\ , \ Brand) } }`,
+    String.raw`\ Brand`
+  ]
+])('locates the padded font name in %s', (css, family) => {
+  expectParseFailure(css, family, 'GSS1003', 'U+0020');
+});
+
+function expectParseFailure(css: string, fragment: string, code: string, message: string) {
   const compiler = session();
   const valid = '.original { color: green }';
   expect(compiler.replaceStylesheet({ id, source: valid }).committed).toBe(true);
   const previous = compiler.finalize();
   const source = `\uFEFF.new { content: "😀"; background: url(missing.svg) }\r\n${css}`;
-  const start = source.indexOf(keyword);
+  const start = source.indexOf(fragment);
   const result = compiler.replaceStylesheet({ id, source });
   expect(result).toMatchObject({
     committed: false,
+    generation: previous.generation,
     diagnostics: [
       {
         id,
-        code: 'GSS1002',
+        code,
         severity: 'error',
         phase: 'parse',
-        message: expect.stringContaining(`@${name}`),
-        range: { start, end: start + keyword.length }
+        message: expect.stringContaining(message),
+        range: { start, end: start + fragment.length }
       }
     ]
   });
@@ -90,6 +134,34 @@ it.each([
     diagnostics: result.diagnostics
   });
   expect(compiler.finalize()).toEqual(previous);
+}
+
+it('distinguishes internal spaces and unrelated strings from font name padding', () => {
+  const source = String.raw`
+    @font-face { font-family: "Gill  Sans"; src: url("./my font.woff2") format(" woff2 "), local(Gill\  Sans); }
+    @property --font { syntax: "*"; inherits: true; initial-value: " Brand "; }
+    @counter-style dots { system: cyclic; symbols: "*"; font: " note "; }
+    @keyframes " pulse " { to { font-family: "\a0 Brand", "Brand\9"; } }
+    .card {
+      --font\ : " Brand "; content: " hello "; animation-name: " pulse ";
+      font-family: Gill /**/ Sans, var(--font\ , "Gill Sans"), future(" value ");
+      font: calc(1rem * sign(1px)) medium \ Sans;
+      font: --size() medium \ Sans;
+      font: calc(--size(2)) medium \ Sans;
+      font: calc(1rem * 10vw / (1px * pi + 1px)) medium \ Sans;
+      --size: 1rem; --prefix: Gill; --start: 1rem Gill;
+      font: var(--start) \ Sans;
+      font: var(--size) medium \ Sans;
+      font: 1rem Gill var(--prefix) \ Sans;
+    }`;
+  expect(session().replaceStylesheet({ id, source })).toMatchObject({
+    committed: true,
+    diagnostics: []
+  });
+  expect(discoverStylesheetAssets({ id, source })).toEqual({
+    urls: ['./my font.woff2'],
+    diagnostics: []
+  });
 });
 
 it.each(['.good, .bad)', '.good, .bad[=x]', '.good, .bad:'])(

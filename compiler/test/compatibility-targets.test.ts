@@ -537,8 +537,8 @@ describe('host-resolved compatibility targets', () => {
     }
   );
 
-  it.each(['" Brand"', String.raw`Brand\20`])(
-    'keeps %s distinct from Brand in font definitions, shared assets and references',
+  it.each(['"Gill  Sans"', String.raw`Gill\  Sans`])(
+    'keeps %s distinct from Gill Sans when two families share an asset',
     (family) => {
       const session = createGssCompilerSession({
         projectRoot: '/project',
@@ -546,7 +546,7 @@ describe('host-resolved compatibility targets', () => {
       });
       for (const [file, name] of [
         ['a', family],
-        ['b', 'Brand']
+        ['b', 'Gill Sans']
       ]) {
         const source = `@font-face { font-family: ${name}; src: url(./brand.woff2) }
           .label { font-family: ${name}, serif } body { font: 14px ${name} }`;
@@ -560,30 +560,30 @@ describe('host-resolved compatibility targets', () => {
       }
       const { css, manifest } = session.finalize({ resolveAssetUrl: () => '/brand.woff2' });
       expect(manifest.resources).toHaveLength(2);
-      expect(css).toContain(`font-family: ${family};`);
-      expect(css).toContain(`font-family: ${family}, serif;`);
-      expect(css).toContain(`font: 14px ${family};`);
+      expect(css).toContain('font-family: "Gill  Sans";');
+      expect(css).toContain('font-family: "Gill  Sans", serif;');
+      expect(css).toContain('font: 14px "Gill  Sans";');
     }
   );
 
-  it('preserves spaces in frame font names without losing target prefixes or other variables', () => {
+  it('checks frame font names before expansion and preserves internal spaces in both copies', () => {
     const session = createGssCompilerSession({
       projectRoot: '/project',
       compatibilityTargetStages: oldSafari
     });
-    const family = '" Bra\\\nnd"';
     const source = `@media all { @keyframes pick {
-      from { font-family: var(--gss-font-0); }
-      to { font: 14px ${family}; font-family: "Demo ", serif; display: flex; }
+      from { font-family: var(--family); }
+      to { font: 14px "Gill\\\n  Sans"; display: flex; }
     } }`;
+    const bad = session.replaceStylesheet({ id, source: source.replace('Gill', ' Gill') });
+    expect(bad).toMatchObject({ committed: false, diagnostics: [{ code: 'GSS1003' }] });
     expect(session.replaceStylesheet({ id, source }).committed).toBe(true);
     const names: string[] = [];
     postcss.parse(session.finalize().css).walkAtRules(/keyframes$/, (node) => {
       names.push(node.name);
       const css = node.toString();
-      expect(css).toContain('font-family: var(--gss-font-0);');
-      expect(css).toContain(`font: 14px ${family};`);
-      expect(css).toContain('font-family: "Demo ", serif;');
+      expect(css).toContain('font-family: var(--family);');
+      expect(css).toContain('font: 14px "Gill  Sans";');
       expect(css).toContain('display: -webkit-flex;');
     });
     expect(names).toEqual(['-webkit-keyframes', 'keyframes']);

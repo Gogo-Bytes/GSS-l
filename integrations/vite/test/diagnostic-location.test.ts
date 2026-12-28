@@ -106,13 +106,14 @@ it.each(['\n', '\r\n'].flatMap((newline) => ['', '\uFEFF', '\uFFFE'].map((bom) =
 );
 
 const parseErrors = [
-  ['broken', 'GSS1001'],
-  ['@future { color: blue }', 'GSS1002']
+  ['broken', 'GSS1001', 0],
+  ['@future { color: blue }', 'GSS1002', 0],
+  ['font-family: "Brand ";', 'GSS1003', 'font-family: '.length]
 ] as const;
 
 it.each(parseErrors)(
   'fails production builds with the original file, location and frame for %s',
-  async (bad, code) => {
+  async (bad, code, offset) => {
     const { root, id } = await fixture(`.card {\n  color: red;\n  ${bad}\n}`);
     await expect(
       build({
@@ -125,7 +126,7 @@ it.each(parseErrors)(
     ).rejects.toMatchObject({
       plugin: 'gss-l',
       pluginCode: code,
-      loc: { file: id, line: 3, column: 2 },
+      loc: { file: id, line: 3, column: 2 + offset },
       frame: expect.stringContaining(`3 |   ${bad}`)
     });
   }
@@ -141,7 +142,7 @@ it('does not invent CSS locations for resource IO errors', async () => {
 
 it.each(parseErrors)(
   'reports %s over WebSocket, retains last good CSS and recovers',
-  async (bad, code) => {
+  async (bad, code, offset) => {
     const { root, id, server, container } = await fixture('.card { color: red; }', [], true);
     await container.load((await container.resolveId('./Card.gss', `${root}/entry.ts`))!.id);
     const previous = (await server.transformRequest('/@gss-l/central.css?direct'))!.code;
@@ -168,7 +169,7 @@ it.each(parseErrors)(
         err: expect.objectContaining({
           id,
           message: expect.stringContaining(code),
-          loc: { file: id, line: 2, column: 1 },
+          loc: { file: id, line: 2, column: 1 + offset },
           frame: expect.stringContaining(`2 |  ${bad}`)
         })
       })

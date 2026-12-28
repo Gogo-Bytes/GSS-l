@@ -22,12 +22,13 @@ import type {
 } from '../domain/parsed-stylesheet.js';
 import type { GssDiagnostic, GssSourceRange } from '../public-types.js';
 import {
+  authoredPrelude,
   conditionQuery,
   inStyleRule,
   isKeyframe,
   isKeyframesRule,
   isSupportedConditionKind,
-  normalizeAuthoredAtRules
+  validateAuthoredSyntax
 } from './postcss-at-rules.js';
 import { declarationSource, readDeclaration } from './postcss-declaration.js';
 import { NestedSelectorGuards } from './postcss-nesting-guards.js';
@@ -249,7 +250,7 @@ function parseAndNormalizeStylesheet(
   const guards = new NestedSelectorGuards();
 
   const failure =
-    normalizeAuthoredAtRules(authored, spanOf) ??
+    validateAuthoredSyntax(authored, spanOf) ??
     prepareAuthoredSelectors(authored, id, source, spanOf, guards);
   if (failure) {
     return failure;
@@ -300,9 +301,7 @@ function parseAndNormalizeStylesheet(
 }
 
 function rawAtRuleDefinition(node: postcss.AtRule): ParsedRawAtRuleBlock['definition'] {
-  // PostCSS can move a trailing escaped space out of the name into `between`.
-  const { afterName = '', params, between = '' } = node.raws;
-  const prelude = afterName + (params?.raw ?? node.params) + between;
+  const prelude = authoredPrelude(node);
   if (node.name === 'property') {
     const name = customPropertyIdentifier(prelude);
     return name ? { kind: 'property', name } : undefined;

@@ -305,7 +305,9 @@ CSSTree 定位外层 token、读取标识符和字符串，并为新生成的 CS
 
 **字体家族归属与字体选择签名是两件事。** [跨文件归属](ARCHITECTURE.md#font-family-ownership)只比较家族名，包括条件、层内和其他原生保留的 `@font-face`。规则前导须为空，须有非空的 `src` 和可识别的 `font-family`，带 `!important` 的描述符不计。取最后一个有效家族名，不检查实际字体文件或完整的 `src` 值语法。按 [CSS Fonts](https://www.w3.org/TR/css-fonts-4/#font-family-name-syntax) 解码字符串或以单个空格连接标识符，按[不区分大小写的家族名](https://www.w3.org/TR/css-fonts-4/#localized-name-matching)比较，不做 Unicode 归一化。因此 `Gill Sans` 与 `"GILL SANS"` 同名，`"Gill  Sans"` 中的两个空格则保留。比较键不用于 CSS 输出。
 
-家族名首尾的空格也有意义。编译器兼容转换会保留 `"Brand "` 或 `Brand\20` 中的尾空格，包括 `@font-face`、普通声明和关键帧中的引用。宿主后续处理仍可能丢失空格，见[已知限制](STATUS.md#font-family-whitespace)。
+**先检查字体名，再判定归属。** CSS 区分 `"Brand "` 和 `Brand`，但宿主的 Lightning CSS loader 或压缩器可能去掉引号，令浏览器忽略尾空格。GSS 在展开嵌套、发现资产和兼容转换之前统一拒绝首尾含 U+0020 的静态字体名（[GSS1003](STATUS.md#font-family-whitespace)），不在宿主里替换名称或改写压缩产物。
+
+检查 `font-family` 和 `font` 中的名字（包括关键帧、`@font-palette-values` 和 `var()`、`env()`、`attr()` 的字面回退）、`@font-face` 的 `src: local()` 和 `@font-feature-values` 的家族列表。按完整名字解码 CSS 转义，`Gill\  Sans` 中的两个空格均在名字内部。变量赋值、URL 和 `format()` 参数不是字体名。若需代入运行时的值才能确定名称边界，不猜测变量内容。
 
 家族归属识别转义描述符。资源规划仍要求顶层规则包含普通拼写的 `font-family` 和 `src`；同时存在转义拼写不会取消规划。同文件内，进入资源规划的字体沿用 `font-family`、`font-style`、`font-weight`、`font-stretch` 和 `unicode-range` 组成的选择签名。同一规则中先写字重 700、再写 400，可以与独立的 700 字体共存。输出与资源身份保留完整描述符序列；同签名不同定义仍触发冲突诊断。原生保留块不参与此项去重。
 

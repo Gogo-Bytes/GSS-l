@@ -15,7 +15,8 @@ export const cssToken = {
   Number: TokenType.Number,
   Percentage: TokenType.Percentage,
   Dimension: TokenType.Dimension,
-  Comma: TokenType.Comma
+  Comma: TokenType.Comma,
+  CloseParen: TokenType.CloseParen
 } as const;
 
 export type CssToken = {
@@ -94,7 +95,7 @@ function normalizeScalars(text: string): string {
   return text.replace(/[\0\p{Surrogate}]/gu, '\uFFFD');
 }
 
-function isTrivia(token: CssToken): boolean {
+export function isTrivia(token: CssToken): boolean {
   return token.type === TokenType.Whitespace || token.type === TokenType.Comment;
 }
 
@@ -313,8 +314,9 @@ export function indexDeclarationSource(text: string) {
 
     const name = validName ? decodeIdentToken(text, head) : undefined;
     const valueEnd = last?.type === TokenType.Semicolon ? last.start : end;
-    const value = colon < until ? text.slice(tokens[colon]!.end, valueEnd) : undefined;
-    return { name, end, value };
+    const valueStart = colon < until ? tokens[colon]!.end : undefined;
+    const value = valueStart === undefined ? undefined : text.slice(valueStart, valueEnd);
+    return { name, end, value, valueStart };
   };
 }
 
@@ -332,7 +334,7 @@ const matchingClose = new Map<TokenType, TokenType>([
   [TokenType.OpenCurly, TokenType.CloseCurly]
 ]);
 
-function pairComponentBlocks(text: string) {
+export function pairComponentBlocks(text: string) {
   const tokens = cssTokens(text);
   const after = new Map<number, number>();
   const stack: number[] = [];

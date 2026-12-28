@@ -43,6 +43,18 @@ export function unsupportedAtRule(
   });
 }
 
+export function paddedFontNameFailure(id: string, range: GssSourceRange): ParsedStylesheet {
+  return parseFailure({
+    code: 'GSS1003',
+    severity: 'error',
+    phase: 'parse',
+    message:
+      'Remove leading or trailing spaces (U+0020) from the font name. Internal spaces are allowed.',
+    id,
+    range
+  });
+}
+
 export function syntaxErrorRange(
   error: CssSyntaxError,
   source: string

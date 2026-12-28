@@ -41,6 +41,7 @@ it('retains original offsets beyond a packed 24-bit token offset', () => {
     text = ' '.repeat(start) + name + ':' + value + '}';
   expect(indexDeclarationSource(text)(start, text.length - 2)).toEqual({
     name: { raw: name, value: '--Tone ', start, end: start + name.length },
+    valueStart: start + name.length + 1,
     value,
     end: text.length - 1
   });

@@ -369,7 +369,7 @@ describe('GssCompilerSession', () => {
       `@media print { ${face('brand', 'font-style: italic;')} }`
     ],
     [face(String.raw`\47 ill/**/Sans`), face('"gill sans"')],
-    [face('Brand\\ '), face('"Brand "')],
+    [face(String.raw`Gill\  Sans`), face('"gill  sans"')],
     [face('""'), face("''")],
     [face('Straße'), face('STRASSE')],
     [face('initial Brand'), face('"INITIAL Brand"')],
