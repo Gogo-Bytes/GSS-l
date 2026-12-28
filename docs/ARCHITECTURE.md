@@ -43,6 +43,7 @@
    - `@import` 保留为浏览器导入，按逻辑模块 ID 和模块内声明顺序排列。字符串及 `url()` 写法都参与宿主 URL 绑定。导入前声明的层顺序必须保留，详见[样式表头部](PROPERTY-ORDER-DESIGN.md#stylesheet-header)。
 4. **Zero-Runtime 构建期静态字符串替换**
    - 构建期直接将静态作用域路径（`styles.card.title`、`styles['card-header']`、局部 `const` 静态别名及静态三元分支）原地折叠为最终类名字符串字面量。
+   - 局部不可变别名可连续传递。例如 `const card = styles.card; const copy = card;` 后，`copy.title` 与 `styles.card.title` 选择同一路径。别名按词法绑定解析，跨组件传递的值仍是普通字符串。样式路径只读，赋值、自增和删除均报 `GSS2002`。
    - 生产构建消除 `.gss` 的运行时嵌套 JS 对象（0 字节 JS 运行时开销）。
    - 未知静态路径替换为空字符串 `""` 并发出非阻断终端 Warning（`GSS2001`）；动态变量下标（`styles[dynamicKey]`）报编译期 Error（`GSS2002`）。
 

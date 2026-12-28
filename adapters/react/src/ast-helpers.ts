@@ -55,14 +55,19 @@ export function diagnosticRange(node: t.Node): Pick<ReactGssDiagnostic, 'range'>
   return range ? { range } : {};
 }
 
+export function isExpressionWrapper(node: t.Node) {
+  return (
+    t.isTSAsExpression(node) ||
+    t.isTSTypeAssertion(node) ||
+    t.isTSNonNullExpression(node) ||
+    t.isTSSatisfiesExpression(node) ||
+    t.isParenthesizedExpression(node)
+  );
+}
+
 export function unwrapTsExpression(expr: t.Expression | t.Super): t.Expression | t.Super {
   let current = expr;
-  while (
-    t.isTSAsExpression(current) ||
-    t.isTSTypeAssertion(current) ||
-    t.isTSNonNullExpression(current) ||
-    t.isParenthesizedExpression(current)
-  ) {
+  while (isExpressionWrapper(current)) {
     current = current.expression;
   }
   return current;
@@ -99,7 +104,7 @@ export function extractMemberChain(expr: t.Node): {
   segments: string[];
   dynamicNode?: t.Node;
 } | null {
-  if (!t.isMemberExpression(expr) && !t.isOptionalMemberExpression(expr)) {
+  if (!t.isIdentifier(expr) && !t.isMemberExpression(expr) && !t.isOptionalMemberExpression(expr)) {
     return null;
   }
   const segments: string[] = [];
@@ -128,19 +133,36 @@ export function extractMemberChain(expr: t.Node): {
 
 export function isParentMemberObject(path: NodePath): boolean {
   const parent = path.parent;
-  if (
+  if (isExpressionWrapper(parent)) {
+    return isParentMemberObject(path.parentPath!);
+  }
+  return (
     (t.isMemberExpression(parent) || t.isOptionalMemberExpression(parent)) &&
     parent.object === path.node
+  );
+}
+
+export function isWriteTarget(path: NodePath): boolean {
+  const { parent, node } = path;
+  if (
+    t.isAssignmentExpression(parent) ||
+    t.isForOfStatement(parent) ||
+    t.isForInStatement(parent)
   ) {
+    return parent.left === node;
+  }
+  if (t.isUpdateExpression(parent) || t.isUnaryExpression(parent, { operator: 'delete' })) {
     return true;
   }
   if (
-    t.isTSAsExpression(parent) ||
-    t.isTSTypeAssertion(parent) ||
-    t.isTSNonNullExpression(parent) ||
-    t.isParenthesizedExpression(parent)
+    isExpressionWrapper(parent) ||
+    t.isArrayPattern(parent) ||
+    t.isObjectPattern(parent) ||
+    t.isRestElement(parent) ||
+    (t.isObjectProperty(parent) && parent.value === node) ||
+    (t.isAssignmentPattern(parent) && parent.left === node)
   ) {
-    return isParentMemberObject(path.parentPath!);
+    return isWriteTarget(path.parentPath!);
   }
   return false;
 }
@@ -155,33 +177,6 @@ export function isInsideTypePosition(path: NodePath): boolean {
         p.isTSInterfaceDeclaration()
     )
   );
-}
-
-export function findOutermostMemberChain(path: NodePath): NodePath | undefined {
-  let current: NodePath = path;
-  let foundMember: NodePath | undefined;
-  while (current.parentPath) {
-    const parent = current.parentPath;
-    if (
-      (parent.isMemberExpression() || parent.isOptionalMemberExpression()) &&
-      parent.node.object === current.node
-    ) {
-      foundMember = parent;
-      current = parent;
-      continue;
-    }
-    if (
-      parent.isTSAsExpression() ||
-      parent.isTSTypeAssertion() ||
-      parent.isTSNonNullExpression() ||
-      parent.isParenthesizedExpression()
-    ) {
-      current = parent;
-      continue;
-    }
-    break;
-  }
-  return foundMember;
 }
 
 export function resolveScopePath(

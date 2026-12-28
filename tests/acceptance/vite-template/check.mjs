@@ -106,6 +106,16 @@ async function color(value) {
     return node && getComputedStyle(node).color === expected;
   }, value);
 }
+async function classColor(className) {
+  return page.evaluate((classes) => {
+    const node = document.createElement('div');
+    node.className = classes;
+    document.body.append(node);
+    const result = getComputedStyle(node).color;
+    node.remove();
+    return result;
+  }, className);
+}
 async function observe(phase) {
   const state = await page.evaluate(() => ({
     pathname: window.location.pathname,
@@ -484,39 +494,23 @@ try {
   assert.equal(await page.evaluate(() => window.__consumerDocument), 'invalid-lkg');
   assert.equal(await page.getByRole('button', { name: 'Count 2', exact: true }).count(), 1);
   const scopeAdded = await observe('scope-added-state-preserved');
-  assert.notEqual(scopeAdded.className, initial.className);
+  assert.equal(scopeAdded.className, initial.className);
+  assert.equal(
+    await classColor(`${addedScope.className} ${scopeAdded.className}`),
+    'rgb(12, 34, 56)'
+  );
   report.addedScope = addedScope;
   expectedError = true;
   await writeFile(sheet, reshaped + '\n.invalid { broken }\n');
   await page.locator('vite-error-overlay').waitFor({ state: 'attached' });
   await color('rgb(180, 20, 30)');
-  assert.equal(
-    await page.evaluate((className) => {
-      const node = document.createElement('div');
-      node.className = className;
-      document.body.append(node);
-      const result = getComputedStyle(node).color;
-      node.remove();
-      return result;
-    }, addedScope.className),
-    'rgb(12, 34, 56)'
-  );
+  assert.equal(await classColor(addedScope.className), 'rgb(12, 34, 56)');
   assert.equal(await page.evaluate(() => window.__consumerDocument), 'invalid-lkg');
   assert.equal(await page.getByRole('button', { name: 'Count 2', exact: true }).count(), 1);
   await writeFile(sheet, reshaped);
   await page.locator('vite-error-overlay').waitFor({ state: 'detached' });
   await color('rgb(180, 20, 30)');
-  assert.equal(
-    await page.evaluate((className) => {
-      const node = document.createElement('div');
-      node.className = className;
-      document.body.append(node);
-      const result = getComputedStyle(node).color;
-      node.remove();
-      return result;
-    }, addedScope.className),
-    'rgb(12, 34, 56)'
-  );
+  assert.equal(await classColor(addedScope.className), 'rgb(12, 34, 56)');
   expectedError = false;
   assert.equal(await page.evaluate(() => window.__consumerDocument), 'invalid-lkg');
   assert.equal(await page.getByRole('button', { name: 'Count 2', exact: true }).count(), 1);

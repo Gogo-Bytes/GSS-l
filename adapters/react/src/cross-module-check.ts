@@ -2,6 +2,7 @@ import type { Binding, NodePath } from '@babel/traverse';
 import * as t from '@babel/types';
 import {
   diagnosticRange,
+  isExpressionWrapper,
   resolveScopePath,
   traverse,
   type ConstScopeAlias,
@@ -51,6 +52,9 @@ function definiteClassModules(
   provenance: WeakMap<t.Node, ProvenanceEntry>,
   constAliases: ReadonlyMap<Binding, ConstScopeAlias>
 ): ReadonlySet<string> {
+  if (isExpressionWrapper(node)) {
+    return definiteClassModules(node.expression, scope, provenance, constAliases);
+  }
   if (t.isMemberExpression(node) || t.isOptionalMemberExpression(node)) {
     const entry = provenance.get(node);
     return new Set(entry?.known && entry.moduleId ? [entry.moduleId] : []);

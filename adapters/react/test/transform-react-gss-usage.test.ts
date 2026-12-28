@@ -69,6 +69,74 @@ export const View = () => <div className={card}><span className={card.title} /><
     expect(result.code).toContain('<div className={card}><span className={"title-class"} /></div>');
   });
 
+  it('erases chained module aliases and rejects a bare escape at its use', () => {
+    const transform = (expression: string) =>
+      transformReactGssUsage({
+        id: '/project/Card.tsx',
+        source: `import styles from './Card.gss'; const first = styles as typeof styles; const second = first!; render(${expression});`,
+        resolveScopeSchema: () => cardScope
+      });
+    const valid = transform('(second satisfies typeof second).card.title');
+    expect(valid.diagnostics).toEqual([]);
+    expect(valid.code).toContain('render("title-class")');
+    expect(valid.code).not.toMatch(/first|second|styles/);
+    const escape = transform('second');
+    expect(escape.diagnostics).toMatchObject([{ code: 'GSS2002' }]);
+    expect(escape.code).toContain('const second = first!');
+  });
+
+  it('resolves aliases by binding across closures and transparent TypeScript expressions', () => {
+    const result = transformReactGssUsage({
+      id: '/project/Card.tsx',
+      source: `import styles from './Card.gss';
+function view() {
+  const copy = card satisfies string;
+  const alias = copy;
+  return [alias.title, alias?.['icon'], (alias as string).missing];
+}
+const card = styles.card;
+function local(card: any) { const alias = card; return alias.title; }`,
+      resolveScopeSchema: () => cardScope
+    });
+    expect(result.code).toContain('return ["title-class", "icon-class", ""]');
+    expect(result.code).toContain('return alias.title;');
+    expect(result.diagnostics.map((d) => d.code)).toEqual(['GSS2001']);
+  });
+
+  it.each([
+    'alias[key]',
+    'styles = x',
+    'styles.card = x',
+    '<styles.Card></styles.Card>',
+    'alias.title++',
+    'delete styles.card',
+    '({ x: styles.card } = obj)',
+    '[styles.card] = list',
+    'for (styles.card of list) {}',
+    '(styles.card as any) ||= x'
+  ])('rejects unsupported access without emitting invalid code in %s', (expression) => {
+    const source = `import styles from './Card.gss'; const card = styles.card; const alias = card; ${expression}`;
+    const result = transformReactGssUsage({
+      id: '/project/Card.tsx',
+      source,
+      resolveScopeSchema: () => cardScope
+    });
+    expect(result.diagnostics).toMatchObject([{ code: 'GSS2002', severity: 'error' }]);
+    expect(result.code).toContain(expression);
+  });
+
+  it('inlines reads inside assignment keys and defaults', () => {
+    const result = transformReactGssUsage({
+      id: '/project/Card.tsx',
+      source: `import styles from './Card.gss'; obj[styles.card] = 1; ({ [styles.card]: x = styles.panel } = obj);`,
+      resolveScopeSchema: () => cardScope
+    });
+    expect(result.diagnostics).toEqual([]);
+    expect(result.code).toContain(
+      'obj["card-class"] = 1; ({ ["card-class"]: x = "panel-class" } = obj)'
+    );
+  });
+
   it('allows mutable string variables and mixed scope/external conditional branches naturally', () => {
     const result = transformReactGssUsage({
       id: '/project/App.tsx',

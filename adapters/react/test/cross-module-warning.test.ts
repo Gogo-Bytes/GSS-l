@@ -56,6 +56,7 @@ it('warns once for definite same-node module composition while folding strings',
 });
 
 it.each([
+  "(styles.card satisfies string) + ' ' + (other.other as string)",
   '`external ${styles.card} ${other.other}`',
   "[styles.card, other.other, 'external'].join(' ')"
 ])('warns for known simultaneous composition %s and inlines strings', (expression) => {
