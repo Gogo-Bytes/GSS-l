@@ -56,6 +56,19 @@ function imageUrl(source: string) {
   return source.match(/url\("([^"]+)"\)/)![1]!;
 }
 
+it('serves independent import and asset bindings for one local URL', async () => {
+  const { server, origin } = await fixture({
+    'Card.gss': '@import "./theme.css" layer(theme); .card { --source: url(./theme.css); }',
+    'theme.css': 'body { color: red; }'
+  });
+  await server.transformRequest('/Card.tsx');
+  const urls = Array.from((await css(server)).matchAll(/url\("([^"]+)"\)/g), (match) => match[1]!);
+  expect(new Set(urls).size).toBe(2);
+  for (const url of urls) {
+    expect(await (await fetch(new URL(url, origin))).text()).toContain('color: red');
+  }
+});
+
 it('refreshes only CSS for asset byte changes and retains its last good snapshot on deletion', async () => {
   const { root, server, origin } = await fixture();
   const beforeJs = (await server.transformRequest('/Card.tsx'))!.code;

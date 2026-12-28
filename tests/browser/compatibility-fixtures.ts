@@ -172,7 +172,7 @@ export const compatibilityFixtures: readonly (ReferenceFixture & {
     @property --tone { syntax: "<color>"; inherits: false; initial-value: red; }
     .card { color: var(--tone); background-image: url("./a.svg"); display: flex; }
   `,
-        assetReferences: [{ url: './a.svg', identity: 'asset-a' }]
+        assetReferences: [{ kind: 'asset', url: './a.svg', identity: 'asset-a' }]
       }
     ],
     reference: {

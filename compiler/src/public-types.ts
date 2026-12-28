@@ -37,16 +37,26 @@ export type StyleModuleArtifact = {
   id: string;
   scopeSchema: ScopeSchema;
   moduleCode: string;
-  dependencies: readonly string[];
+  dependencies: readonly GssAssetDependency[];
   compilationMode: 'atomic' | 'preserved';
   fallbackReasons: readonly GssFallbackReason[];
 };
 
-export type GssAssetReference = {
+export type GssAssetDependency = {
+  /** Both quoted and url() forms of @import use 'import'. */
+  readonly kind: 'import' | 'asset';
   /** CSS-decoded authored URL, including query/fragment. */
-  url: string;
+  readonly url: string;
+};
+
+export type GssAssetDiscovery = {
+  readonly dependencies: readonly GssAssetDependency[];
+  readonly diagnostics: readonly GssDiagnostic[];
+};
+
+export type GssAssetReference = GssAssetDependency & {
   /** Host-resolved stable logical reference identity, including query/fragment semantics. */
-  identity: string;
+  readonly identity: string;
 };
 
 export type FinalizeGssOptions = {

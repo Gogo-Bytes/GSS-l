@@ -21,6 +21,8 @@ export function isProductionStylesheet(value: unknown): value is ProductionStyle
       return false;
     }
     if (
+      !('kind' in asset) ||
+      (asset.kind !== 'import' && asset.kind !== 'asset') ||
       !('publicPath' in asset) ||
       (asset.publicPath !== null && typeof asset.publicPath !== 'string')
     ) {

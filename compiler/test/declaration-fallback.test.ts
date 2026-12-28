@@ -493,8 +493,8 @@ it('binds assets in every alternative and separates prefix-only identity changes
       id: '/project/a.gss',
       source,
       assetReferences: [
-        { url: 'old.svg', identity },
-        { url: 'new.svg', identity: 'new' }
+        { kind: 'asset', url: 'old.svg', identity },
+        { kind: 'asset', url: 'new.svg', identity: 'new' }
       ]
     });
   expect(replace('old').committed).toBe(true);

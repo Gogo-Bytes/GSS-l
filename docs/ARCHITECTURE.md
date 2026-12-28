@@ -47,6 +47,17 @@
    - 生产构建消除 `.gss` 的运行时嵌套 JS 对象（0 字节 JS 运行时开销）。
    - 未知静态路径替换为空字符串 `""` 并发出非阻断终端 Warning（`GSS2001`）；动态变量下标（`styles[dynamicKey]`）报编译期 Error（`GSS2002`）。
 
+<a id="asset-dependencies"></a>
+
+### 按用途发现和绑定资源
+
+`discoverStylesheetAssets({ id, source })` 返回 `{ dependencies, diagnostics }`。`dependencies` 和 `StyleModuleArtifact.dependencies` 都按 `(kind, url)` 去重。`url` 是 CSS 转义解码后的地址，保留查询串和片段。用途由语法位置决定，与扩展名无关。
+
+- `@import "theme.css"` 和 `@import url(theme.css)` 共享一条 `{ kind: 'import', url: 'theme.css' }`。每条导入仍保留各自的位置、层和条件。
+- 声明中的 `url(theme.css)` 单独产生 `{ kind: 'asset', url: 'theme.css' }`。字体、关键帧和 `image-set()` 中的静态资源也归入这一类。
+
+宿主将需要绑定的依赖补上 `identity`，通过 `replaceStylesheet` 的 `assetReferences` 传回。旧字段 `urls` 已移除。缺少或未知的 `kind`、未发现的组合、空身份或同一组合绑定多个身份均报 `GSS1501`，保留上一版。未绑定的引用保留原地址。`finalize` 仍只向 `resolveAssetUrl` 传递身份，两种用途需要不同输出地址时，宿主应分配不同身份。编译器只发现当前样式表的直接依赖。
+
 <a id="property-registration"></a>
 
 ### 注册属性：按名字管理，组件按需赋值

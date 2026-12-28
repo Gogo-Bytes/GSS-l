@@ -322,17 +322,15 @@ function pushRawAtRule(
 ): void {
   // PostCSS writes a statement's semicolon via its parent, not node.toString().
   const css = node.toString() + (node.nodes ? '' : ';');
-  const reference =
+  const importRule =
     node.name === 'import' && node.parent?.type === 'root' && !node.nodes
-      ? importReference(css)
+      ? { reference: importReference(css), precedingLayers: state.pendingLayerNames.splice(0) }
       : undefined;
   state.rawAtRules.push({
     ...(definition ? { definition } : {}),
     source: state.spanOf(node),
     css,
-    ...(reference
-      ? { importReference: { ...reference, precedingLayers: state.pendingLayerNames.splice(0) } }
-      : {}),
+    ...(importRule ? { importRule } : {}),
     conditions,
     layer,
     sourceOrdinal: state.sourceOrdinal++

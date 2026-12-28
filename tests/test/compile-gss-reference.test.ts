@@ -483,7 +483,11 @@ describe('compileGssReference', () => {
       {
         config,
         modules: [
-          { id: 'Card.gss', source: '.card {}', assetReferences: [{ url: 'a.png', identity: 'a' }] }
+          {
+            id: 'Card.gss',
+            source: '.card {}',
+            assetReferences: [{ kind: 'asset', url: 'a.png', identity: 'a' }]
+          }
         ]
       },
       {

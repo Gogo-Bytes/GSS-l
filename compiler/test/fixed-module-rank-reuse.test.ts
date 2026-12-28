@@ -164,7 +164,7 @@ it('keeps source-sensitive asset identities while sharing only identical module-
       session.replaceStylesheet({
         id: `/project/${id}.gss`,
         source: '.a{background-image:url("./icon.png")}.b{background-image:url("./icon.png")}',
-        assetReferences: [{ url: './icon.png', identity: identity! }]
+        assetReferences: [{ kind: 'asset', url: './icon.png', identity: identity! }]
       }).committed
     ).toBe(true);
     const exports = session.getScopeSchema(`/project/${id}.gss`)!.exports;

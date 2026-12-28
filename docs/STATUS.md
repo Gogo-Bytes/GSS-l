@@ -61,7 +61,7 @@ GSS-l 当前处于未发布的 **V2 架构基线**（[V2 架构说明](ARCHITECT
 - [可能竞争的兼容属性](PROPERTY-ORDER-DESIGN.md#possible-writes)保留各自的拼写和必要顺序。`background-blend-mode:multiply; background:red` 保留两条声明，浏览器决定重置行为。旧式逻辑属性仍遵守 GSS 逻辑在前、物理在后的顺序。
 - [选择器权重与复用](PROPERTY-ORDER-DESIGN.md#atomic-class-weight)按声明原有路径和展开前的 `:is()` 最大权重计算。普通本地类与 `*.类名` 同权重，同一深路径增删无关状态规则时权重保持不变。
 - **按负责人决定暂缓[跨规则回退](PROPERTY-ORDER-DESIGN.md#cross-rule-fallback)**。同一个选择器分别写两条规则时，前一个值可能被剪掉。需要兼容不支持新值的浏览器时，将回退值和新值写在同一规则中。
-- 字符串和 `url()` 形式的 [`@import`](PROPERTY-ORDER-DESIGN.md#stylesheet-header) 保留分号、条件和前置层顺序。宿主可以绑定直接导入的文件地址，外部 CSS 保留原类名。
+- 字符串和 `url()` 形式的 [`@import`](PROPERTY-ORDER-DESIGN.md#stylesheet-header) 保留分号、条件和前置层顺序。四个宿主已接入[按用途发现和绑定资源](ARCHITECTURE.md#asset-dependencies)的接口。同一地址的导入和普通资源可分别绑定，外部 CSS 保留原类名。Rspack 原生 CSS 同时以两种用途引用一个 CSS 文件时，将所有 `.css` 强制设为 `type: "css"` 可触发宿主崩溃，纯 CSS 也能复现。通过 `oneOf` 优先将 `dependency: "url"` 分给 `asset/resource` 后构建通过。
 - **外部 CSS 递归依赖仍待评估**。对照四个宿主的生产构建，`.gss` 直接导入 `theme.css`，其中再写 `@import "./base.css"` 和 `url("./tile.svg")`。Vite 7.3.6 [按原始字节输出直接资产](../integrations/vite/src/production-assets.ts)，二级文件均未进入产物，原相对地址仍留在 `theme.css` 中。webpack（css-loader）、Rspack（原生 CSS）和 Rsbuild 的样例在普通入口 CSS 中包含了 `base.css` 的变量，并生成和引用了带哈希的 SVG。此对照限于本地相对路径和上述构建配置，未覆盖开发热更新、循环导入或带条件的导入。
 - [嵌套作用域](PROPERTY-ORDER-DESIGN.md#layer-and-scope-identity)按最近的父样式规则解析起点。在 `@scope (.a) { .b { @scope (&) { color: red } } }` 中，编译后仅内层 `.b` 及其继承者变红。原生写法在 Chromium 145 上还会使外层 `.a` 变红。Firefox 146、WebKit 26 的原生结果和三引擎的编译结果一致。
 - **暂缓 `@namespace` 聚合**。默认命名空间和同名前缀在不同文件中的隔离方式未确定，含该声明的模块报 `GSS1002`。

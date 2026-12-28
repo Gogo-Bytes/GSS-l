@@ -38,7 +38,7 @@ import { prepareStyleBlock, renderWrappedCss, type CssWrapper } from './render-w
 import { planResource, type PlannedResource } from './resource-planning.js';
 import { renderModuleCode, toScopeExports, type MutableScopeNode } from './scope-exports.js';
 import { bindScopeConditions, renderNativeSelector } from './selector-rendering.js';
-import { collectAssetDependencies } from './stylesheet-assets.js';
+import { bindAssetReferences } from './stylesheet-assets.js';
 
 type PreservedRule = ParsedGlobalStyleRule & ParsedStyleRule;
 type ResourceDefinition = NonNullable<ParsedRawAtRuleBlock['definition']>;
@@ -107,7 +107,7 @@ export function prepareContribution(
   if ('diagnostics' in assetBindingResult) {
     return assetBindingResult;
   }
-  const bindings = assetBindingResult.bindings;
+  const { bindings, importBindings, dependencies } = assetBindingResult;
 
   if (moduleId === undefined) {
     return {
@@ -155,9 +155,10 @@ export function prepareContribution(
     ...(compatibility ? { compatibility } : {})
   };
   const { moduleOrder, ...emission } = planAndEmitModuleRules({ ...context, config });
-  const preservedBlocks = buildPreservedBlocks({ ...context, moduleOrder });
+  const preservedBlocks = buildPreservedBlocks({ ...context, moduleOrder, importBindings });
 
   return buildContributionResult({
+    dependencies,
     input,
     moduleId,
     parsed,
@@ -170,6 +171,7 @@ export function prepareContribution(
 }
 
 function buildContributionResult(params: {
+  dependencies: StyleModuleArtifact['dependencies'];
   input: ReplaceStylesheetInput;
   moduleId: string;
   parsed: ParsedStylesheet;
@@ -198,7 +200,7 @@ function buildContributionResult(params: {
     id: input.id,
     scopeSchema: { moduleId, exports },
     moduleCode: renderModuleCode(exports),
-    dependencies: collectAssetDependencies(parsed),
+    dependencies: params.dependencies,
     compilationMode: 'atomic',
     fallbackReasons: []
   };
@@ -238,40 +240,6 @@ function collectRegistrations(parsed: ParsedStylesheet) {
     }
   }
   return registrations;
-}
-
-function bindAssetReferences(
-  input: ReplaceStylesheetInput,
-  parsed: ParsedStylesheet
-): { bindings: Map<string, string> } | { diagnostics: readonly GssDiagnostic[] } {
-  const bindings = new Map<string, string>();
-  const discoveredUrls = new Set(collectAssetDependencies(parsed));
-  for (const { url, identity } of input.assetReferences ?? []) {
-    const isValid =
-      typeof url === 'string' &&
-      typeof identity === 'string' &&
-      url.length > 0 &&
-      identity.length > 0 &&
-      discoveredUrls.has(url) &&
-      (!bindings.has(url) || bindings.get(url) === identity);
-    if (!isValid) {
-      return {
-        diagnostics: [
-          {
-            code: 'GSS1501',
-            severity: 'error',
-            phase: 'validate',
-            id: input.id,
-            message: `Invalid or conflicting Asset reference for ${url}.`,
-            reason: 'invalid-asset-reference',
-            suggestion: 'Bind discovered URLs to non-empty, unambiguous logical identities.'
-          }
-        ]
-      };
-    }
-    bindings.set(url, identity);
-  }
-  return { bindings };
 }
 
 function collectPlannedResources(
@@ -350,6 +318,7 @@ function preservedSlots(
 }
 
 function buildPreservedBlocks(input: {
+  importBindings: ReadonlyMap<string, string>;
   moduleOrder: ReturnType<typeof emitAtomicRules>['moduleOrder'];
   parsed: ParsedStylesheet;
   groupedGlobalRules: readonly PreservedRule[];
@@ -420,8 +389,9 @@ function buildPreservedBlocks(input: {
 
   for (const rawBlock of (parsed.rawAtRules ?? []).map(bindScopes)) {
     const css = renderWrappedCss([rawBlock.css], rawBlock.conditions, rawBlock.layer);
-    const ref = rawBlock.importReference;
-    const identity = ref && bindings.get(ref.url);
+    const { importRule } = rawBlock;
+    const ref = importRule?.reference;
+    const identity = ref && input.importBindings.get(ref.url);
     preservedBlocks.push({
       moduleId,
       layer: rawBlock.layer,
@@ -432,19 +402,17 @@ function buildPreservedBlocks(input: {
       sourceOrdinal: rawBlock.sourceOrdinal,
       declarationOffsets: [],
       css,
-      ...(ref
+      ...(importRule
+        ? { layersBeforeImport: importRule.precedingLayers }
+        : bindCssAssets(css, bindings)),
+      ...(ref && identity
         ? {
-            layersBeforeImport: ref.precedingLayers,
-            ...(identity
-              ? {
-                  renderCss: (resolve: AssetUrlResolver) =>
-                    css.slice(0, ref.start) +
-                    `url(${serializeString(resolve(identity))})` +
-                    css.slice(ref.end)
-                }
-              : {})
+            renderCss: (resolve: AssetUrlResolver) =>
+              css.slice(0, ref.start) +
+              `url(${serializeString(resolve(identity))})` +
+              css.slice(ref.end)
           }
-        : bindCssAssets(css, bindings))
+        : {})
     });
   }
 

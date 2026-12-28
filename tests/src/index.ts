@@ -206,8 +206,9 @@ export function compileGssReference(
     }
     const bindings = new Map<string, string>();
     const discovered = new Set(images.values());
-    for (const { url, identity } of module.assetReferences ?? []) {
+    for (const { kind, url, identity } of module.assetReferences ?? []) {
       if (
+        kind !== 'asset' ||
         !url ||
         !identity ||
         !discovered.has(url) ||

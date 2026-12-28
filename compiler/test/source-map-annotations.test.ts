@@ -52,7 +52,7 @@ describe('authored inline source-map annotation failures', () => {
       });
       expect(compiler.finalize()).toEqual(previous);
       expect(compiler.getScopeSchema(id)).toEqual(schema);
-      expect(discoverStylesheetAssets({ id, source })).toEqual({ urls: [], diagnostics });
+      expect(discoverStylesheetAssets({ id, source })).toEqual({ dependencies: [], diagnostics });
     }
   );
 
@@ -108,7 +108,7 @@ describe('lazy inline source-map lookup failures', () => {
       });
       expect(compiler.finalize()).toEqual(previous);
       expect(compiler.getScopeSchema(id)).toEqual(schema);
-      expect(discoverStylesheetAssets({ id, source })).toEqual({ urls: [], diagnostics });
+      expect(discoverStylesheetAssets({ id, source })).toEqual({ dependencies: [], diagnostics });
     }
   );
 });
@@ -149,7 +149,7 @@ describe('baseline-compatible inline source-map consumption', () => {
     expect(snapshotSemanticView(annotated)).toEqual(snapshotSemanticView(clean));
     expect(annotated.sourceMap.sourcesContent).toEqual([source]);
     expect(discoverStylesheetAssets({ id, source })).toEqual({
-      urls: ['image.svg'],
+      dependencies: [{ kind: 'asset', url: 'image.svg' }],
       diagnostics: []
     });
   });
@@ -162,7 +162,7 @@ describe('baseline-compatible inline source-map consumption', () => {
       diagnostics: []
     });
     expect(compiler.finalize().css).toContain('color: blue;');
-    expect(discoverStylesheetAssets({ id, source })).toEqual({ urls: [], diagnostics: [] });
+    expect(discoverStylesheetAssets({ id, source })).toEqual({ dependencies: [], diagnostics: [] });
   });
 
   it('keeps ranges in caller CSS rather than upstream sourcesContent', () => {
@@ -203,7 +203,7 @@ describe('baseline-compatible inline source-map consumption', () => {
       });
       expect(another.finalize()).toEqual(compiler.finalize());
       expect(discoverStylesheetAssets({ id, source: valid })).toEqual({
-        urls: [],
+        dependencies: [],
         diagnostics: []
       });
     }

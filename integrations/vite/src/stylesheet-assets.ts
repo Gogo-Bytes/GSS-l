@@ -1,12 +1,10 @@
 import { readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, posix, relative, resolve } from 'node:path';
-import { discoverStylesheetAssets } from '@gss-l/compiler';
+import { discoverStylesheetAssets, type GssAssetReference } from '@gss-l/compiler';
 import { normalizePath } from 'vite';
 
 /** Host-owned bytes and references shared by dev delivery and Rollup source snapshots. */
-export type StylesheetAsset = {
-  url: string;
-  identity: string;
+export type StylesheetAsset = GssAssetReference & {
   path: string;
   name: string;
   contents: string;
@@ -28,7 +26,7 @@ export async function readStylesheetAssets(
     return [];
   }
   const assets: StylesheetAsset[] = [];
-  for (const url of discovery.urls) {
+  for (const { kind, url } of discovery.dependencies) {
     if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(url)) {
       continue;
     }
@@ -46,8 +44,9 @@ export async function readStylesheetAssets(
       const identity =
         publicPath === null ? ['file', logicalPath, suffix] : ['public', publicPath, suffix];
       assets.push({
+        kind,
         url,
-        identity: JSON.stringify(identity),
+        identity: JSON.stringify(kind === 'import' ? ['import', ...identity] : identity),
         publicPath,
         path,
         name: basename(path),

@@ -55,14 +55,16 @@ describe('stylesheet input snapshots', () => {
   });
 
   it('owns asset reference snapshots without retaining mutable host references', async () => {
-    const assetReferences = [{ url: './image.png', identity: 'image-1' }];
+    const assetReferences = [{ kind: 'asset' as const, url: './image.png', identity: 'image-1' }];
     const prepare = createStylesheetPreparation(config, async () => ({
       source: '.card { background-image: url("./image.png"); }',
       assetReferences
     }));
     const prepared = await prepare(id);
     assetReferences[0]!.identity = 'image-2';
-    expect(prepared.input.assetReferences).toEqual([{ url: './image.png', identity: 'image-1' }]);
+    expect(prepared.input.assetReferences).toEqual([
+      { kind: 'asset', url: './image.png', identity: 'image-1' }
+    ]);
     expect(Object.isFrozen(prepared.input)).toBe(true);
     expect(Object.isFrozen(prepared.input.assetReferences?.[0])).toBe(true);
   });

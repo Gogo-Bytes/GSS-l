@@ -189,7 +189,7 @@ describe('V2 CSS admission and atomic output', () => {
           @layer inner { .card { color: blue } }
         }
       }`,
-      assetReferences: [{ url: './tile.png', identity: 'tile' }]
+      assetReferences: [{ kind: 'asset', url: './tile.png', identity: 'tile' }]
     });
     expect(result.committed).toBe(true);
     const { css, manifest } = session.finalize({ resolveAssetUrl: (id) => '/' + id });
@@ -212,7 +212,7 @@ describe('V2 CSS admission and atomic output', () => {
       session.replaceStylesheet({
         id: '/project/Frames.gss',
         source: layer + layer,
-        assetReferences: [{ url: 'bg.png', identity: 'tile' }]
+        assetReferences: [{ kind: 'asset', url: 'bg.png', identity: 'tile' }]
       }).committed
     ).toBe(true);
     const { css, manifest } = session.finalize({ resolveAssetUrl: (id) => '/' + id });
@@ -388,7 +388,7 @@ describe('V2 CSS admission and atomic output', () => {
         body { margin: 0; background-image: url("./bg.svg"); }
         .shell { color: var(--accent); }
       `,
-      assetReferences: [{ url: './bg.svg', identity: 'assets/bg.svg' }]
+      assetReferences: [{ kind: 'asset', url: './bg.svg', identity: 'assets/bg.svg' }]
     });
     expect(result).toMatchObject({
       committed: true,
@@ -921,7 +921,7 @@ it('keeps comments in custom properties and @container style() queries without c
     const bound = resourceSession.replaceStylesheet({
       id: '/project/StyleResource.gss',
       source: resourceSource,
-      assetReferences: [{ url: './x.png', identity: 'x' }]
+      assetReferences: [{ kind: 'asset', url: './x.png', identity: 'x' }]
     });
     expect(bound.diagnostics).toEqual([]);
     const resourceSnapshot = resourceSession.finalize({ resolveAssetUrl: (id) => `/${id}` });
@@ -961,7 +961,7 @@ it('deduplicates @property registrations only when initial-value comments agree'
         return session.replaceStylesheet({
           id: `/project/${file}.gss`,
           source: `@property --iv { syntax: "*"; inherits: true; initial-value: ${value}${asset}; }`,
-          ...(withAsset ? { assetReferences: [{ url, identity: 'x' }] } : {})
+          ...(withAsset ? { assetReferences: [{ kind: 'asset', url, identity: 'x' }] } : {})
         });
       };
       expect(register('A', '2px /*sp*/ 5px').committed).toBe(true);

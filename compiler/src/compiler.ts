@@ -3,6 +3,7 @@ import { discoverAssets } from './application/stylesheet-assets.js';
 import { parseStylesheet } from './infrastructure/postcss-stylesheet-parser.js';
 import { createCompatibilityTransformer } from './infrastructure/lightning-compatibility-transformer.js';
 import type {
+  GssAssetDiscovery,
   GssCompilerConfig,
   GssCompilerSession,
   ReplaceStylesheetInput
@@ -25,6 +26,8 @@ export function createGssCompilerSession(config: GssCompilerConfig): GssCompiler
   );
 }
 
-export function discoverStylesheetAssets(input: Pick<ReplaceStylesheetInput, 'id' | 'source'>) {
+export function discoverStylesheetAssets(
+  input: Pick<ReplaceStylesheetInput, 'id' | 'source'>
+): GssAssetDiscovery {
   return discoverAssets(input, cssParser);
 }

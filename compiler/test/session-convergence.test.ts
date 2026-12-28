@@ -76,37 +76,37 @@ const assetCensus: readonly (readonly Omit<ReplaceStylesheetInput, 'id'>[])[] = 
     {
       source:
         '@font-face { font-family: Bound; src: url("./face.woff2"); } .card { display: flex; }',
-      assetReferences: [{ url: './face.woff2', identity: 'fonts/shared.woff2' }]
+      assetReferences: [{ kind: 'asset', url: './face.woff2', identity: 'fonts/shared.woff2' }]
     },
     {
       source: '.card { background-image: url("./image.svg"); }',
-      assetReferences: [{ url: './image.svg', identity: 'images/one.svg' }]
+      assetReferences: [{ kind: 'asset', url: './image.svg', identity: 'images/one.svg' }]
     }
   ],
   [
     {
       source:
         '@font-face { font-family: Alias; src: url("../alias.woff2"); } .badge { color: red; font-family: Bound; }',
-      assetReferences: [{ url: '../alias.woff2', identity: 'fonts/shared.woff2' }]
+      assetReferences: [{ kind: 'asset', url: '../alias.woff2', identity: 'fonts/shared.woff2' }]
     },
     {
       source:
         '@font-face { font-family: Other; src: url("./other.woff2"); } .badge { color: blue; }',
-      assetReferences: [{ url: './other.woff2', identity: 'fonts/other.woff2' }]
+      assetReferences: [{ kind: 'asset', url: './other.woff2', identity: 'fonts/other.woff2' }]
     }
   ],
   [
     {
       source:
         '@keyframes pulse { to { background-image: url("./frame.svg"); } } .motion { animation-name: pulse; }',
-      assetReferences: [{ url: './frame.svg', identity: 'images/frame.svg' }]
+      assetReferences: [{ kind: 'asset', url: './frame.svg', identity: 'images/frame.svg' }]
     },
     { source: '.motion { opacity: 0.5; }' }
   ],
   [
     {
       source: '.fallback { flex-direction: column; background-image: url("./image.svg"); }',
-      assetReferences: [{ url: './image.svg', identity: 'images/one.svg' }]
+      assetReferences: [{ kind: 'asset', url: './image.svg', identity: 'images/one.svg' }]
     },
     { source: '.fallback { display: flex; }' }
   ],
@@ -124,7 +124,7 @@ const assetCensus: readonly (readonly Omit<ReplaceStylesheetInput, 'id'>[])[] = 
     },
     {
       source: '.theme { background-image: url("../alias.svg"); }',
-      assetReferences: [{ url: '../alias.svg', identity: 'images/one.svg' }]
+      assetReferences: [{ kind: 'asset', url: '../alias.svg', identity: 'images/one.svg' }]
     }
   ]
 ];
@@ -169,8 +169,8 @@ describe.each(targetCases)('target-aware bound resource census: $name', ({ stage
                 id,
                 source: '.bad { background-image: url("bad.svg"); }',
                 assetReferences: [
-                  { url: 'bad.svg', identity: 'bad-one.svg' },
-                  { url: 'bad.svg', identity: 'bad-two.svg' }
+                  { kind: 'asset', url: 'bad.svg', identity: 'bad-one.svg' },
+                  { kind: 'asset', url: 'bad.svg', identity: 'bad-two.svg' }
                 ]
               }
         );

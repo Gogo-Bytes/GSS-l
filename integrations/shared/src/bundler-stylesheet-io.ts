@@ -63,7 +63,7 @@ export async function readBundlerStylesheetInput(
     preferRelative: true
   });
   const assetReferences = [];
-  for (const url of discovery.urls) {
+  for (const { kind, url } of discovery.dependencies) {
     // Root URLs, remote/data URLs and local fragments already have a directory-independent meaning.
     if (/^(?:[a-z][a-z\d+.-]*:|\/|#)/i.test(url)) {
       continue;
@@ -89,6 +89,7 @@ export async function readBundlerStylesheetInput(
       )
     );
     assetReferences.push({
+      kind,
       url,
       identity: JSON.stringify(['file', relative(compiler.context, file), suffix])
     });

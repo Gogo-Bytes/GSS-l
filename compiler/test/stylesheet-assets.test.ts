@@ -3,18 +3,23 @@ import postcss from 'postcss';
 import { createGssCompilerSession, discoverStylesheetAssets } from '../src/index.js';
 
 describe('stylesheet Asset references', () => {
+  const assets = (...urls: string[]) => urls.map((url) => ({ kind: 'asset', url }));
+
   it('binds quoted and url() imports without rewriting the remaining import conditions', () => {
     const id = '/project/A.gss';
     const source =
       '@import "./a.css" layer(theme) screen; @import url(./b.css) print; .a{color:red}';
-    expect(discoverStylesheetAssets({ id, source }).urls).toEqual(['./a.css', './b.css']);
+    expect(discoverStylesheetAssets({ id, source }).dependencies).toEqual([
+      { kind: 'import', url: './a.css' },
+      { kind: 'import', url: './b.css' }
+    ]);
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const result = session.replaceStylesheet({
       id,
       source,
       assetReferences: [
-        { url: './a.css', identity: 'a' },
-        { url: './b.css', identity: 'b' }
+        { kind: 'import', url: './a.css', identity: 'a' },
+        { kind: 'import', url: './b.css', identity: 'b' }
       ]
     });
     expect(result.diagnostics).toEqual([]);
@@ -23,17 +28,73 @@ describe('stylesheet Asset references', () => {
     expect(css).toContain('@import url("/assets/b.css") print;');
   });
 
+  it('never binds URLs in import conditions, even with an empty import target', () => {
+    const id = '/project/Card.gss';
+    const source =
+      '@import "" supports(background:url(only.svg)); @import url() supports(background:url(shared.svg)); .card{background:url(shared.svg)}';
+    expect(discoverStylesheetAssets({ id, source }).dependencies).toEqual(assets('shared.svg'));
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    expect(
+      session.replaceStylesheet({
+        id,
+        source,
+        assetReferences: [{ kind: 'asset', url: 'shared.svg', identity: 'icon' }]
+      }).committed
+    ).toBe(true);
+    const { css } = session.finalize({ resolveAssetUrl: () => '/out/icon.svg' });
+    expect(css).toContain('supports(background:url(shared.svg))');
+    expect(css).toContain('url("/out/icon.svg")');
+  });
+
+  it('binds imports independently from ordinary references to the same decoded URL', () => {
+    const id = '/project/Card.gss';
+    const url = './theme.css?v=1#part';
+    const source = String.raw`@layer base, theme;
+      @import "./th\65 me.css?v=1#part" layer(theme);
+      @import url(./theme.css?v=1#part) print;
+      .card { --source: url("./theme.css?v=1#part") }
+      body { --source: url("./theme.css?v=1#part") }`;
+    const dependencies = [
+      { kind: 'import', url },
+      { kind: 'asset', url }
+    ] as const;
+    expect(discoverStylesheetAssets({ id, source })).toEqual({ dependencies, diagnostics: [] });
+    const session = createGssCompilerSession({ projectRoot: '/project' });
+    const asset = { kind: 'asset', url, identity: 'raw' } as const;
+    const sheet = { kind: 'import', url, identity: 'compiled' } as const;
+    const render = () => session.finalize({ resolveAssetUrl: (key) => '/out/' + key + '.css' }).css;
+    const result = session.replaceStylesheet({ id, source, assetReferences: [asset, sheet] });
+    expect(result.module?.dependencies).toEqual(dependencies);
+    const css = render();
+    expect(css).toContain('@import url("/out/compiled.css") layer(theme);');
+    expect(css).toContain('@import url("/out/compiled.css") print;');
+    expect(css.match(/--source: url\("\/out\/raw.css"\)/g)).toHaveLength(2);
+    for (const reference of [sheet, asset]) {
+      expect(
+        session.replaceStylesheet({ id, source, assetReferences: [reference] }).committed
+      ).toBe(true);
+      const partial = render();
+      expect(partial).toContain(
+        reference === sheet ? '@import url("/out/compiled.css")' : '--source: url("/out/raw.css")'
+      );
+      expect(partial).toContain(
+        reference === sheet ? '--source: url("' + url + '")' : '@import url(' + url + ') print;'
+      );
+    }
+    expect(session.getScopeSchema(id)).toEqual(result.module?.scopeSchema);
+  });
+
   it('separates equal authored URLs by identity and resolves deployment URLs only at rendering', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const a = session.replaceStylesheet({
       id: '/project/a/Card.gss',
       source: '.card { background-image: url("./icon.svg"); }',
-      assetReferences: [{ url: './icon.svg', identity: 'a/icon.svg' }]
+      assetReferences: [{ kind: 'asset', url: './icon.svg', identity: 'a/icon.svg' }]
     });
     const b = session.replaceStylesheet({
       id: '/project/b/Card.gss',
       source: '.card { background-image: url("./icon.svg"); }',
-      assetReferences: [{ url: './icon.svg', identity: 'b/icon.svg' }]
+      assetReferences: [{ kind: 'asset', url: './icon.svg', identity: 'b/icon.svg' }]
     });
     expect(a.committed && b.committed).toBe(true);
     expect(a.module?.moduleCode).not.toBe(b.module?.moduleCode);
@@ -51,7 +112,7 @@ describe('stylesheet Asset references', () => {
   it('updates shared Asset ownership when one Module changes identity', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const source = (url: string) => `.card { background-image: url(${url}); }`;
-    const asset = (url: string, identity: string) => [{ url, identity }] as const;
+    const asset = (url: string, identity: string) => [{ kind: 'asset', url, identity }] as const;
     expect(
       session.replaceStylesheet({
         id: '/project/a.gss',
@@ -97,13 +158,13 @@ describe('stylesheet Asset references', () => {
       session.replaceStylesheet({
         id: '/project/a.gss',
         source,
-        assetReferences: [{ url: './font.woff2', identity: 'a/font.woff2' }]
+        assetReferences: [{ kind: 'asset', url: './font.woff2', identity: 'a/font.woff2' }]
       }).committed
     ).toBe(true);
     const conflict = session.replaceStylesheet({
       id: '/project/b.gss',
       source,
-      assetReferences: [{ url: './font.woff2', identity: 'b/font.woff2' }]
+      assetReferences: [{ kind: 'asset', url: './font.woff2', identity: 'b/font.woff2' }]
     });
     expect(conflict.committed).toBe(false);
     expect(conflict.diagnostics[0]?.code).toBe('GSS1301');
@@ -120,7 +181,7 @@ describe('stylesheet Asset references', () => {
       .card { future-paint: url(./sprite.svg#card); animation: spin 1s; }
       @keyframes spin { to { background-image: url(./sprite.svg#card); } }
     `,
-      assetReferences: [{ url: './sprite.svg#card', identity: 'sprite.svg#card' }]
+      assetReferences: [{ kind: 'asset', url: './sprite.svg#card', identity: 'sprite.svg#card' }]
     });
     expect(result.module?.compilationMode).toBe('atomic');
     const css = session.finalize({ resolveAssetUrl: () => '/assets/sprite-hash.svg#card' }).css;
@@ -138,7 +199,7 @@ describe('stylesheet Asset references', () => {
     const bound = session.replaceStylesheet({
       id: '/project/b.gss',
       source: '.card { --paint: url(icon.svg); }',
-      assetReferences: [{ url: 'icon.svg', identity: 'icon.svg' }]
+      assetReferences: [{ kind: 'asset', url: 'icon.svg', identity: 'icon.svg' }]
     });
     expect(literal.committed && bound.committed).toBe(true);
     const snapshot = session.finalize({ resolveAssetUrl: () => '/out/icon.svg' });
@@ -152,12 +213,12 @@ describe('stylesheet Asset references', () => {
     const first = session.replaceStylesheet({
       id: '/project/a.gss',
       source: '.card { background-image: url(icon.svg); }',
-      assetReferences: [{ url: 'icon.svg', identity: 'caf\u00e9/icon.svg' }]
+      assetReferences: [{ kind: 'asset', url: 'icon.svg', identity: 'caf\u00e9/icon.svg' }]
     });
     const second = session.replaceStylesheet({
       id: '/project/b.gss',
       source: '.card { background-image: url(icon.svg); }',
-      assetReferences: [{ url: 'icon.svg', identity: 'cafe\u0301/icon.svg' }]
+      assetReferences: [{ kind: 'asset', url: 'icon.svg', identity: 'cafe\u0301/icon.svg' }]
     });
     expect(first.module?.moduleCode).not.toBe(second.module?.moduleCode);
   });
@@ -169,8 +230,8 @@ describe('stylesheet Asset references', () => {
       source:
         '.a { background-image: url(caf\u00e9.svg); } .b { background-image: url(cafe\u0301.svg); }',
       assetReferences: [
-        { url: 'caf\u00e9.svg', identity: 'one.svg' },
-        { url: 'cafe\u0301.svg', identity: 'two.svg' }
+        { kind: 'asset', url: 'caf\u00e9.svg', identity: 'one.svg' },
+        { kind: 'asset', url: 'cafe\u0301.svg', identity: 'two.svg' }
       ]
     });
     expect(result.committed).toBe(true);
@@ -187,17 +248,17 @@ describe('stylesheet Asset references', () => {
     const a = session.replaceStylesheet({
       id: '/project/a.gss',
       source: '.card { background-image: url(./icon.svg#a); }',
-      assetReferences: [{ url: './icon.svg#a', identity: 'icons.svg?v=1#a' }]
+      assetReferences: [{ kind: 'asset', url: './icon.svg#a', identity: 'icons.svg?v=1#a' }]
     });
     const b = session.replaceStylesheet({
       id: '/project/b.gss',
       source: '.card { background-image: URL("../icons.svg#a"); }',
-      assetReferences: [{ url: '../icons.svg#a', identity: 'icons.svg?v=1#a' }]
+      assetReferences: [{ kind: 'asset', url: '../icons.svg#a', identity: 'icons.svg?v=1#a' }]
     });
     session.replaceStylesheet({
       id: '/project/c.gss',
       source: '.card { background-image: url(icon.svg#b); }',
-      assetReferences: [{ url: 'icon.svg#b', identity: 'icons.svg?v=1#b' }]
+      assetReferences: [{ kind: 'asset', url: 'icon.svg#b', identity: 'icons.svg?v=1#b' }]
     });
     expect(a.module?.moduleCode).toBe(b.module?.moduleCode);
     const snapshot = session.finalize({ resolveAssetUrl: (id) => `/out/${id}` });
@@ -219,6 +280,7 @@ describe('stylesheet Asset references', () => {
           .map((url) => `@font-face { font-family: "Demo"; src: url('${url}') format('woff2'); }`)
           .join('\n'),
         assetReferences: urls.map((url, i) => ({
+          kind: 'asset',
           url,
           identity: i ? identity : 'fonts/demo.woff2'
         }))
@@ -241,7 +303,7 @@ describe('stylesheet Asset references', () => {
       session.replaceStylesheet({
         id: `/project/${id}.gss`,
         source: `@font-face { font-family: "${family}"; src: url('./${file}') format('woff2'); }`,
-        assetReferences: [{ url: `./${file}`, identity: `fonts/${file}` }]
+        assetReferences: [{ kind: 'asset', url: `./${file}`, identity: `fonts/${file}` }]
       });
     expect(replace('a', 'DemoA', 'a.woff2').committed).toBe(true);
     expect(replace('b', 'DemoA', 'a.woff2')).toMatchObject({
@@ -273,7 +335,7 @@ describe('stylesheet Asset references', () => {
       `@property ${name} { syntax: "<image>"; inherits: false; initial-value: url(${url}); }`;
     const shared = {
       source: property('--image', 'icon.svg'),
-      assetReferences: [{ url: 'icon.svg', identity: 'icons/one.svg' }]
+      assetReferences: [{ kind: 'asset' as const, url: 'icon.svg', identity: 'icons/one.svg' }]
     };
     for (const id of ['a.gss', 'b.gss']) {
       expect(session.replaceStylesheet({ id: `/project/${id}`, ...shared }).committed).toBe(true);
@@ -287,7 +349,7 @@ describe('stylesheet Asset references', () => {
       session.replaceStylesheet({
         id: '/project/a.gss',
         source: property('--other', 'other.svg'),
-        assetReferences: [{ url: 'other.svg', identity: 'icons/two.svg' }]
+        assetReferences: [{ kind: 'asset', url: 'other.svg', identity: 'icons/two.svg' }]
       }).committed
     ).toBe(true);
     let snapshot = render();
@@ -321,7 +383,9 @@ describe('stylesheet Asset references', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const source =
       '@property --image { syntax: "<image>"; inherits: false; initial-value: url("./demo.svg"); }';
-    const assetReferences = [{ url: './demo.svg', identity: 'icons/demo.svg' }] as const;
+    const assetReferences = [
+      { kind: 'asset', url: './demo.svg', identity: 'icons/demo.svg' }
+    ] as const;
     expect(
       session.replaceStylesheet({ id: '/project/a.gss', source, assetReferences }).committed
     ).toBe(true);
@@ -352,7 +416,7 @@ describe('stylesheet Asset references', () => {
     const result = session.replaceStylesheet({
       id: '/project/a.gss',
       source,
-      assetReferences: [{ url: 'icon.svg', identity: 'icon.svg' }]
+      assetReferences: [{ kind: 'asset', url: 'icon.svg', identity: 'icon.svg' }]
     });
     expect(result.committed).toBe(true);
     expect(() => session.finalize()).toThrow(/Missing output URL/);
@@ -373,7 +437,7 @@ describe('stylesheet Asset references', () => {
       .card > .icon { mask-image: url(icon.svg); }
       .card:has(.badge:hover) { background-image: url(icon.svg); }
     `,
-      assetReferences: [{ url: 'icon.svg', identity: 'icon.svg' }]
+      assetReferences: [{ kind: 'asset', url: 'icon.svg', identity: 'icon.svg' }]
     });
     expect(result.committed).toBe(true);
     const snapshot = session.finalize({ resolveAssetUrl: () => '/out/icon.svg' });
@@ -388,7 +452,7 @@ describe('stylesheet Asset references', () => {
     session.replaceStylesheet({
       id: '/project/a.gss',
       source: '.card { background-image: url(icon.svg); }',
-      assetReferences: [{ url: 'icon.svg', identity: 'icon.svg' }]
+      assetReferences: [{ kind: 'asset', url: 'icon.svg', identity: 'icon.svg' }]
     });
     const url = '/assets/a"); color: red; } /*\\\n.svg';
     let calls = 0;
@@ -408,14 +472,14 @@ describe('stylesheet Asset references', () => {
       id: '/project/output.gss',
       source: `.card { background-image: ${snapshot.manifest.rules[0]!.value}; }`
     });
-    expect(decoded.urls).toEqual([url]);
+    expect(decoded.dependencies).toEqual(assets(url));
     expect(decoded.diagnostics).toEqual([]);
   });
 
   it('excludes trailing comments from quoted URLs but retains comment-like path characters', () => {
     const source = `.card { background-image: url("./icon.svg"/**/), url('./ic/*a*/on.svg'), url(./ic/*b*/on.svg); }`;
     expect(discoverStylesheetAssets({ id: '/project/Card.gss', source })).toEqual({
-      urls: ['./icon.svg', './ic/*a*/on.svg', './ic/*b*/on.svg'],
+      dependencies: assets('./icon.svg', './ic/*a*/on.svg', './ic/*b*/on.svg'),
       diagnostics: []
     });
   });
@@ -424,11 +488,9 @@ describe('stylesheet Asset references', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const source = `.card { background-image: url("data:image/png;base64,AAAA"), url(https://example.test/a.svg?q=1#x), url(#mask); content: "url(fake.svg)"; }`;
     const result = session.replaceStylesheet({ id: '/project/a.gss', source });
-    expect(result.module?.dependencies).toEqual([
-      'data:image/png;base64,AAAA',
-      'https://example.test/a.svg?q=1#x',
-      '#mask'
-    ]);
+    expect(result.module?.dependencies).toEqual(
+      assets('data:image/png;base64,AAAA', 'https://example.test/a.svg?q=1#x', '#mask')
+    );
     const snapshot = session.finalize({
       resolveAssetUrl: () => {
         throw new Error('Must not resolve unbound URLs.');
@@ -447,11 +509,17 @@ describe('stylesheet Asset references', () => {
   ])('binds the complete static reference in %s', (text, url) => {
     const id = '/project/Card.gss',
       source = `.card{background-image:${text};content:"url(fake)"}`;
-    expect(discoverStylesheetAssets({ id, source })).toEqual({ urls: [url], diagnostics: [] });
+    expect(discoverStylesheetAssets({ id, source })).toEqual({
+      dependencies: assets(url),
+      diagnostics: []
+    });
     const session = createGssCompilerSession({ projectRoot: '/project' });
     expect(
-      session.replaceStylesheet({ id, source, assetReferences: [{ url, identity: 'image' }] })
-        .committed
+      session.replaceStylesheet({
+        id,
+        source,
+        assetReferences: [{ kind: 'asset', url, identity: 'image' }]
+      }).committed
     ).toBe(true);
     const css = session.finalize({ resolveAssetUrl: () => '/assets/real.svg' }).css;
     expect(css).toContain('url("/assets/real.svg")');
@@ -470,14 +538,21 @@ describe('stylesheet Asset references', () => {
     (text, url) => {
       const id = '/project/Card.gss',
         source = `.card{background-image:${text}}`;
-      expect(discoverStylesheetAssets({ id, source })).toEqual({ urls: [], diagnostics: [] });
+      expect(discoverStylesheetAssets({ id, source })).toEqual({
+        dependencies: [],
+        diagnostics: []
+      });
       const session = createGssCompilerSession({ projectRoot: '/project' });
       const good = session.replaceStylesheet({ id, source });
       expect(good.committed).toBe(true);
       const before = session.finalize();
       expect(before.css).toContain(text);
       expect(
-        session.replaceStylesheet({ id, source, assetReferences: [{ url, identity: 'fake' }] })
+        session.replaceStylesheet({
+          id,
+          source,
+          assetReferences: [{ kind: 'asset', url, identity: 'fake' }]
+        })
       ).toMatchObject({
         committed: false,
         generation: good.generation,
@@ -494,7 +569,7 @@ describe('stylesheet Asset references', () => {
       const value = String.raw`u\72l(${path}), url(./b.svg) !important`;
       const source = `.card{background-image:${value}}`;
       expect(discoverStylesheetAssets({ id, source })).toEqual({
-        urls: [path, './b.svg'],
+        dependencies: assets(path, './b.svg'),
         diagnostics: []
       });
       const session = createGssCompilerSession({ projectRoot: '/project' });
@@ -505,8 +580,8 @@ describe('stylesheet Asset references', () => {
           id,
           source,
           assetReferences: [
-            { url: path, identity: 'a' },
-            { url: './b.svg', identity: 'b' }
+            { kind: 'asset', url: path, identity: 'a' },
+            { kind: 'asset', url: './b.svg', identity: 'b' }
           ]
         }).committed
       ).toBe(true);
@@ -518,14 +593,14 @@ describe('stylesheet Asset references', () => {
 
   it('uses decoded binding keys and does not retain mutable caller references', () => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
-    const reference = { url: './a b.svg', identity: 'assets/a b.svg' };
+    const reference = { kind: 'asset' as const, url: './a b.svg', identity: 'assets/a b.svg' };
     const result = session.replaceStylesheet({
       id: '/project/a.gss',
       source: '.card { future-paint: url("./a\\20 b.svg"); }',
       assetReferences: [reference]
     });
     expect(result.committed).toBe(true);
-    expect(result.module?.dependencies).toEqual(['./a b.svg']);
+    expect(result.module?.dependencies).toEqual(assets('./a b.svg'));
     reference.identity = 'changed.svg';
     const snapshot = session.finalize({ resolveAssetUrl: (id) => `/out/${id}` });
     expect(snapshot.css).toContain('url("/out/assets/a b.svg")');
@@ -549,12 +624,15 @@ describe('stylesheet Asset references', () => {
       content: "./a.svg";
     }`;
       const urls = ['./a.svg', './b.svg', './c d.svg'];
-      expect(discoverStylesheetAssets({ id, source })).toEqual({ urls, diagnostics: [] });
+      expect(discoverStylesheetAssets({ id, source })).toEqual({
+        dependencies: assets(...urls),
+        diagnostics: []
+      });
       const session = createGssCompilerSession({ projectRoot: '/project' });
       const result = session.replaceStylesheet({
         id,
         source,
-        assetReferences: urls.map((url) => ({ url, identity: url.slice(2) }))
+        assetReferences: urls.map((url) => ({ kind: 'asset', url, identity: url.slice(2) }))
       });
       expect(result.committed).toBe(true);
       const css = session.finalize({ resolveAssetUrl: (name) => `/out/${name}` }).css;
@@ -566,14 +644,17 @@ describe('stylesheet Asset references', () => {
   );
 
   it.each([
-    [{ url: '', identity: 'icon.svg' }],
-    [{ url: './icon.svg', identity: '' }],
+    [{ url: './icon.svg', identity: 'legacy' }],
+    [{ kind: 'constructor', url: './icon.svg', identity: 'unknown' }],
+    [{ kind: 'import', url: './icon.svg', identity: 'sheet' }],
+    [{ kind: 'asset', url: '', identity: 'icon.svg' }],
+    [{ kind: 'asset', url: './icon.svg', identity: '' }],
     [
-      { url: './icon.svg', identity: 'one.svg' },
-      { url: './icon.svg', identity: 'two.svg' }
+      { kind: 'asset', url: './icon.svg', identity: 'one.svg' },
+      { kind: 'asset', url: './icon.svg', identity: 'two.svg' }
     ],
-    [{ url: './typo.svg', identity: 'icon.svg' }]
-  ])('rejects invalid bindings transactionally: %j', (...assetReferences) => {
+    [{ kind: 'asset', url: './typo.svg', identity: 'icon.svg' }]
+  ] as const)('rejects invalid bindings transactionally: %j', (...assetReferences) => {
     const session = createGssCompilerSession({ projectRoot: '/project' });
     const id = '/project/Card.gss';
     const prior = session.replaceStylesheet({ id, source: '.card { color: red; }' });
@@ -581,6 +662,7 @@ describe('stylesheet Asset references', () => {
     const result = session.replaceStylesheet({
       id,
       source: '.card { background-image: url(./icon.svg); }',
+      // @ts-expect-error JavaScript callers can omit kind or supply an unknown kind.
       assetReferences
     });
     expect(result.committed).toBe(false);
@@ -601,6 +683,8 @@ describe('stylesheet Asset references', () => {
     `
     });
     expect(result.diagnostics).toEqual([]);
-    expect(result.urls).toEqual(['./icons/a b.svg?theme=dark#icon', './frame.png', './font.woff2']);
+    expect(result.dependencies).toEqual(
+      assets('./icons/a b.svg?theme=dark#icon', './frame.png', './font.woff2')
+    );
   });
 });

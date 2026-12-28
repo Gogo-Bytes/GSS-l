@@ -113,7 +113,10 @@ export type ParsedRawAtRuleBlock = {
   source: SourceSpan;
   css: string;
   definition?: { kind: 'keyframes' | 'property' | 'font-face'; name: string };
-  importReference?: { url: string; start: number; end: number; precedingLayers: readonly string[] };
+  importRule?: {
+    reference: { url: string; start: number; end: number } | undefined;
+    precedingLayers: readonly string[];
+  };
   conditions: readonly ParsedCondition[];
   layer: string | null;
   sourceOrdinal: number;

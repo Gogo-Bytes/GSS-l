@@ -29,9 +29,9 @@ export const assetFixtures: readonly ReferenceFixture[] = [
       }
     }`,
         assetReferences: [
-          { url: 'base', identity: 'base' },
-          { url: 'wide', identity: 'wide' },
-          { url: 'disabled', identity: 'disabled' }
+          { kind: 'asset', url: 'base', identity: 'base' },
+          { kind: 'asset', url: 'wide', identity: 'wide' },
+          { kind: 'asset', url: 'disabled', identity: 'disabled' }
         ]
       }
     ],
@@ -100,13 +100,13 @@ function isolation(delivery: 'one' | 'two'): ReferenceFixture {
         id: 'AssetA.gss',
         source:
           '.card { background-image: url("./icon\\2e svg?q=%23#icon"); width: 20px; height: 20px; }',
-        assetReferences: [{ url: './icon.svg?q=%23#icon', identity: 'a/icon' }]
+        assetReferences: [{ kind: 'asset', url: './icon.svg?q=%23#icon', identity: 'a/icon' }]
       },
       {
         id: 'AssetB.gss',
         source:
           '.card { background-image: url("./icon.svg?q=%23#icon"); width: 20px; height: 20px; }',
-        assetReferences: [{ url: './icon.svg?q=%23#icon', identity: 'b/icon' }]
+        assetReferences: [{ kind: 'asset', url: './icon.svg?q=%23#icon', identity: 'b/icon' }]
       }
     ],
     nodes: [

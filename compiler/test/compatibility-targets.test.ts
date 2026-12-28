@@ -291,7 +291,7 @@ describe('host-resolved compatibility targets', () => {
     const result = session.replaceStylesheet({
       id,
       source: '.card { flex-direction: column; background-image: url("./a.svg"); }',
-      assetReferences: [{ url: './a.svg', identity: 'asset-a' }]
+      assetReferences: [{ kind: 'asset', url: './a.svg', identity: 'asset-a' }]
     });
     expect(result).toMatchObject({
       committed: true,
@@ -379,11 +379,11 @@ describe('host-resolved compatibility targets', () => {
     const result = session.replaceStylesheet({
       id,
       source: '.card { background-image: url("./a.svg"); }',
-      assetReferences: [{ url: './a.svg', identity: 'asset-a' }]
+      assetReferences: [{ kind: 'asset', url: './a.svg', identity: 'asset-a' }]
     });
     expect(result).toMatchObject({
       committed: true,
-      module: { compilationMode: 'atomic', dependencies: ['./a.svg'] }
+      module: { compilationMode: 'atomic', dependencies: [{ kind: 'asset', url: './a.svg' }] }
     });
     const first = session.finalize({
       resolveAssetUrl: (identity) => {
@@ -461,7 +461,7 @@ describe('host-resolved compatibility targets', () => {
         session.replaceStylesheet({
           id: `/project/${file}.gss`,
           source: `@keyframes ${name} { to { background-image: url(dot.svg); } } .card { animation-name: ${name}; }`,
-          assetReferences: [{ url: 'dot.svg', identity }]
+          assetReferences: [{ kind: 'asset', url: 'dot.svg', identity }]
         });
       const finish = () => session.finalize({ resolveAssetUrl: (id) => `/assets/${id}.svg` });
       expect(put('a', 'move', 'asset-a').committed).toBe(true);
@@ -502,7 +502,7 @@ describe('host-resolved compatibility targets', () => {
       }
       .card { animation-name: move; }
     `,
-      assetReferences: [{ url: './a.svg', identity: 'asset-a' }]
+      assetReferences: [{ kind: 'asset', url: './a.svg', identity: 'asset-a' }]
     });
     expect(result.committed).toBe(true);
     let snapshot = session.finalize({ resolveAssetUrl: () => '/assets/asset-a.svg' });
@@ -554,7 +554,7 @@ describe('host-resolved compatibility targets', () => {
           session.replaceStylesheet({
             id: `/project/${file}.gss`,
             source,
-            assetReferences: [{ url: './brand.woff2', identity: 'brand' }]
+            assetReferences: [{ kind: 'asset', url: './brand.woff2', identity: 'brand' }]
           }).committed
         ).toBe(true);
       }
@@ -598,7 +598,7 @@ describe('host-resolved compatibility targets', () => {
       id,
       source:
         '@font-face { font-family: "X"; src: url("./x.woff2") format("woff2"); } @property --theme { syntax: "<color>"; inherits: false; initial-value: red; } .card { color: var(--theme); }',
-      assetReferences: [{ url: './x.woff2', identity: 'font-x' }]
+      assetReferences: [{ kind: 'asset', url: './x.woff2', identity: 'font-x' }]
     });
     expect(result).toMatchObject({ committed: true });
     const css = session.finalize({ resolveAssetUrl: () => '/assets/x.woff2' }).css;
@@ -626,7 +626,7 @@ describe('host-resolved compatibility targets', () => {
         id,
         source:
           '.card:not(:global(.external)) { flex-direction: column; background-image: url("./a.svg"); }',
-        assetReferences: [{ url: './a.svg', identity: 'asset-a' }]
+        assetReferences: [{ kind: 'asset' as const, url: './a.svg', identity: 'asset-a' }]
       }
     ]) {
       expect(session.replaceStylesheet(input)).toMatchObject({ committed: true, diagnostics: [] });

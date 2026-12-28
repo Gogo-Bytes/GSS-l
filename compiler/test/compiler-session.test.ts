@@ -454,7 +454,10 @@ describe('GssCompilerSession', () => {
       committed: true,
       diagnostics: [],
       module: {
-        dependencies: ['./inter.woff2', './inter.woff']
+        dependencies: [
+          { kind: 'asset', url: './inter.woff2' },
+          { kind: 'asset', url: './inter.woff' }
+        ]
       }
     });
     expect(compiler.finalize().css).toContain(

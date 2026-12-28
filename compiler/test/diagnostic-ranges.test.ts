@@ -44,7 +44,7 @@ describe('public diagnostic source ranges', () => {
     const range = result.diagnostics[0]!.range!;
     expect(source.slice(range.start, range.end)).toBe('broken');
     expect(discoverStylesheetAssets({ id, source })).toEqual({
-      urls: [],
+      dependencies: [],
       diagnostics: result.diagnostics
     });
   });
@@ -130,7 +130,7 @@ function expectParseFailure(css: string, fragment: string, code: string, message
     ]
   });
   expect(discoverStylesheetAssets({ id, source })).toEqual({
-    urls: [],
+    dependencies: [],
     diagnostics: result.diagnostics
   });
   expect(compiler.finalize()).toEqual(previous);
@@ -159,7 +159,7 @@ it('distinguishes internal spaces and unrelated strings from font name padding',
     diagnostics: []
   });
   expect(discoverStylesheetAssets({ id, source })).toEqual({
-    urls: ['./my font.woff2'],
+    dependencies: [{ kind: 'asset', url: './my font.woff2' }],
     diagnostics: []
   });
 });
@@ -336,7 +336,7 @@ it('keeps Asset binding diagnostics unranged rather than borrowing a candidate l
   const result = session().replaceStylesheet({
     id,
     source,
-    assetReferences: [{ url: 'image.svg', identity: '' }]
+    assetReferences: [{ kind: 'asset', url: 'image.svg', identity: '' }]
   });
   expect(result.committed).toBe(false);
   expect(result.diagnostics).toMatchObject([{ code: 'GSS1501' }]);

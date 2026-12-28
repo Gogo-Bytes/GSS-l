@@ -110,7 +110,7 @@ it('rejects an input prepared under a different canonical ID', async () => {
 it('retains asset identity and uses the final host URL resolver', async () => {
   const prepare = createStylesheetPreparation(config, async () => ({
     source: '.card { background-image: url("./image.png"); }',
-    assetReferences: [{ url: './image.png', identity: 'image-1' }]
+    assetReferences: [{ kind: 'asset', url: './image.png', identity: 'image-1' }]
   }));
   const result = await prepareCandidateSnapshot(config, [a], prepare, {
     resolveAssetUrl(identity) {
@@ -120,7 +120,7 @@ it('retains asset identity and uses the final host URL resolver', async () => {
   });
   expect(result.snapshot.css).toContain('/assets/image.hash.png');
   expect(result.stylesheets[0]?.input.assetReferences).toEqual([
-    { url: './image.png', identity: 'image-1' }
+    { kind: 'asset', url: './image.png', identity: 'image-1' }
   ]);
 });
 

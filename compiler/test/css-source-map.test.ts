@@ -209,8 +209,8 @@ it.each([false, true])(
     for (const bound of [false, true]) {
       const assetReferences = bound
         ? [
-            { url: './a[.svg', identity: 'a' },
-            { url: './b[.svg', identity: 'b' }
+            { kind: 'asset' as const, url: './a[.svg', identity: 'a' },
+            { kind: 'asset' as const, url: './b[.svg', identity: 'b' }
           ]
         : [];
       expect(session.replaceStylesheet({ id, source, assetReferences }).committed).toBe(true);
@@ -278,7 +278,7 @@ it('maps complete keyframe property names when PostCSS splits the escape before 
       session.replaceStylesheet({
         id: '/p/Card.gss',
         source,
-        assetReferences: [{ url: 'dot.svg', identity: 'dot' }]
+        assetReferences: [{ kind: 'asset', url: 'dot.svg', identity: 'dot' }]
       }).committed
     ).toBe(true);
     const { css, sourceMap } = session.finalize({ resolveAssetUrl: () => '/image.svg' });
@@ -995,7 +995,7 @@ it('shares queries across preserved and atomic selectors while mapping each asse
   const result = session.replaceStylesheet({
     id: '/p/Card.gss',
     source,
-    assetReferences: [{ url: 'tile.svg', identity: 'tile' }]
+    assetReferences: [{ kind: 'asset', url: 'tile.svg', identity: 'tile' }]
   });
   expect(result.diagnostics).toEqual([]);
   const { css, sourceMap, manifest } = session.finalize({ resolveAssetUrl: () => '/image.svg' });

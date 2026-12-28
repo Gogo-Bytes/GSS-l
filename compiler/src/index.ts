@@ -7,6 +7,8 @@ export { createGssCompilerSession, discoverStylesheetAssets } from './compiler.j
 export type {
   FinalizedGssSnapshot,
   FinalizeGssOptions,
+  GssAssetDependency,
+  GssAssetDiscovery,
   GssAssetReference,
   GssCompilerConfig,
   GssCompilerSession,

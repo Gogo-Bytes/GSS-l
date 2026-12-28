@@ -179,7 +179,7 @@ it.each([
         {
           id: 'A.gss',
           source: '.a { background-image: url(a); }',
-          assetReferences: [{ url: 'a', identity: 'asset' }]
+          assetReferences: [{ kind: 'asset', url: 'a', identity: 'asset' }]
         },
         { id: 'Z.gss', source }
       ]
@@ -230,7 +230,7 @@ it('binds ordinary Assets with keyframes without discovering URLs in comments/co
           id: 'A.gss',
           source: `${frames}
     .a { animation-name: pulse; background-image: url(a); content: "url(fake) pulse"; }`,
-          assetReferences: [{ url: 'a', identity: 'asset' }]
+          assetReferences: [{ kind: 'asset', url: 'a', identity: 'asset' }]
         }
       ]
     },
@@ -261,7 +261,7 @@ it.each([
         {
           id: 'A.gss',
           source: '.a { background-image: url(a); }',
-          assetReferences: [{ url: 'a', identity: 'asset' }]
+          assetReferences: [{ kind: 'asset', url: 'a', identity: 'asset' }]
         },
         { id: 'Z.gss', source }
       ]
@@ -291,7 +291,7 @@ it.each([
         {
           id: 'A.gss',
           source: '.a { background-image: url(a); }',
-          assetReferences: [{ url: 'a', identity: 'asset' }]
+          assetReferences: [{ kind: 'asset', url: 'a', identity: 'asset' }]
         },
         { id: 'Z.gss', source }
       ]
@@ -324,7 +324,7 @@ it.each([
         {
           id: 'A.gss',
           source: '.a { background-image: url(a); }',
-          assetReferences: [{ url: 'a', identity: 'asset' }]
+          assetReferences: [{ kind: 'asset', url: 'a', identity: 'asset' }]
         },
         { id: 'Z.gss', source }
       ]

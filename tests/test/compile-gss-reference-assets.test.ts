@@ -4,18 +4,22 @@ import { compileGssReference } from '../src/index.js';
 
 const config = { projectRoot: '/project' };
 
+function asset(url: string, identity: string) {
+  return { kind: 'asset' as const, url, identity };
+}
+
 describe('compileGssReference Asset bindings', () => {
   it('binds equal authored URLs per Module without using delivery URLs in mappings', () => {
     const modules = [
       {
         id: 'A.gss',
         source: '.card { background-image: url("./icon.svg"); }',
-        assetReferences: [{ url: './icon.svg', identity: 'a/icon' }]
+        assetReferences: [asset('./icon.svg', 'a/icon')]
       },
       {
         id: 'B.gss',
         source: '.card { background-image: url("./icon.svg"); }',
-        assetReferences: [{ url: './icon.svg', identity: 'b/icon' }]
+        assetReferences: [asset('./icon.svg', 'b/icon')]
       }
     ];
     const first = compileGssReference(
@@ -63,7 +67,7 @@ describe('compileGssReference Asset bindings', () => {
           {
             id: 'A.gss',
             source: `.card { background-image: ${value}; }`,
-            assetReferences: [{ url, identity: 'opaque' }]
+            assetReferences: [asset(url, 'opaque')]
           }
         ]
       },
@@ -151,12 +155,12 @@ describe('compileGssReference Asset bindings', () => {
           {
             id: 'A.gss',
             source: '.card { background-image: url(a); }',
-            assetReferences: [{ url: 'a', identity: 'first' }]
+            assetReferences: [asset('a', 'first')]
           },
           {
             id: 'Z.gss',
             source: `.card { background-image: ${value}; }`,
-            assetReferences: value.includes('url(') ? [{ url: 'a', identity: 'last' }] : []
+            assetReferences: value.includes('url(') ? [asset('a', 'last')] : []
           }
         ]
       },
@@ -198,7 +202,7 @@ describe('compileGssReference Asset bindings', () => {
           {
             id: 'A.gss',
             source,
-            assetReferences: value === 'none' ? [] : [{ url: 'a', identity: 'image' }]
+            assetReferences: value === 'none' ? [] : [asset('a', 'image')]
           }
         ]
       },
@@ -230,7 +234,7 @@ describe('compileGssReference Asset bindings', () => {
           {
             id: 'A.gss',
             source: '.card { background-image: url(" a ") \t; }',
-            assetReferences: [{ url: ' a ', identity: 'image' }]
+            assetReferences: [asset(' a ', 'image')]
           }
         ]
       },
@@ -265,7 +269,11 @@ describe('compileGssReference Asset bindings', () => {
       {
         config,
         modules: [
-          { id: 'A.gss', source, assetReferences: [{ url: 'a/*literal*/b', identity: 'image' }] }
+          {
+            id: 'A.gss',
+            source,
+            assetReferences: [asset('a/*literal*/b', 'image')]
+          }
         ]
       },
       {
@@ -315,16 +323,12 @@ describe('compileGssReference Asset bindings', () => {
       {
         id: 'A.gss',
         source: '.a { background-image: url(a); } .b { background-image: url(b); }',
-        assetReferences: [
-          { url: 'a', identity: 'Shared' },
-          { url: 'a', identity: 'Shared' },
-          { url: 'b', identity: 'Shared' }
-        ]
+        assetReferences: [asset('a', 'Shared'), asset('a', 'Shared'), asset('b', 'Shared')]
       },
       {
         id: 'B.gss',
         source: '.a { background-image: url(c); }',
-        assetReferences: [{ url: 'c', identity: 'Shared' }]
+        assetReferences: [asset('c', 'Shared')]
       }
     ];
     const requests: string[] = [];
@@ -351,7 +355,7 @@ describe('compileGssReference Asset bindings', () => {
     const modules = identities.map((identity, index) => ({
       id: `${index}.gss`,
       source: '.card { background-image: url(a); }',
-      assetReferences: [{ url: 'a', identity }]
+      assetReferences: [asset('a', identity)]
     }));
     const result = compileGssReference(
       { config, modules },
@@ -371,15 +375,12 @@ describe('compileGssReference Asset bindings', () => {
   });
 
   it.each([
-    [{ url: '', identity: 'id' }],
-    [{ url: 'a', identity: '' }],
-    [{ url: 'absent', identity: 'id' }],
-    [
-      { url: 'a', identity: 'one' },
-      { url: 'a', identity: 'two' }
-    ],
-    [{ url: 'a b', identity: 'id' }],
-    [{ url: 'fake.svg', identity: 'id' }]
+    [asset('', 'id')],
+    [asset('a', '')],
+    [asset('absent', 'id')],
+    [asset('a', 'one'), asset('a', 'two')],
+    [asset('a b', 'id')],
+    [asset('fake.svg', 'id')]
   ])('validates all bindings before any callback: %j', (...assetReferences) => {
     let calls = 0;
     const result = compileGssReference(
@@ -389,7 +390,7 @@ describe('compileGssReference Asset bindings', () => {
           {
             id: 'A.gss',
             source: '.card { background-image: url(a); }',
-            assetReferences: [{ url: 'a', identity: 'valid' }]
+            assetReferences: [asset('a', 'valid')]
           },
           {
             id: 'Z.gss',
@@ -437,7 +438,7 @@ describe('compileGssReference Asset bindings', () => {
           {
             id: 'A.gss',
             source: '.card { background-image: url(a); }',
-            assetReferences: [{ url: 'a', identity: 'id' }]
+            assetReferences: [asset('a', 'id')]
           },
           { id: 'Z.gss', source }
         ]
@@ -464,7 +465,7 @@ describe('compileGssReference Asset bindings', () => {
           {
             id: 'A.gss',
             source: '.card { background-image: url(a); }',
-            assetReferences: [{ url: 'a', identity: 'id' }]
+            assetReferences: [asset('a', 'id')]
           }
         ]
       };
@@ -500,10 +501,7 @@ describe('compileGssReference Asset bindings', () => {
         {
           id: 'A.gss',
           source: '.a { background-image: url(a); } .b { background-image: url(b); }',
-          assetReferences: [
-            { url: 'a', identity: 'one' },
-            { url: 'b', identity: 'two' }
-          ]
+          assetReferences: [asset('a', 'one'), asset('b', 'two')]
         }
       ]
     };
@@ -541,7 +539,7 @@ describe('compileGssReference Asset bindings', () => {
         Object.freeze({
           id: 'A.gss',
           source,
-          assetReferences: Object.freeze([Object.freeze({ url: 'a', identity: 'gss_asset_0' })])
+          assetReferences: Object.freeze([Object.freeze(asset('a', 'gss_asset_0'))])
         })
       ])
     });
@@ -575,7 +573,7 @@ describe('compileGssReference Asset bindings', () => {
             id: 'A.gss',
             source:
               '@layer base { @media (min-width: 200px) { .outer .card:disabled::before { content: "url(fake.svg)"; background-image: url(a) !important; } } .outer .card { background-image: none; } }',
-            assetReferences: [{ url: 'a', identity: 'image' }]
+            assetReferences: [asset('a', 'image')]
           }
         ]
       },
@@ -600,7 +598,7 @@ describe('compileGssReference Asset bindings', () => {
           {
             id: 'A.gss',
             source: '.card { background-image: url(a); }',
-            assetReferences: [{ url: 'a', identity: 'id' }]
+            assetReferences: [asset('a', 'id')]
           }
         ]
       },

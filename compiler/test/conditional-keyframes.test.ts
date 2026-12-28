@@ -56,7 +56,9 @@ describe('custom property writes in keyframes', () => {
       const result = session.replaceStylesheet({
         id,
         source: `@keyframes pulse{to{${lower}:url(./dot.svg);${upper}:.4}}`,
-        ...(bound && { assetReferences: [{ url: './dot.svg', identity: 'dot.svg' }] })
+        ...(bound && {
+          assetReferences: [{ kind: 'asset', url: './dot.svg', identity: 'dot.svg' }]
+        })
       });
       expect(result).toMatchObject({ committed: true, diagnostics: [] });
       const css = session.finalize({ resolveAssetUrl: () => '/out/dot.svg' }).css;
@@ -80,7 +82,7 @@ describe('custom property writes in keyframes', () => {
           session.replaceStylesheet({
             id,
             source: values.map(frame).join('\n'),
-            assetReferences: [{ url: './dot.svg', identity: 'dot.svg' }]
+            assetReferences: [{ kind: 'asset', url: './dot.svg', identity: 'dot.svg' }]
           });
         expect(update(protectedValue, protectedValue).committed).toBe(true);
         const before = session.finalize({ resolveAssetUrl: () => '/dot.svg' });
@@ -112,7 +114,9 @@ describe('custom property writes in keyframes', () => {
           session.replaceStylesheet({
             id,
             source: frame('') + frame(' /**/'),
-            ...(bound && { assetReferences: [{ url: 'dot.svg', identity: 'dot.svg' }] })
+            ...(bound && {
+              assetReferences: [{ kind: 'asset', url: 'dot.svg', identity: 'dot.svg' }]
+            })
           }).committed
         ).toBe(true);
         const { manifest } = session.finalize({ resolveAssetUrl: () => '/dot.svg' });
@@ -149,7 +153,9 @@ describe('custom property writes in keyframes', () => {
           session.replaceStylesheet({
             id,
             source: names.map(frame).join('\n') + animation,
-            ...(bound && { assetReferences: [{ url: './dot.svg', identity: 'dot.svg' }] })
+            ...(bound && {
+              assetReferences: [{ kind: 'asset', url: './dot.svg', identity: 'dot.svg' }]
+            })
           });
         const finish = () => session.finalize({ resolveAssetUrl: () => '/assets/dot.svg' });
         for (const [first, second] of [
