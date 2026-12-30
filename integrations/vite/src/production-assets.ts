@@ -83,6 +83,35 @@ export function formatDeploymentUrl(
   return url + (output.suffix ?? '');
 }
 
+/** Emit a CSS asset whose relative URLs must agree with its resolved output path. */
+export function emitStabilizedCssAsset<T>(
+  context: Rollup.PluginContext,
+  bundle: Rollup.OutputBundle,
+  name: string,
+  render: (cssFileName: string) => { source: string; value: T },
+  discarded: DiscardedProductionAsset[]
+): { fileName: string; value: T } {
+  // Start relative to the output root, before a concrete CSS filename exists.
+  let current = render('');
+  // Discard only our own candidates; never delete another plugin's deduplicated asset.
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const existing = new Set(Object.keys(bundle));
+    const candidate = context.getFileName(
+      context.emitFile({ type: 'asset', name, source: current.source })
+    );
+    const next = render(candidate);
+    if (next.source === current.source) {
+      return { fileName: candidate, value: next.value };
+    }
+    if (!existing.has(candidate)) {
+      delete bundle[candidate];
+      discarded.push({ file: candidate, name });
+    }
+    current = next;
+  }
+  context.error(`Cannot stabilize GSS CSS asset URL paths for ${name}.`);
+}
+
 function emitRewrittenCssAsset(
   context: Rollup.PluginContext,
   bundle: Rollup.OutputBundle,
@@ -101,25 +130,13 @@ function emitRewrittenCssAsset(
       context.emitFile({ type: 'asset', name: asset.name, source: render('') })
     );
   }
-  let cssPath = asset.name;
-  let source = render('');
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const existing = new Set(Object.keys(bundle));
-    const candidate = context.getFileName(
-      context.emitFile({ type: 'asset', name: asset.name, source })
-    );
-    const next = render(candidate);
-    if (next === source) {
-      return candidate;
-    }
-    if (!existing.has(candidate)) {
-      delete bundle[candidate];
-      discarded.push({ file: candidate, name: asset.name });
-    }
-    cssPath = candidate;
-    source = next;
-  }
-  context.error(`Cannot stabilize external CSS asset URL paths for ${cssPath}.`);
+  return emitStabilizedCssAsset(
+    context,
+    bundle,
+    asset.name,
+    (cssFileName) => ({ source: render(cssFileName), value: undefined }),
+    discarded
+  ).fileName;
 }
 
 export function emitProductionAssets(

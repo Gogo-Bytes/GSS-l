@@ -5,7 +5,7 @@ import {
   type GssAssetDependency,
   type GssAssetReference
 } from '@gss-l/compiler';
-import { inspectExternalCss } from '@gss-l/compiler/internal/external-css';
+import { inspectExternalCss, isNonLocalCssUrl } from '@gss-l/compiler/internal/external-css';
 import { normalizePath } from 'vite';
 
 export type ExternalStylesheetBinding = {
@@ -36,10 +36,9 @@ type AssetReadContext = {
   authorize: ((path: string) => void) | undefined;
   ancestors: string[];
   externalAssets: StylesheetAsset[];
+  externalIdentities: Set<string>;
   visitedByIdentity: Map<string, StylesheetAsset>;
 };
-
-const NON_LOCAL_URL = /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i;
 
 export async function readStylesheetAssets(
   id: string,
@@ -61,11 +60,12 @@ export async function readStylesheetAssets(
     authorize,
     ancestors: [],
     externalAssets: [],
+    externalIdentities: new Set(),
     visitedByIdentity: new Map()
   };
   const assets: StylesheetAsset[] = [];
   for (const dependency of discovery.dependencies) {
-    if (NON_LOCAL_URL.test(dependency.url)) {
+    if (isNonLocalCssUrl(dependency.url)) {
       continue;
     }
     assets.push(await readDependencyAsset(id, false, dependency, context));
@@ -185,11 +185,12 @@ async function readNestedExternalDependencies(
   try {
     const bindings: ExternalStylesheetBinding[] = [];
     for (const child of dependencies) {
-      if (NON_LOCAL_URL.test(child.url)) {
+      if (isNonLocalCssUrl(child.url)) {
         continue;
       }
       const childAsset = await readDependencyAsset(basePath, isPublic, child, context);
-      if (!context.externalAssets.some((entry) => entry.identity === childAsset.identity)) {
+      if (!context.externalIdentities.has(childAsset.identity)) {
+        context.externalIdentities.add(childAsset.identity);
         context.externalAssets.push(childAsset);
       }
       bindings.push({

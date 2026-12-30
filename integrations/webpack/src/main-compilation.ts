@@ -10,6 +10,7 @@ import type {
 import type { Compilation, Compiler, Module } from 'webpack';
 import {
   createStylesheetPreparation,
+  createVirtualModuleWriter,
   encodeAggregatePayload,
   prepareAggregateCss,
   prepareCandidateSnapshot,
@@ -39,13 +40,9 @@ export function installMainCompilation(
   const aggregateLoader = fileURLToPath(new URL('./aggregate-loader.js', import.meta.url));
   const virtualModules = new VirtualModulesPlugin();
   virtualModules.apply(compiler);
-  const writtenVirtuals = new Set<string>();
-  const writeVirtual = (filePath: string, content: string) => {
-    if (!writtenVirtuals.has(filePath)) {
-      writtenVirtuals.add(filePath);
-      virtualModules.writeModule(filePath, content);
-    }
-  };
+  const writeVirtual = createVirtualModuleWriter((filePath, content) =>
+    virtualModules.writeModule(filePath, content)
+  );
   let registered = false;
   const registerCarrier = async () => {
     if (registered) {

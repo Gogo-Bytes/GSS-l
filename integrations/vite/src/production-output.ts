@@ -2,7 +2,11 @@ import { posix } from 'node:path';
 import type { FinalizedGssSnapshot } from '@gss-l/compiler';
 import type { Plugin, Rollup } from 'vite';
 import { injectCentralStylesheet } from './central-html.js';
-import { formatDeploymentUrl, type DiscardedProductionAsset } from './production-assets.js';
+import {
+  emitStabilizedCssAsset,
+  formatDeploymentUrl,
+  type DiscardedProductionAsset
+} from './production-assets.js';
 
 export function emitProductionSnapshot(
   context: Rollup.PluginContext,
@@ -27,33 +31,16 @@ export function emitProductionSnapshot(
     const url = relative.split('/').map(encodeURIComponent).join('/');
     return `${css}\n/*# sourceMappingURL=${url.startsWith('../') ? url : `./${url}`} */`;
   };
-  // Start relative to the output root, before a concrete CSS filename exists.
-  let snapshot = render('');
-  let cssAsset: string | undefined;
-  let cssPath = 'gss.css';
-  // CSS-relative URLs and assetFileNames must agree, including hash-dependent directories.
-  // Discard only our own candidates; never delete another plugin's deduplicated asset.
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const existing = new Set(Object.keys(bundle));
-    const emittedCss = linkedCss(snapshot.css, cssPath);
-    const reference = context.emitFile({ type: 'asset', name: 'gss.css', source: emittedCss });
-    const candidate = context.getFileName(reference);
-    const next = render(candidate);
-    if (linkedCss(next.css, candidate) === emittedCss) {
-      cssAsset = candidate;
-      snapshot = next;
-      break;
-    }
-    if (!existing.has(candidate)) {
-      delete bundle[candidate];
-      discarded.push({ file: candidate, name: 'gss.css' });
-    }
-    cssPath = candidate;
-    snapshot = next;
-  }
-  if (cssAsset === undefined) {
-    context.error('Cannot stabilize GSS CSS asset URL paths.');
-  }
+  const { fileName: cssAsset, value: snapshot } = emitStabilizedCssAsset(
+    context,
+    bundle,
+    'gss.css',
+    (cssFileName) => {
+      const value = render(cssFileName);
+      return { source: linkedCss(value.css, cssFileName || 'gss.css'), value };
+    },
+    discarded
+  );
   if (snapshot.css) {
     metadata[mapAsset] = JSON.stringify({ ...snapshot.sourceMap, file: cssAsset }) + '\n';
   }

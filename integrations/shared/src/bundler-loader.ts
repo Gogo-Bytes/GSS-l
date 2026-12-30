@@ -127,7 +127,21 @@ export function decodeAggregatePayload(resourceQuery: string): {
   };
 }
 
-/** Preserve `@layer ...;` registration order ahead of bundler-inlined local `@import` modules. */
+/** Write each content-addressed virtual module at most once to avoid redundant watch invalidations. */
+export function createVirtualModuleWriter(
+  write: (filePath: string, content: string) => void,
+  initial: Iterable<string> = []
+): (filePath: string, content: string) => void {
+  const written = new Set<string>(initial);
+  return (filePath, content) => {
+    if (!written.has(filePath)) {
+      written.add(filePath);
+      write(filePath, content);
+    }
+  };
+}
+
+/** Materialize hoisted header `@layer` statements as sibling content-addressed virtual CSS modules. */
 export function prepareAggregateCss(
   css: string,
   internalDir: string,

@@ -9,6 +9,7 @@ import type {
 import type { Compilation, Compiler, Module } from '@rspack/core';
 import {
   createStylesheetPreparation,
+  createVirtualModuleWriter,
   encodeAggregatePayload,
   prepareAggregateCss,
   prepareCandidateSnapshot,
@@ -40,13 +41,10 @@ export function installMainCompilation(
     [aggregateId]: ''
   });
   virtualModules.apply(compiler);
-  const writtenVirtuals = new Set<string>([aggregateId]);
-  const writeVirtual = (filePath: string, content: string) => {
-    if (!writtenVirtuals.has(filePath)) {
-      writtenVirtuals.add(filePath);
-      virtualModules.writeModule(filePath, content);
-    }
-  };
+  const writeVirtual = createVirtualModuleWriter(
+    (filePath, content) => virtualModules.writeModule(filePath, content),
+    [aggregateId]
+  );
   compiler.options.module.rules.push(
     { test: /\.gss$/, type: 'javascript/auto', use: [sourceLoader] },
     {

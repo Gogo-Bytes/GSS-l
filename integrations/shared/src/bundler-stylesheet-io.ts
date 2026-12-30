@@ -1,5 +1,6 @@
 import { dirname, relative, resolve } from 'node:path';
 import { discoverStylesheetAssets, type ReplaceStylesheetInput } from '@gss-l/compiler';
+import { isNonLocalCssUrl } from '@gss-l/compiler/internal/external-css';
 
 export type BundlerInputFileSystem = {
   readFile(
@@ -65,7 +66,7 @@ export async function readBundlerStylesheetInput(
   const assetReferences = [];
   for (const { kind, url } of discovery.dependencies) {
     // Root URLs, remote/data URLs and local fragments already have a directory-independent meaning.
-    if (/^(?:[a-z][a-z\d+.-]*:|\/|#)/i.test(url)) {
+    if (isNonLocalCssUrl(url) || url.startsWith('/')) {
       continue;
     }
     const split = url.search(/[?#]/);

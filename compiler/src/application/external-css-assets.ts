@@ -152,12 +152,12 @@ export function inspectExternalCss(source: string, from?: string): ExternalCssIn
   };
 }
 
-function isRemoteImportUrl(url: string): boolean {
-  // Scheme length >= 2 avoids treating Windows drive letters (e.g. C:\...) as remote schemes.
+/** True for remote, data, protocol-relative or fragment URLs; scheme length >= 2 preserves Windows drive letters. */
+export function isNonLocalCssUrl(url: string): boolean {
   return /^(?:[a-z][a-z\d+.-]+:|\/\/|#)/i.test(url);
 }
 
-/** Move header `@layer ...;` statements that precede bundler-inlined imports into virtual imports so bundlers preserve layer registration order. */
+/** Rewrite header `@layer ...;` statements preceding local `@import` rules into virtual imports. */
 export function hoistImportHeaderLayers(
   source: string,
   createImportUrl: (layerStatement: string) => string
@@ -171,7 +171,7 @@ export function hoistImportHeaderLayers(
   const { imports, layers } = collectHeaderNodes(root, css);
   let lastLocalImportIndex = -1;
   for (const [index, entry] of imports.entries()) {
-    if (!isRemoteImportUrl(entry.url)) {
+    if (!isNonLocalCssUrl(entry.url)) {
       lastLocalImportIndex = index;
     }
   }
