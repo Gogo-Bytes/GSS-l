@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { rspack, type RuleSetRule, type Stats } from '@rspack/core';
@@ -177,3 +177,137 @@ it.each(['[name].[contenthash].css', '[contenthash].css'])(
     }
   }
 );
+
+it('preserves @layer order ahead of bundled @import trees and rebuilds on watched transitive edits', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'gss-rspack-import-'));
+  try {
+    await mkdir(path.join(root, 'styles'), { recursive: true });
+    await mkdir(path.join(root, 'tokens'), { recursive: true });
+    await writeFile(path.join(root, 'ordinary.css'), '.ordinary { color: black; }\n');
+    await writeFile(
+      path.join(root, 'styles/Card.gss'),
+      [
+        '@layer cards, theme;',
+        '@import "./theme.css" layer(theme) supports(display: grid) (min-width: 600px);',
+        '@layer cards { .card { margin-inline-start: 1px; color: blue; --raw: url(./theme.css); } }'
+      ].join('\n')
+    );
+    await writeFile(
+      path.join(root, 'styles/theme.css'),
+      '@import "../tokens/base.css";\n[data-x] { color: var(--tone); background-image: url("./tile.svg"); }\n'
+    );
+    await writeFile(path.join(root, 'tokens/base.css'), ':root { --tone: red; }\n');
+    await writeFile(
+      path.join(root, 'styles/tile.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect fill="gold"/></svg>'
+    );
+    await writeFile(
+      path.join(root, 'index.js'),
+      "import './ordinary.css'; import s from './styles/Card.gss'; console.log(s.card);"
+    );
+
+    const makeCompiler = (mode: 'production' | 'development', outDir: string) =>
+      rspack({
+        context: root,
+        mode,
+        entry: { index: './index.js' },
+        output: { path: path.join(root, outDir), cssFilename: '[name].css' },
+        experiments: { css: true },
+        optimization: { splitChunks: false, minimize: false },
+        module: {
+          rules: [
+            {
+              test: /\.css$/,
+              oneOf: [{ dependency: 'url', type: 'asset/resource' }, { type: 'css' }]
+            },
+            { test: /\.svg$/, type: 'asset/resource' }
+          ]
+        },
+        plugins: [
+          new rspack.HtmlRspackPlugin({ filename: 'index.html', chunks: ['index'] }),
+          gss({ adapter: react() })
+        ]
+      });
+
+    const prod = makeCompiler('production', 'dist');
+    try {
+      const stats = await new Promise<Stats>((resolve, reject) =>
+        prod.run((error, result) =>
+          error ? reject(error) : result ? resolve(result) : reject(new Error('No stats'))
+        )
+      );
+      expect(stats.hasErrors(), stats.toString({ all: false, errors: true })).toBe(false);
+      const assets = stats.compilation.getAssets();
+      const entryCss = String(assets.find((a) => a.name === 'index.css')!.source.source());
+      const gssCss = String(assets.find((a) => a.name === 'gss-l.css')!.source.source());
+      expect(entryCss.indexOf('.ordinary')).toBeGreaterThan(-1);
+      expect(entryCss.indexOf('@layer cards, theme;')).toBeGreaterThan(
+        entryCss.indexOf('.ordinary')
+      );
+      expect(entryCss.indexOf('@layer theme')).toBeGreaterThan(
+        entryCss.indexOf('@layer cards, theme;')
+      );
+      expect(entryCss).toContain('--tone: red');
+      expect(assets.some((a) => a.name.endsWith('.svg'))).toBe(true);
+      expect(gssCss).toContain('@layer cards');
+      expect(gssCss).not.toContain('@layer cards, theme;');
+      const rawName = /--raw:\s*url\(["']?\/?([^"')]+)["']?\)/.exec(gssCss)![1]!;
+      expect(String(assets.find((a) => a.name === rawName)!.source.source())).toContain(
+        '@import "../tokens/base.css";'
+      );
+    } finally {
+      await new Promise<void>((resolve) => prod.close(() => resolve()));
+    }
+
+    const watchCompiler = makeCompiler('development', 'watch-dist');
+    const queue: (Stats | Error)[] = [];
+    let notify: { resolve(stats: Stats): void; reject(error: Error): void } | undefined;
+    const nextStats = () => {
+      if (queue.length) {
+        const next = queue.shift()!;
+        return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
+      }
+      return new Promise<Stats>((resolve, reject) => {
+        notify = { resolve, reject };
+      });
+    };
+    const watching = watchCompiler.watch({ aggregateTimeout: 20 }, (error, stats) => {
+      const outcome = error ?? (!stats ? new Error('Missing Rspack watch stats.') : stats);
+      if (notify) {
+        const { resolve, reject } = notify;
+        notify = undefined;
+        if (outcome instanceof Error) {
+          reject(outcome);
+        } else {
+          resolve(outcome);
+        }
+      } else {
+        queue.push(outcome);
+      }
+    });
+    try {
+      const first = await nextStats();
+      expect(first.hasErrors()).toBe(false);
+      await writeFile(path.join(root, 'tokens/base.css'), ':root { --tone: green; }\n');
+      let updatedCss = '';
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const next = await nextStats();
+        expect(next.hasErrors(), next.toString({ all: false, errors: true })).toBe(false);
+        const entry = next.compilation.getAssets().find((a) => a.name === 'index.css');
+        updatedCss = entry ? String(entry.source.source()) : '';
+        if (updatedCss.includes('--tone: green')) {
+          break;
+        }
+      }
+      expect(updatedCss).toContain('--tone: green');
+      expect(updatedCss.indexOf('@layer cards, theme;')).toBeLessThan(
+        updatedCss.indexOf('@layer theme')
+      );
+    } finally {
+      await new Promise<void>((resolve) => watching.close(() => resolve()));
+      await new Promise<void>((resolve) => watchCompiler.close(() => resolve()));
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

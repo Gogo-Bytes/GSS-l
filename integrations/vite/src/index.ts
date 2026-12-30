@@ -44,9 +44,7 @@ import {
 export type GssOptions = { adapter: GssSourceAdapter };
 
 function readDevSnapshot(state: VitePluginState) {
-  const resolveAssetUrl = state.assetOwner?.resolve(
-    [...state.devStylesheets.values()].map(({ assets }) => assets)
-  );
+  const resolveAssetUrl = state.assetOwner?.resolve(state.devStylesheets.values());
   return state.session.finalize(resolveAssetUrl ? { resolveAssetUrl } : undefined);
 }
 
@@ -179,7 +177,9 @@ async function configureViteState(state: VitePluginState, config: ResolvedConfig
   state.base = config.base;
   state.centralCssHref = `${state.base}${CENTRAL_CSS_URL.slice(1)}`;
   state.projectRoot = normalizePath(await realpath(config.root));
-  state.publicDir = config.publicDir;
+  state.publicDir = config.publicDir
+    ? normalizePath(await realpath(config.publicDir).catch(() => config.publicDir))
+    : '';
   const compatibility = resolveViteCssTargets(config);
   state.compatibilityStages = compatibility.stages;
   state.compatibilityError = compatibility.error;
@@ -333,7 +333,13 @@ async function transformViteModule(
     return {
       code: 'export default {};\n',
       moduleSideEffects: false,
-      meta: { [STYLESHEET_META]: { source: compiled.source, assets: compiled.assets } }
+      meta: {
+        [STYLESHEET_META]: {
+          source: compiled.source,
+          assets: compiled.assets,
+          externalAssets: compiled.externalAssets
+        }
+      }
     };
   }
   if (!adapter.supports(id)) {
@@ -425,12 +431,16 @@ async function loadViteModule(
     return null;
   }
   pluginContext.addWatchFile(physicalId);
-  const { artifact, source, assets } = await compileStylesheet(state, pluginContext, physicalId);
+  const { artifact, source, assets, externalAssets } = await compileStylesheet(
+    state,
+    pluginContext,
+    physicalId
+  );
   return state.development
     ? artifact.moduleCode
     : {
         code: 'export default {};\n',
         moduleSideEffects: false,
-        meta: { [STYLESHEET_META]: { source, assets } }
+        meta: { [STYLESHEET_META]: { source, assets, externalAssets } }
       };
 }

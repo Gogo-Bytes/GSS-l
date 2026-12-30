@@ -2,15 +2,21 @@ import { posix } from 'node:path';
 import type { FinalizedGssSnapshot } from '@gss-l/compiler';
 import type { Plugin, Rollup } from 'vite';
 import { injectCentralStylesheet } from './central-html.js';
+import { formatDeploymentUrl, type DiscardedProductionAsset } from './production-assets.js';
 
 export function emitProductionSnapshot(
   context: Rollup.PluginContext,
   bundle: Rollup.OutputBundle,
   render: (cssFileName: string) => FinalizedGssSnapshot,
   base: string,
-  deferMetadata = false
-): { cssAsset: string; discarded: string[]; metadata: Record<string, string> } {
-  const discarded: string[] = [];
+  deferMetadata = false,
+  extraDiscarded: readonly DiscardedProductionAsset[] = []
+): {
+  cssAsset: string;
+  discarded: DiscardedProductionAsset[];
+  metadata: Record<string, string>;
+} {
+  const discarded: DiscardedProductionAsset[] = [...extraDiscarded];
   const metadata: Record<string, string> = {};
   const mapAsset = 'gss.css.map';
   const linkedCss = (css: string, cssFileName: string) => {
@@ -40,7 +46,7 @@ export function emitProductionSnapshot(
     }
     if (!existing.has(candidate)) {
       delete bundle[candidate];
-      discarded.push(candidate);
+      discarded.push({ file: candidate, name: 'gss.css' });
     }
     cssPath = candidate;
     snapshot = next;
@@ -93,22 +99,14 @@ export function linkProductionStylesheet(
     }
     const html =
       typeof entry.source === 'string' ? entry.source : new TextDecoder().decode(entry.source);
-    const relativeBase = base === '' || base === './';
-    const assetPath = relativeBase
-      ? posix.relative(posix.dirname(entry.fileName), cssAsset)
-      : cssAsset;
-    const encodedPath = assetPath.split('/').map(encodeURIComponent).join('/');
-    const href = relativeBase
-      ? encodedPath.startsWith('../')
-        ? encodedPath
-        : `./${encodedPath}`
-      : base + encodedPath;
+    const href = formatDeploymentUrl(base, entry.fileName, { fileName: cssAsset });
     entry.source = injectCentralStylesheet(html, href);
   }
 }
 
 export function createStylesheetUrlOutputPlugin(
-  getExplicitSnapshot: () => { cssAsset: string; discarded: string[] } | undefined,
+  getExplicitSnapshot: () =>
+    { cssAsset: string; discarded: DiscardedProductionAsset[] } | undefined,
   getStylesheetReference: () => string | undefined
 ): Plugin {
   return {
@@ -147,12 +145,12 @@ export function createStylesheetUrlOutputPlugin(
             }
           }
         }
-        for (const file of explicitSnapshot.discarded) {
+        for (const { file, name } of explicitSnapshot.discarded) {
           const entry = bundle[file];
           if (
             file !== explicitSnapshot.cssAsset &&
             entry?.type === 'asset' &&
-            entry.names.every((name) => name === 'gss.css') &&
+            entry.names.every((entryName) => entryName === name) &&
             entry.originalFileNames.length === 0
           ) {
             delete bundle[file];

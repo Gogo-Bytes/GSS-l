@@ -159,6 +159,7 @@ function startRead(
   task.result = (async () => {
     let source: string;
     let assets: StylesheetAsset[] = [];
+    let externalAssets: StylesheetAsset[] = [];
     const paths = new Set<string>();
     try {
       if (state.compatibilityError) {
@@ -168,7 +169,7 @@ function startRead(
         throw new Error(`Vite denied GSS file access: ${physicalId}`);
       }
       source = await read();
-      assets = await readStylesheetAssets(
+      ({ assets, externalAssets } = await readStylesheetAssets(
         physicalId,
         source,
         state.projectRoot,
@@ -193,7 +194,7 @@ function startRead(
             throw new Error(`Vite denied GSS asset access: ${path}`);
           }
         }
-      );
+      ));
     } catch (error) {
       if (state.latest.get(physicalId) === task) {
         if (state.development) {
@@ -206,7 +207,7 @@ function startRead(
     if (state.latest.get(physicalId) !== task) {
       return undefined;
     }
-    task.input = { source, assets, paths };
+    task.input = { source, assets, externalAssets, paths };
     return task.input;
   })();
   return task;
@@ -288,7 +289,12 @@ export async function compileStylesheet(
     context.error('GSS compilation failed.');
   }
   change?.compiled.set(physicalId, { input, schema: result.module.scopeSchema });
-  return { artifact: result.module, source: input.source, assets: input.assets };
+  return {
+    artifact: result.module,
+    source: input.source,
+    assets: input.assets,
+    externalAssets: input.externalAssets ?? []
+  };
 }
 
 export function emitViteProductionSnapshot(
@@ -315,7 +321,7 @@ export function emitViteProductionSnapshot(
       context.error(`Missing GSS source snapshot for ${physicalId}.`);
     }
     hasStylesheets = true;
-    assets.push(...metadata.assets);
+    assets.push(...(metadata.externalAssets ?? []), ...metadata.assets);
     const result = replace(session, physicalId, metadata);
     reportDiagnostics(context, result.diagnostics, { id: physicalId, source: metadata.source });
     if (!result.committed) {
@@ -325,12 +331,14 @@ export function emitViteProductionSnapshot(
   if (!hasStylesheets && !state.stylesheetReference) {
     return;
   }
-  const resolveAssetUrl = emitProductionAssets(context, assets, state.base);
+  const emittedAssets = emitProductionAssets(context, bundle, assets, state.base);
   return emitProductionSnapshot(
     context,
     bundle,
-    (cssFileName) => session.finalize({ resolveAssetUrl: resolveAssetUrl(cssFileName) }),
+    (cssFileName) =>
+      session.finalize({ resolveAssetUrl: emittedAssets.resolveForCss(cssFileName) }),
     state.base,
-    deferMetadata
+    deferMetadata,
+    emittedAssets.discarded
   );
 }

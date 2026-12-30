@@ -182,3 +182,68 @@ it('reports the imported GSS failure location and builds after correction', asyn
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it('preserves @layer order before bundled external @import trees and keeps dual-use raw assets separate', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'gss-rsbuild-import-'));
+  let close: (() => Promise<void>) | undefined;
+  try {
+    await mkdir(path.join(root, 'styles'), { recursive: true });
+    await mkdir(path.join(root, 'tokens'), { recursive: true });
+    await writeFile(path.join(root, 'ordinary.css'), '.ordinary { color: black; }\n');
+    await writeFile(
+      path.join(root, 'styles/Card.gss'),
+      [
+        '@layer cards, theme;',
+        '@import "./theme.css" layer(theme) supports(display: grid) (min-width: 600px);',
+        '@layer cards { .card { color: blue; --raw: url(./theme.css); } }'
+      ].join('\n')
+    );
+    await writeFile(
+      path.join(root, 'styles/theme.css'),
+      '@import "../tokens/base.css";\n[data-x] { color: var(--tone); background-image: url("./tile.svg"); }\n'
+    );
+    await writeFile(path.join(root, 'tokens/base.css'), ':root { --tone: red; }\n');
+    await writeFile(
+      path.join(root, 'styles/tile.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect fill="gold"/></svg>'
+    );
+    await writeFile(
+      path.join(root, 'index.js'),
+      "import './ordinary.css'; import s from './styles/Card.gss'; console.log(s.card);"
+    );
+
+    const host = await createRsbuild({
+      cwd: root,
+      rsbuildConfig: {
+        mode: 'production',
+        logLevel: 'error',
+        plugins: [pluginGss({ adapter: react() })],
+        source: { entry: { index: './index.js' } },
+        output: { minify: false }
+      }
+    });
+    const result = await host.build();
+    close = result.close;
+    expect(result.stats?.hasErrors()).toBe(false);
+    const html = await readFile(path.join(root, 'dist/index.html'), 'utf8');
+    const links = [...html.matchAll(/href="([^"]+\.css)"/g)].map((match) => match[1]!);
+    expect(links).toHaveLength(2);
+    expect(links[1]).toContain('/gss-l.');
+    const entryCss = await readFile(path.join(root, 'dist', links[0]!), 'utf8');
+    const gssCss = await readFile(path.join(root, 'dist', links[1]!), 'utf8');
+    expect(entryCss.indexOf('.ordinary')).toBeGreaterThan(-1);
+    expect(entryCss.indexOf('@layer cards, theme;')).toBeGreaterThan(entryCss.indexOf('.ordinary'));
+    expect(entryCss.indexOf('@layer theme')).toBeGreaterThan(
+      entryCss.indexOf('@layer cards, theme;')
+    );
+    expect(entryCss).toContain('--tone: red');
+    expect(gssCss).toContain('@layer cards');
+    expect(gssCss).not.toContain('@layer cards, theme;');
+    const rawHref = /--raw:\s*url\(["']?([^"')]+)["']?\)/.exec(gssCss)![1]!;
+    const rawContent = await readFile(path.join(root, 'dist', rawHref), 'utf8');
+    expect(rawContent).toContain('@import "../tokens/base.css";');
+  } finally {
+    await close?.();
+    await rm(root, { recursive: true, force: true });
+  }
+});

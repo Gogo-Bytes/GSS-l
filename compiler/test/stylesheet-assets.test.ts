@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import postcss from 'postcss';
+import {
+  hoistImportHeaderLayers,
+  inspectExternalCss
+} from '../src/application/external-css-assets.js';
 import { createGssCompilerSession, discoverStylesheetAssets } from '../src/index.js';
 
 describe('stylesheet Asset references', () => {
@@ -686,5 +690,81 @@ describe('stylesheet Asset references', () => {
     expect(result.dependencies).toEqual(
       assets('./icons/a b.svg?theme=dark#icon', './frame.png', './font.woff2')
     );
+  });
+
+  it('losslessly rewrites external CSS imports and assets while ignoring post-rule imports and comments', () => {
+    const source = [
+      '\uFEFF@charset "UTF-8";',
+      '/* @import "./commented.css"; */',
+      '@layer base, theme;',
+      '@im\\70ort "./th\\65 me.css?v=1#top" layer(theme) supports(background: url("./ignored.svg"));',
+      '@import"./min.css";',
+      '@impor\\74 "./hex.css";',
+      '@import url(./other.css) (min-width: 600px);',
+      '@-moz-document url-prefix() { .vendor { background: u\\72l(./a[.svg); } }',
+      '.card { --v: 2px /*sp*/ 5px; background-image: image-set("./hi.png" 2x, url("./lo.png") 1x); content: "url(./text.svg)"; }',
+      '@import "./late.css";'
+    ].join('\n');
+    const inspected = inspectExternalCss(source, '/project/entry.css');
+    expect(inspected.dependencies).toEqual([
+      { kind: 'import', url: './theme.css?v=1#top' },
+      { kind: 'import', url: './min.css' },
+      { kind: 'import', url: './hex.css' },
+      { kind: 'import', url: './other.css' },
+      { kind: 'asset', url: './a[.svg' },
+      { kind: 'asset', url: './hi.png' },
+      { kind: 'asset', url: './lo.png' }
+    ]);
+    const rewritten = inspected.render(({ kind, url }) =>
+      url === './other.css' ? undefined : `/out/${kind}/${url.replace(/^\.\//, '')}`
+    );
+    expect(rewritten.startsWith('\uFEFF@charset "UTF-8";')).toBe(true);
+    expect(rewritten).toContain('/* @import "./commented.css"; */');
+    expect(rewritten).toContain(
+      '@im\\70ort "/out/import/theme.css?v=1#top" layer(theme) supports(background: url("./ignored.svg"));'
+    );
+    expect(rewritten).toContain('@import"/out/import/min.css";');
+    expect(rewritten).toContain('@impor\\74 "/out/import/hex.css";');
+    expect(rewritten).toContain('@import url(./other.css) (min-width: 600px);');
+    expect(rewritten).toContain('background: url("/out/asset/a[.svg");');
+    expect(rewritten).toContain('--v: 2px /*sp*/ 5px;');
+    expect(rewritten).toContain(
+      'image-set(url("/out/asset/hi.png") 2x, url("/out/asset/lo.png") 1x)'
+    );
+    expect(rewritten).toContain('content: "url(./text.svg)";');
+    expect(rewritten).toContain('@import "./late.css";');
+    const reparsed = inspectExternalCss(rewritten, '/project/out.css');
+    expect(reparsed.dependencies.filter((d) => d.kind === 'import').map((d) => d.url)).toEqual([
+      '/out/import/theme.css?v=1#top',
+      '/out/import/min.css',
+      '/out/import/hex.css',
+      './other.css'
+    ]);
+  });
+
+  it('hoists only header @layer statements that precede local bundler imports', () => {
+    const local = [
+      '@layer a, b;',
+      '@import url("/abs/theme.css") layer(b);',
+      '@LAYER c;',
+      '@IM\\70ORT url("C:\\\\proj\\\\other.css") layer(c);',
+      '@layer tail;',
+      '@layer a { .x { color: blue; } }'
+    ].join('\n');
+    const hoisted = hoistImportHeaderLayers(
+      local,
+      (statement) => `./layers.css?stmt=${encodeURIComponent(statement)}`
+    );
+    expect(hoisted.split('\n')).toEqual([
+      '@import url("./layers.css?stmt=%40layer%20a%2C%20b%3B");',
+      '@import url("/abs/theme.css") layer(b);',
+      '@import url("./layers.css?stmt=%40LAYER%20c%3B");',
+      '@IM\\70ORT url("C:\\\\proj\\\\other.css") layer(c);',
+      '@layer tail;',
+      '@layer a { .x { color: blue; } }'
+    ]);
+
+    const remoteOnly = '@layer a, b;\n@import url("https://example.test/a.css") layer(b);\n';
+    expect(hoistImportHeaderLayers(remoteOnly, () => '/should-not-run')).toBe(remoteOnly);
   });
 });

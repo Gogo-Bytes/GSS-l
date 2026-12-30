@@ -1,9 +1,11 @@
-import { dirname } from 'node:path';
+import { createHash } from 'node:crypto';
+import { dirname, join } from 'node:path';
 import type {
   GssSourceAdapter,
   ReplaceStylesheetInput,
   SourceAdapterDiagnostic
 } from '@gss-l/compiler';
+import { hoistImportHeaderLayers } from '@gss-l/compiler/internal/external-css';
 import { formatDiagnosticMessages } from './diagnostic-message.js';
 import {
   prepareSource,
@@ -123,4 +125,18 @@ export function decodeAggregatePayload(resourceQuery: string): {
     css: string;
     sourceMap: unknown;
   };
+}
+
+/** Preserve `@layer ...;` registration order ahead of bundler-inlined local `@import` modules. */
+export function prepareAggregateCss(
+  css: string,
+  internalDir: string,
+  writeVirtualModule: (filePath: string, content: string) => void
+): string {
+  return hoistImportHeaderLayers(css, (statement) => {
+    const hash = createHash('sha256').update(statement).digest('hex').slice(0, 16);
+    const fileName = `layers-${hash}.css`;
+    writeVirtualModule(join(internalDir, fileName), `${statement}\n`);
+    return `./${fileName}`;
+  });
 }

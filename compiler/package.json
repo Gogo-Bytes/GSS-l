@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./internal/external-css": {
+      "types": "./dist/application/external-css-assets.d.ts",
+      "import": "./dist/application/external-css-assets.js"
     }
   },
   "files": [

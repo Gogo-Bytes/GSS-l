@@ -674,3 +674,136 @@ it('retains interleaved media slots when a lazy chunk shares the first two atoms
   ]);
   expect(css.match(/@media \(min-width:640px\)/g)).toHaveLength(2);
 });
+
+it.each(['/', './', '/app/'])(
+  'emits transitive external CSS imports and assets cleanly with base=%s',
+  async (base) => {
+    const root = await fixture({
+      'main.ts': `import styles from './styles/Card.gss'; import href from 'virtual:gss.css?url'; document.body.className = styles.card + href;`,
+      'styles/Card.gss': [
+        '@layer cards, theme;',
+        '@import "./theme.css" layer(theme) supports(display: grid) (min-width: 600px);',
+        '@import "./extra.css";',
+        '@import "/public-theme.css";',
+        '@layer cards { .card { color: blue; --raw: url(./theme.css); } }'
+      ].join('\n'),
+      'styles/theme.css':
+        '@import "../tokens/base.css";\n[data-x] { color: var(--tone); background-image: url("./tile.svg?v=1#shape"); }\n',
+      'styles/extra.css': '@import "../tokens/base.css";\n.extra { opacity: 0.5; }\n',
+      'tokens/base.css': ':root { --tone: red; }\n',
+      'styles/tile.svg': '<svg xmlns="http://www.w3.org/2000/svg"><rect fill="gold"/></svg>',
+      'public/public-theme.css': '@import "./public-base.css";\n.pub { color: green; }\n',
+      'public/public-base.css': ':root { --pub: green; }\n',
+      'Unused.gss': '@import "./unused.css"; .unused { color: gray; }',
+      'unused.css': '@import "./unused-leaf.css";',
+      'unused-leaf.css': '.unused-leaf { color: gray; }'
+    });
+    const output = await bundle(root, {
+      base,
+      build: {
+        rollupOptions: {
+          output: {
+            assetFileNames: (info) =>
+              info.names.some((name) => name.endsWith('.svg'))
+                ? 'img/[name]-[hash][extname]'
+                : 'nested/[name]-[hash][extname]'
+          }
+        }
+      }
+    });
+    const manifest = JSON.parse(asset(output, 'gss-manifest.json'));
+    const gssCss = asset(output, manifest.cssAsset);
+    expect(gssCss).toMatch(/^@layer cards, theme;/);
+    expect(output.output.filter((item) => item.fileName.includes('base-'))).toHaveLength(1);
+    expect(output.output.filter((item) => item.fileName.includes('unused'))).toHaveLength(0);
+    expect(output.output.filter((item) => item.fileName.includes('public-'))).toHaveLength(0);
+
+    const emittedBase = output.output.find((item) => item.fileName.includes('base-'))!.fileName;
+    const emittedTile = output.output.find((item) => item.fileName.includes('tile-'))!.fileName;
+    const emittedThemes = output.output.filter((item) => item.fileName.includes('theme-'));
+    expect(emittedThemes).toHaveLength(2);
+    const rewrittenTheme = emittedThemes.find((item) =>
+      asset(output, item.fileName).includes(emittedBase.split('/').at(-1)!)
+    )!;
+    const rawTheme = emittedThemes.find((item) => item !== rewrittenTheme)!;
+    expect(asset(output, rawTheme.fileName)).toContain('@import "../tokens/base.css";');
+
+    const themeText = asset(output, rewrittenTheme.fileName);
+    if (base === './') {
+      expect(themeText).toContain(`@import "./${emittedBase.split('/').at(-1)}";`);
+      expect(themeText).toContain(`url("../${emittedTile}?v=1#shape")`);
+      expect(gssCss).toContain('@import url("../public-theme.css");');
+    } else {
+      expect(themeText).toContain(`@import "${base}${emittedBase}";`);
+      expect(themeText).toContain(`url("${base}${emittedTile}?v=1#shape")`);
+      expect(gssCss).toContain(`@import url("${base}public-theme.css");`);
+    }
+  }
+);
+
+it('rejects circular, .gss and escaping publicDir external imports in production and rebuilds on watched transitive edits', async () => {
+  const cycleRoot = await fixture({
+    'Card.gss': '@import "./a.css"; .card { color: blue; }',
+    'a.css': '@import "./b.css";',
+    'b.css': '@import "./a.css";'
+  });
+  await expect(bundle(cycleRoot)).rejects.toThrow(/Circular GSS stylesheet @import/);
+
+  const gssImportRoot = await fixture({
+    'Card.gss': '@import "./theme.css"; .card { color: blue; }',
+    'theme.css': '@import "./other.gss";',
+    'other.gss': '.other { color: red; }'
+  });
+  await expect(bundle(gssImportRoot)).rejects.toThrow(/cannot @import GSS stylesheet/);
+
+  const escapeRoot = await fixture({
+    'Card.gss': '@import "/theme.css"; .card { color: blue; }',
+    'public/theme.css': '@import "../secret.css";',
+    'secret.css': 'body { color: red; }'
+  });
+  await expect(bundle(escapeRoot)).rejects.toThrow(/escapes publicDir/);
+
+  const relativeRoot = await fixture({
+    'Card.gss': '@import "./styles/theme.css"; .card { color: blue; }',
+    'styles/theme.css': '@import "../tokens/base.css"; .x { background: url("./tile.svg"); }',
+    'tokens/base.css': ':root { --tone: red; }',
+    'styles/tile.svg': '<svg/>'
+  });
+  const relativeOut = await bundle(relativeRoot, { base: './' });
+  const relativeBase = relativeOut.output.find((item) => item.fileName.includes('base-'))!;
+  const relativeTheme = relativeOut.output.find((item) => item.fileName.includes('theme-'))!;
+  expect(asset(relativeOut, relativeTheme.fileName)).toContain(
+    `@import "./${relativeBase.fileName.split('/').at(-1)}";`
+  );
+
+  const watchRoot = await fixture({
+    'Card.gss': '@import "./theme.css"; .card { color: blue; }',
+    'theme.css': '@import "./base.css"; [data-x] { color: var(--tone); }',
+    'base.css': ':root { --tone: red; }'
+  });
+  const watcher = await build({
+    root: watchRoot,
+    configFile: false,
+    plugins: [gss({ adapter: react() })],
+    logLevel: 'silent',
+    build: { minify: false, watch: watchOptions }
+  });
+  if (!('on' in watcher)) {
+    throw new Error('Expected watcher.');
+  }
+  watchers.push(watcher);
+  await nextBuild(watcher);
+  const first = JSON.parse(await readFile(join(watchRoot, 'dist/gss-manifest.json'), 'utf8'));
+  const rebuilt = nextBuild(watcher);
+  await writeFile(join(watchRoot, 'base.css'), ':root { --tone: green; }');
+  await rebuilt;
+  const second = JSON.parse(await readFile(join(watchRoot, 'dist/gss-manifest.json'), 'utf8'));
+  expect(second.cssAsset).not.toBe(first.cssAsset);
+  const distAssets = await readdir(join(watchRoot, 'dist/assets'));
+  const baseFiles = await Promise.all(
+    distAssets
+      .filter((name) => name.startsWith('base-'))
+      .map((name) => readFile(join(watchRoot, 'dist/assets', name), 'utf8'))
+  );
+  expect(baseFiles.some((text) => text.includes('--tone: green'))).toBe(true);
+}, 15000);

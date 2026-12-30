@@ -11,6 +11,7 @@ import type { Compilation, Compiler, Module } from 'webpack';
 import {
   createStylesheetPreparation,
   encodeAggregatePayload,
+  prepareAggregateCss,
   prepareCandidateSnapshot,
   StylesheetPreparationError
 } from '@gss-l/integration-preparation';
@@ -32,19 +33,28 @@ export function installMainCompilation(
   }
 ) {
   const name = 'GssMainCompilation';
-  let aggregateId = path.join(compiler.context, '.gss-internal', 'aggregate.css');
+  let internalDir = path.join(compiler.context, '.gss-internal');
+  let aggregateId = path.join(internalDir, 'aggregate.css');
   const sourceLoader = fileURLToPath(new URL('./source-loader.js', import.meta.url));
   const aggregateLoader = fileURLToPath(new URL('./aggregate-loader.js', import.meta.url));
   const virtualModules = new VirtualModulesPlugin();
   virtualModules.apply(compiler);
+  const writtenVirtuals = new Set<string>();
+  const writeVirtual = (filePath: string, content: string) => {
+    if (!writtenVirtuals.has(filePath)) {
+      writtenVirtuals.add(filePath);
+      virtualModules.writeModule(filePath, content);
+    }
+  };
   let registered = false;
   const registerCarrier = async () => {
     if (registered) {
       return;
     }
     const root = await resolveCarrierRoot(compiler);
-    aggregateId = path.join(root, '.gss-internal', 'aggregate.css');
-    virtualModules.writeModule(aggregateId, '');
+    internalDir = path.join(root, '.gss-internal');
+    aggregateId = path.join(internalDir, 'aggregate.css');
+    writeVirtual(aggregateId, '');
     registered = true;
   };
   compiler.hooks.beforeRun.tapPromise(name, registerCarrier);
@@ -53,7 +63,9 @@ export function installMainCompilation(
     { test: /\.gss$/, type: 'javascript/auto', use: [sourceLoader] },
     {
       test: (id: string) =>
-        !id.startsWith(aggregateId) && !id.startsWith('data:') && options.adapter.supports(id),
+        !id.startsWith(`${internalDir}${path.sep}`) &&
+        !id.startsWith('data:') &&
+        options.adapter.supports(id),
       enforce: 'pre',
       use: [sourceLoader]
     },
@@ -82,7 +94,16 @@ export function installMainCompilation(
     });
   });
   compiler.hooks.finishMake.tapPromise(name, (compilation) =>
-    runWebpackFinishMake(compiler, compilation, rounds, publication, aggregateId, options)
+    runWebpackFinishMake(
+      compiler,
+      compilation,
+      rounds,
+      publication,
+      aggregateId,
+      internalDir,
+      writeVirtual,
+      options
+    )
   );
   compiler.hooks.afterCompile.tap(name, (compilation) => {
     const request = rounds.get(compilation)?.request;
@@ -198,6 +219,8 @@ async function runWebpackFinishMake(
   >,
   publication: ReturnType<typeof installPublication>,
   aggregateId: string,
+  internalDir: string,
+  writeVirtual: (filePath: string, content: string) => void,
   options: {
     config: GssCompilerConfig;
     finalize?: FinalizeGssOptions;
@@ -218,7 +241,7 @@ async function runWebpackFinishMake(
     publication.stage(compilation, candidate);
     const { css, sourceMap } = candidate.snapshot;
     const request = `${aggregateId}?gss=${encodeAggregatePayload({
-      css,
+      css: prepareAggregateCss(css, internalDir, writeVirtual),
       sourceMap: {
         ...structuredClone(sourceMap),
         sources: sourceMap.sources.map((id) => path.resolve(options.config.projectRoot, id))

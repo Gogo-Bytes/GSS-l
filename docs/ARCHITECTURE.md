@@ -58,6 +58,11 @@
 
 宿主将需要绑定的依赖补上 `identity`，通过 `replaceStylesheet` 的 `assetReferences` 传回。旧字段 `urls` 已移除。缺少或未知的 `kind`、未发现的组合、空身份或同一组合绑定多个身份均报 `GSS1501`，保留上一版。未绑定的引用保留原地址。`finalize` 仍只向 `resolveAssetUrl` 传递身份，两种用途需要不同输出地址时，宿主应分配不同身份。编译器只发现当前样式表的直接依赖。
 
+外部 CSS 的二级 `@import` 与静态资产由宿主处理，不进入 GSS 原子化：
+
+- **Vite**：对 `kind: 'import'` 的本地外部 CSS 递归发现并改写静态 `@import`、`url()` 与 `image-set()`，保留原生 `@import` 链、条件与层序，开发态递归监听并保持失败回退（LKG）；不对其运行用户 PostCSS / Lightning CSS 预处理器或裸包名解析。循环 `@import` 与外部 CSS 导入 `.gss` 明确报错拒绝。
+- **webpack / Rspack / Rsbuild**：沿用宿主原生 CSS 管线跟随外部 CSS 的二级 `@import` 与资源，并将位于本地 `@import` 之前的 `@layer ...;` 头声明通过内容寻址虚拟导入置前，避免宿主把被导入样式排在聚合表前导致层序反转。
+
 <a id="property-registration"></a>
 
 ### 注册属性：按名字管理，组件按需赋值
